@@ -104,6 +104,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 10s
     deploy:
       resources:
         limits: { cpus: '0.5', memory: 512M }
@@ -124,6 +125,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 15s
     logging: *default-logging
 
   keycloak:
@@ -194,6 +196,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -212,6 +215,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -230,6 +234,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -248,6 +253,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -266,6 +272,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -284,6 +291,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -302,6 +310,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -320,6 +329,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -338,6 +348,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-heavy
     logging: *default-logging
@@ -356,6 +367,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-heavy
     logging: *default-logging
@@ -374,6 +386,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -393,6 +406,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -412,6 +426,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -431,6 +446,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -450,6 +466,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -468,6 +485,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-heavy
     logging: *default-logging
@@ -486,6 +504,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-api
     logging: *default-logging
@@ -504,6 +523,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-heavy
     logging: *default-logging
@@ -523,6 +543,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 60s
     deploy:
       resources: *resources-heavy
     logging: *default-logging
@@ -548,6 +569,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 40s
     deploy:
       resources:
         limits: { cpus: '1.0', memory: 512M }
@@ -569,6 +591,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 30s
     logging: *default-logging
 
   grafana:
@@ -581,4 +604,10 @@ services:
       - grafana_data:/var/lib/grafana
     ports: ["3001:3000"]
     networks: [monitoring, frontend]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     logging: *default-logging
