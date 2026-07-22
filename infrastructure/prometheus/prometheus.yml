@@ -1,0 +1,111 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: prowintech-migration-suited
+    environment: production
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]
+
+  - job_name: pwt-migration-gateway
+    static_configs:
+      - targets: [gateway:3100]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-discovery
+    static_configs:
+      - targets: [discovery:3101]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-topology
+    static_configs:
+      - targets: [topology:3102]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-migration
+    static_configs:
+      - targets: [migration:3103]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-dns
+    static_configs:
+      - targets: [dns:3104]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-ad-migration
+    static_configs:
+      - targets: [ad-migration:3105]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-vm-migration
+    static_configs:
+      - targets: [vm-migration:3106]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-cloud-migration
+    static_configs:
+      - targets: [cloud-migration:3107]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-install-wizard
+    static_configs:
+      - targets: [install-wizard:3108]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-ai-runbook
+    static_configs:
+      - targets: [ai-runbook:3109]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-troubleshoot
+    static_configs:
+      - targets: [troubleshoot:3110]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-reports
+    static_configs:
+      - targets: [reports:3111]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-auth
+    static_configs:
+      - targets: [auth:3112]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-hyperv-migration
+    static_configs:
+      - targets: [hyperv-migration:3113]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-standalone-migration
+    static_configs:
+      - targets: [standalone-migration:3114]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-validation
+    static_configs:
+      - targets: [validation:3115]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-risk-analysis
+    static_configs:
+      - targets: [risk-analysis:3116]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-dependency
+    static_configs:
+      - targets: [dependency:3117]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-planning
+    static_configs:
+      - targets: [planning:3118]
+    metrics_path: /metrics
+
+  - job_name: pwt-migration-migration-center
+    static_configs:
+      - targets: [migration-center:3119]
+    metrics_path: /metrics

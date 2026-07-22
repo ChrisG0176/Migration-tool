@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "tasks": {
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**",".next/**","!.next/cache/**"] },
+    "dev": { "cache": false, "persistent": true },
+    "test": { "dependsOn": ["^build"], "outputs": ["coverage/**"] },
+    "test:cov": { "dependsOn": ["^build"], "outputs": ["coverage/**"] },
+    "lint": { "outputs": [] },
+    "migration:run": { "cache": false },
+    "migration:generate": { "cache": false },
+    "migration:revert": { "cache": false },
+    "tauri:build": { "dependsOn": ["^build"], "cache": false, "outputs": ["src-tauri/target/release/bundle/**"] }
+  }
+}

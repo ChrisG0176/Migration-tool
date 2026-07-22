@@ -1,0 +1,19 @@
+{
+  "name": "@pwt-ms/i18n",
+  "version": "1.0.0",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./locales/*": {
+      "types": "./dist/locales/*.d.ts",
+      "default": "./dist/locales/*.js"
+    }
+  },
+  "scripts": { "build": "tsc", "dev": "tsc --watch" },
+  "dependencies": { "@pwt-ms/types": "*" },
+  "devDependencies": { "typescript": "^5.4.0" }
+}

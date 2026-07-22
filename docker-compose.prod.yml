@@ -1,0 +1,584 @@
+﻿version: '3.9'
+
+x-common-env: &common-env
+  NODE_ENV: production
+  PWT_MS_INTERNAL_AUTH_SECRET: ${PWT_MS_INTERNAL_AUTH_SECRET}
+  PWT_MS_KEYCLOAK_JWKS_URI: ${PWT_MS_KEYCLOAK_JWKS_URI}
+  PWT_MS_KEYCLOAK_ISSUER: ${PWT_MS_KEYCLOAK_ISSUER}
+  PWT_MS_KEYCLOAK_AUDIENCE: ${PWT_MS_KEYCLOAK_AUDIENCE:-account}
+  PWT_MS_CORS_ORIGINS: ${PWT_MS_CORS_ORIGINS}
+  PWT_MS_LOG_LEVEL: ${PWT_MS_LOG_LEVEL:-info}
+  PWT_MS_OTEL_ENDPOINT: ${PWT_MS_OTEL_ENDPOINT:-}
+  PWT_MS_THROTTLE_TTL: ${PWT_MS_THROTTLE_TTL:-60000}
+  PWT_MS_THROTTLE_LIMIT: ${PWT_MS_THROTTLE_LIMIT:-200}
+  PWT_MS_THROTTLE_BLOCK_DURATION: ${PWT_MS_THROTTLE_BLOCK_DURATION:-0}
+  PWT_MS_THROTTLE_AUTH_LIMIT: ${PWT_MS_THROTTLE_AUTH_LIMIT:-10}
+
+x-db-env: &db-env
+  PWT_MS_DB_HOST: postgres
+  PWT_MS_DB_PORT: 5432
+  PWT_MS_DB_NAME: ${PWT_MS_DB_NAME}
+  PWT_MS_DB_USER: ${PWT_MS_DB_USER}
+  PWT_MS_DB_PASS: ${PWT_MS_DB_PASS}
+
+x-redis-env: &redis-env
+  PWT_MS_REDIS_URL: redis://:${PWT_MS_REDIS_PASSWORD}@redis:6379/0
+
+x-ai-env: &ai-env
+  PWT_MS_AI_PROVIDER: ${PWT_MS_AI_PROVIDER:-claude}
+  PWT_MS_AI_API_KEY: ${PWT_MS_AI_API_KEY}
+  PWT_MS_AI_MODEL: ${PWT_MS_AI_MODEL:-claude-sonnet-4-6}
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-resources-api: &resources-api
+  limits:
+    cpus: '0.5'
+    memory: 512M
+  reservations:
+    cpus: '0.1'
+    memory: 128M
+
+x-resources-heavy: &resources-heavy
+  limits:
+    cpus: '1.0'
+    memory: 1G
+  reservations:
+    cpus: '0.25'
+    memory: 256M
+
+networks:
+  backend:
+    driver: bridge
+    internal: true
+  frontend:
+    driver: bridge
+  monitoring:
+    driver: bridge
+    internal: true
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  keycloak_data:
+  prometheus_data:
+  grafana_data:
+  loki_data:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PWT_MS_DB_USER}
+      POSTGRES_PASSWORD: ${PWT_MS_DB_PASS}
+      POSTGRES_DB: ${PWT_MS_DB_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PWT_MS_DB_USER} -d ${PWT_MS_DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: '2.0', memory: 2G }
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --requirepass ${PWT_MS_REDIS_PASSWORD} --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${PWT_MS_REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 512M }
+    logging: *default-logging
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ':9001'
+    environment:
+      MINIO_ROOT_USER: ${PWT_MS_MINIO_USER}
+      MINIO_ROOT_PASSWORD: ${PWT_MS_MINIO_PASSWORD}
+    volumes:
+      - minio_data:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging: *default-logging
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    restart: unless-stopped
+    command: start --optimized
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${PWT_MS_DB_NAME}
+      KC_DB_USERNAME: ${PWT_MS_DB_USER}
+      KC_DB_PASSWORD: ${PWT_MS_DB_PASS}
+      KC_DB_SCHEMA: keycloak
+      KC_HOSTNAME: ${PWT_MS_KEYCLOAK_HOSTNAME}
+      KC_HOSTNAME_STRICT: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY: edge
+      KEYCLOAK_ADMIN: ${PWT_MS_KEYCLOAK_ADMIN_USER}
+      KEYCLOAK_ADMIN_PASSWORD: ${PWT_MS_KEYCLOAK_ADMIN_PASSWORD}
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+    networks: [backend, frontend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
+      interval: 30s
+      timeout: 15s
+      retries: 10
+      start_period: 120s
+    deploy:
+      resources:
+        limits: { cpus: '2.0', memory: 2G }
+    logging: *default-logging
+
+  gateway:
+    image: ghcr.io/prowintech/pwt-migration-gateway:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      PWT_MS_GATEWAY_PORT: 3100
+    ports: ["3100:3100"]
+    networks: [backend, frontend]
+    depends_on:
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3100/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  discovery:
+    image: ghcr.io/prowintech/pwt-migration-discovery:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env, *redis-env]
+      PWT_MS_DISCOVERY_PORT: 3101
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3101/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  topology:
+    image: ghcr.io/prowintech/pwt-migration-topology:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env]
+      PWT_MS_TOPOLOGY_PORT: 3102
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3102/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  migration:
+    image: ghcr.io/prowintech/pwt-migration-migration:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env]
+      PWT_MS_MIGRATION_PORT: 3103
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3103/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  dns:
+    image: ghcr.io/prowintech/pwt-migration-dns:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env]
+      PWT_MS_DNS_PORT: 3104
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3104/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  ad-migration:
+    image: ghcr.io/prowintech/pwt-migration-ad-migration:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env]
+      PWT_MS_AD_MIGRATION_PORT: 3105
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3105/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  vm-migration:
+    image: ghcr.io/prowintech/pwt-migration-vm-migration:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env]
+      PWT_MS_VM_MIGRATION_PORT: 3106
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3106/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  cloud-migration:
+    image: ghcr.io/prowintech/pwt-migration-cloud-migration:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env]
+      PWT_MS_CLOUD_MIGRATION_PORT: 3107
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3107/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  install-wizard:
+    image: ghcr.io/prowintech/pwt-migration-install-wizard:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env]
+      PWT_MS_INSTALL_WIZARD_PORT: 3108
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3108/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  ai-runbook:
+    image: ghcr.io/prowintech/pwt-migration-ai-runbook:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env, *ai-env]
+      PWT_MS_AI_RUNBOOK_PORT: 3109
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3109/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-heavy
+    logging: *default-logging
+
+  troubleshoot:
+    image: ghcr.io/prowintech/pwt-migration-troubleshoot:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env, *ai-env]
+      PWT_MS_TROUBLESHOOT_PORT: 3110
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3110/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-heavy
+    logging: *default-logging
+
+  reports:
+    image: ghcr.io/prowintech/pwt-migration-reports:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env]
+      PWT_MS_REPORTS_PORT: 3111
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3111/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  auth:
+    image: ghcr.io/prowintech/pwt-migration-auth:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env]
+      PWT_MS_AUTH_PORT: 3112
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3112/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  hyperv-migration:
+    image: ghcr.io/prowintech/pwt-migration-hyperv-migration:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env, *redis-env]
+      PWT_MS_HYPERV_MIGRATION_PORT: 3113
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3113/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  standalone-migration:
+    image: ghcr.io/prowintech/pwt-migration-standalone-migration:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env, *redis-env]
+      PWT_MS_STANDALONE_MIGRATION_PORT: 3114
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3114/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  validation:
+    image: ghcr.io/prowintech/pwt-migration-validation:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env, *redis-env]
+      PWT_MS_VALIDATION_PORT: 3115
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3115/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  risk-analysis:
+    image: ghcr.io/prowintech/pwt-migration-risk-analysis:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env, *ai-env]
+      PWT_MS_RISK_ANALYSIS_PORT: 3116
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3116/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-heavy
+    logging: *default-logging
+
+  dependency:
+    image: ghcr.io/prowintech/pwt-migration-dependency:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env]
+      PWT_MS_DEPENDENCY_PORT: 3117
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3117/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-api
+    logging: *default-logging
+
+  planning:
+    image: ghcr.io/prowintech/pwt-migration-planning:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env, *ai-env]
+      PWT_MS_PLANNING_PORT: 3118
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3118/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-heavy
+    logging: *default-logging
+
+  migration-center:
+    image: ghcr.io/prowintech/pwt-migration-migration-center:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *db-env, *redis-env]
+      PWT_MS_MIGRATION_CENTER_PORT: 3119
+    networks: [backend]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3119/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources: *resources-heavy
+    logging: *default-logging
+
+  web:
+    image: ghcr.io/prowintech/pwt-migration-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_GATEWAY_URL: ${PWT_MS_GATEWAY_PUBLIC_URL}
+      NEXT_PUBLIC_KEYCLOAK_URL: ${PWT_MS_KEYCLOAK_PUBLIC_URL}
+      NEXT_PUBLIC_KEYCLOAK_REALM: ${PWT_MS_KEYCLOAK_REALM:-pwt-migration}
+      NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${PWT_MS_KEYCLOAK_CLIENT_ID:-pwt-migration-web}
+      NEXT_PUBLIC_KC_URL: ${PWT_MS_KEYCLOAK_PUBLIC_URL}
+      NEXT_PUBLIC_KC_REALM: ${PWT_MS_KEYCLOAK_REALM:-pwt-migration}
+      NEXT_PUBLIC_KC_CLIENT_ID: ${PWT_MS_KEYCLOAK_CLIENT_ID:-pwt-migration-web}
+    ports: ["3000:3000"]
+    networks: [frontend]
+    depends_on:
+      gateway: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: '1.0', memory: 512M }
+    logging: *default-logging
+
+  prometheus:
+    image: prom/prometheus:v2.54.0
+    restart: unless-stopped
+    volumes:
+      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+    networks: [backend, monitoring]
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging: *default-logging
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${PWT_MS_GRAFANA_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    ports: ["3001:3000"]
+    networks: [monitoring, frontend]
+    logging: *default-logging

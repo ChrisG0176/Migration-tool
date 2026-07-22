@@ -1,0 +1,90 @@
+// ProWinTech Migration Suite — hyperv-migration — service
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { InjectQueue } from '@nestjs/bull';
+import { Queue } from 'bull';
+import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.entity';
+import { CreateHyperVPlanDto } from './dto/create-hyperv-plan.dto';
+
+@Injectable()
+export class HyperVMigrationService {
+  private readonly logger = new Logger(HyperVMigrationService.name);
+
+  constructor(
+    @InjectRepository(HyperVMigrationPlanEntity)
+    private readonly planRepo: Repository<HyperVMigrationPlanEntity>,
+    @InjectQueue('hyperv-migration') private readonly migrationQueue: Queue,
+  ) {}
+
+  async createPlan(dto: CreateHyperVPlanDto): Promise<HyperVMigrationPlanEntity> {
+    const plan = this.planRepo.create({
+      migrationProjectId: dto.migrationProjectId,
+      sourceHostId: dto.sourceHostId,
+      targetHostId: dto.targetHostId,
+      vmIds: dto.vmIds,
+      method: dto.method,
+      scheduledStart: dto.scheduledStart ? new Date(dto.scheduledStart) : undefined,
+      estimatedDurationMinutes: dto.estimatedDurationMinutes ?? 0,
+      storageMapping: dto.storageMapping ?? [],
+      networkMapping: dto.networkMapping ?? [],
+      validationChecks: this.buildDefaultValidationChecks(dto.method),
+      rollbackPlan: [],
+      status: 'pending',
+    });
+    const saved = await this.planRepo.save(plan);
+    this.logger.log(`Hyper-V migration plan created: ${saved.id}`);
+    return saved;
+  }
+
+  async executePlan(planId: string): Promise<{ jobId: string }> {
+    const plan = await this.findOne(planId);
+    plan.status = 'in-progress';
+    await this.planRepo.save(plan);
+    const job = await this.migrationQueue.add('execute-plan', { planId }, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
+    });
+    this.logger.log(`Hyper-V migration plan ${planId} queued for execution, jobId=${job.id}`);
+    return { jobId: String(job.id) };
+  }
+
+  async pausePlan(planId: string): Promise<HyperVMigrationPlanEntity> {
+    const plan = await this.findOne(planId);
+    plan.status = 'paused';
+    return this.planRepo.save(plan);
+  }
+
+  async rollbackPlan(planId: string): Promise<HyperVMigrationPlanEntity> {
+    const plan = await this.findOne(planId);
+    plan.status = 'rolled-back';
+    return this.planRepo.save(plan);
+  }
+
+  async findAll(migrationProjectId: string): Promise<HyperVMigrationPlanEntity[]> {
+    return this.planRepo.find({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
+  }
+
+  async findOne(id: string): Promise<HyperVMigrationPlanEntity> {
+    const plan = await this.planRepo.findOne({ where: { id } });
+    if (!plan) throw new NotFoundException(`Hyper-V migration plan ${id} not found`);
+    return plan;
+  }
+
+  private buildDefaultValidationChecks(method: string): string[] {
+    const common = [
+      'Source VM is powered off or in correct state',
+      'Target host has sufficient RAM',
+      'Target host has sufficient disk space',
+      'Network switch mapping is validated',
+      'Storage path is accessible on target',
+    ];
+    if (method === 'live-migration') {
+      return [...common, 'Live Migration feature is enabled', 'Network bandwidth ≥ 1 Gbps', 'Hyper-V replica not active'];
+    }
+    if (method === 'shared-nothing-live') {
+      return [...common, 'SMB Direct or Ethernet available', 'Storage migration path accessible'];
+    }
+    return common;
+  }
+}

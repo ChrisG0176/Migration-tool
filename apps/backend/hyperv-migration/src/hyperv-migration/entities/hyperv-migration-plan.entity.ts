@@ -1,0 +1,55 @@
+import {
+  Entity, PrimaryGeneratedColumn, Column,
+  CreateDateColumn, UpdateDateColumn, Index,
+} from 'typeorm';
+import type { HyperVMigrationMethod, MigrationPhaseStatus, StorageMapping, NetworkMapping, RollbackStep } from '@pwt-ms/types';
+
+@Entity('hyperv_migration_plans')
+export class HyperVMigrationPlanEntity {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Index()
+  @Column()
+  migrationProjectId!: string;
+
+  @Column()
+  sourceHostId!: string;
+
+  @Column()
+  targetHostId!: string;
+
+  @Column({ type: 'jsonb', default: '[]' })
+  vmIds!: string[];
+
+  @Column({ default: 'live-migration' })
+  method!: HyperVMigrationMethod;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  scheduledStart?: Date;
+
+  @Column({ default: 0 })
+  estimatedDurationMinutes!: number;
+
+  @Column({ type: 'jsonb', default: '[]' })
+  storageMapping!: StorageMapping[];
+
+  @Column({ type: 'jsonb', default: '[]' })
+  networkMapping!: NetworkMapping[];
+
+  @Column({ type: 'jsonb', default: '[]' })
+  validationChecks!: string[];
+
+  @Column({ type: 'jsonb', default: '[]' })
+  rollbackPlan!: RollbackStep[];
+
+  @Index()
+  @Column({ default: 'pending' })
+  status!: MigrationPhaseStatus;
+
+  @CreateDateColumn()
+  createdAt!: Date;
+
+  @UpdateDateColumn()
+  updatedAt!: Date;
+}

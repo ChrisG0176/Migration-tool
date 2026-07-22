@@ -1,0 +1,50 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { z } from 'zod';
+import { AuthGuardModule } from '@pwt-ms/auth-guard';
+import { HealthModule } from '@pwt-ms/health';
+import { LoggerModule } from '@pwt-ms/logger';
+import { MetricsModule } from '@pwt-ms/metrics';
+import { NfThrottlerModule } from '@pwt-ms/throttler';
+import { InternalAuthModule } from '@pwt-ms/internal-auth';
+import { RiskAnalysisModule } from './risk-analysis/risk-analysis.module';
+import { RiskAssessmentEntity } from './risk-analysis/entities/risk-assessment.entity';
+
+const EnvSchema = z.object({
+  PWT_MS_DB_HOST: z.string(), PWT_MS_DB_PORT: z.coerce.number().default(5432),
+  PWT_MS_DB_NAME: z.string(), PWT_MS_DB_USER: z.string(), PWT_MS_DB_PASS: z.string(),
+  PWT_MS_AI_API_KEY: z.string().optional(), PWT_MS_AI_PROVIDER: z.string().default('claude'),
+  PWT_MS_AI_MODEL: z.string().default('claude-sonnet-4-6'),
+  PWT_MS_KEYCLOAK_JWKS_URI: z.string().url(), PWT_MS_KEYCLOAK_ISSUER: z.string().url(),
+  PWT_MS_KEYCLOAK_AUDIENCE: z.string().default('account'),
+  PWT_MS_RISK_ANALYSIS_PORT: z.coerce.number().default(3116),
+  PWT_MS_CORS_ORIGINS: z.string().default(''),
+  PWT_MS_INTERNAL_AUTH_SECRET: z.string().min(32),
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+});
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, validate: (env) => EnvSchema.parse(env) }),
+    AuthGuardModule,
+    HealthModule,
+    LoggerModule,
+    MetricsModule,
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule], inject: [ConfigService],
+      useFactory: (cs: ConfigService) => ({
+        type: 'postgres',
+        host: cs.get('PWT_MS_DB_HOST'), port: cs.get<number>('PWT_MS_DB_PORT'),
+        database: cs.get('PWT_MS_DB_NAME'), username: cs.get('PWT_MS_DB_USER'), password: cs.get('PWT_MS_DB_PASS'),
+        entities: [RiskAssessmentEntity], synchronize: false,
+        ssl: cs.get('NODE_ENV') === 'production' ? { rejectUnauthorized: false } : false,
+        extra: { max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 },
+        logging: cs.get('NODE_ENV') === 'development',
+      }),
+    }),
+    InternalAuthModule,
+    NfThrottlerModule,
+    RiskAnalysisModule,
+  ],
+})
+export class AppModule {}

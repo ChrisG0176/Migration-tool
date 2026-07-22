@@ -1,0 +1,22 @@
+{
+  "name": "@pwt-ms/export-engine",
+  "version": "1.0.0",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": { "build": "tsc", "dev": "tsc --watch", "test": "jest", "test:cov": "jest --coverage" },
+  "dependencies": { "@pwt-ms/types": "*", "docx": "^8.5.0", "archiver": "^7.0.1", "pdfkit": "^0.15.0" },
+  "devDependencies": {
+    "typescript": "^5.4.0", "@types/node": "^20.0.0",
+    "@types/archiver": "^6.0.2", "@types/pdfkit": "^0.13.4",
+    "jest": "^29.0.0", "ts-jest": "^29.0.0", "@types/jest": "^29.5.0"
+  },
+  "jest": {
+    "moduleFileExtensions": ["js", "json", "ts"],
+    "roots": ["<rootDir>/src", "<rootDir>/test"],
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": { "^.+\\.(t|j)s$": "ts-jest" },
+    "collectCoverageFrom": ["src/**/*.(t|j)s"],
+    "coverageDirectory": "./coverage",
+    "testEnvironment": "node"
+  }
+}

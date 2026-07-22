@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg: theme('colors.white');
+    --fg: theme('colors.gray.900');
+    --surface: theme('colors.gray.50');
+    --border: theme('colors.gray.200');
+  }
+  .dark {
+    --bg: theme('colors.gray.950');
+    --fg: theme('colors.gray.50');
+    --surface: theme('colors.gray.900');
+    --border: theme('colors.gray.800');
+  }
+  * { @apply border-border; }
+  body { @apply bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-50 font-sans antialiased; }
+}

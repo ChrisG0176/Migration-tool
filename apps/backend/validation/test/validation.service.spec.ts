@@ -1,0 +1,179 @@
+// ProWinTech Migration Suite — validation service — unit tests
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { getQueueToken } from '@nestjs/bull';
+import { NotFoundException } from '@nestjs/common';
+import { ValidationService } from '../src/validation/validation.service';
+import { MigrationValidationEntity } from '../src/validation/entities/migration-validation.entity';
+
+const mockEntity = (overrides = {}): Partial<MigrationValidationEntity> => ({
+  id: 'vc-1',
+  migrationProjectId: 'proj-1',
+  validationType: 'connectivity',
+  description: 'Source reachable',
+  status: 'pending',
+  result: undefined,
+  actualValue: undefined,
+  runAt: undefined,
+  durationMs: undefined,
+  ...overrides,
+});
+
+const mockRepo = {
+  create: jest.fn((v: unknown) => ({ ...mockEntity(), ...(v as object) })),
+  save: jest.fn((v: unknown) => Promise.resolve(v)),
+  find: jest.fn(() => Promise.resolve([])),
+  findOne: jest.fn(),
+  update: jest.fn(),
+};
+
+const mockQueue = {
+  add: jest.fn(() => Promise.resolve({ id: 'job-1' })),
+};
+
+describe('ValidationService', () => {
+  let service: ValidationService;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ValidationService,
+        { provide: getRepositoryToken(MigrationValidationEntity), useValue: mockRepo },
+        { provide: getQueueToken('validation-jobs'), useValue: mockQueue },
+      ],
+    }).compile();
+    service = module.get<ValidationService>(ValidationService);
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('createValidation', () => {
+    it('creates a validation check with pending status', async () => {
+      const data = { migrationProjectId: 'proj-1', validationType: 'resources', description: 'Disk space' };
+      await service.createValidation(data);
+      expect(mockRepo.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }));
+      expect(mockRepo.save).toHaveBeenCalled();
+    });
+  });
+
+  describe('runValidation', () => {
+    it('enqueues a job with validationId and returns jobId', async () => {
+      mockRepo.findOne.mockResolvedValueOnce(mockEntity({ status: 'pending' }));
+      const result = await service.runValidation('vc-1');
+      expect(mockQueue.add).toHaveBeenCalledWith('run-check', { validationId: 'vc-1' }, expect.any(Object));
+      expect(result).toHaveProperty('jobId', 'job-1');
+    });
+
+    it('throws NotFoundException for unknown check', async () => {
+      mockRepo.findOne.mockResolvedValueOnce(null);
+      await expect(service.runValidation('unknown')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('getSummary', () => {
+    it('returns aggregated counts from all validations', async () => {
+      const checks = [
+        mockEntity({ status: 'passed' }),
+        mockEntity({ id: 'vc-2', status: 'passed' }),
+        mockEntity({ id: 'vc-3', status: 'failed' }),
+        mockEntity({ id: 'vc-4', status: 'pending' }),
+        mockEntity({ id: 'vc-5', status: 'pending' }),
+        mockEntity({ id: 'vc-6', status: 'running' }),
+      ];
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce(checks);
+
+      const summary = await service.getSummary('proj-1');
+      expect(summary.total).toBe(6);
+      expect(summary.passed).toBe(2);
+      expect(summary.failed).toBe(1);
+      expect(summary.pending).toBe(2);
+      expect(summary.running).toBe(1);
+    });
+  });
+
+  describe('bulkCreate', () => {
+    it('creates multiple validation checks', async () => {
+      const checks = [
+        { validationType: 'connectivity', description: 'Ping test' },
+        { validationType: 'resources', description: 'Disk check' },
+      ];
+      (mockRepo.save as jest.Mock).mockResolvedValueOnce(checks.map((c, i) => ({ ...mockEntity({ id: `vc-${i}` }), ...c })));
+      await service.bulkCreate('proj-1', checks);
+      expect(mockRepo.create).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('runAll', () => {
+    it('enqueues jobs for all pending validations and returns jobIds', async () => {
+      const pending = [mockEntity({ id: 'vc-1', status: 'pending' }), mockEntity({ id: 'vc-2', status: 'pending' })];
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce(pending);
+      mockQueue.add.mockResolvedValue({ id: 'job-x' });
+      mockRepo.update.mockResolvedValue({});
+      const result = await service.runAll('proj-1');
+      expect(mockQueue.add).toHaveBeenCalledTimes(2);
+      expect(result.jobIds).toHaveLength(2);
+    });
+
+    it('returns empty jobIds when no pending validations exist', async () => {
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce([mockEntity({ id: 'vc-1', status: 'passed' })]);
+      const result = await service.runAll('proj-1');
+      expect(mockQueue.add).not.toHaveBeenCalled();
+      expect(result.jobIds).toHaveLength(0);
+    });
+  });
+
+  describe('updateResult', () => {
+    it('updates validation with status, result, and optional fields', async () => {
+      const entity = mockEntity({ status: 'running' });
+      mockRepo.findOne.mockResolvedValueOnce(entity);
+      mockRepo.save.mockImplementation(async (e: unknown) => e);
+      const result = await service.updateResult('vc-1', 'passed', 'All checks OK', '100ms', 350);
+      expect(result.status).toBe('passed');
+      expect(result.result).toBe('All checks OK');
+      expect(result.durationMs).toBe(350);
+    });
+
+    it('updates without optional actualValue and durationMs', async () => {
+      const entity = mockEntity({ status: 'running' });
+      mockRepo.findOne.mockResolvedValueOnce(entity);
+      mockRepo.save.mockImplementation(async (e: unknown) => e);
+      const result = await service.updateResult('vc-1', 'failed', 'Timeout');
+      expect(result.status).toBe('failed');
+      expect(result.actualValue).toBeUndefined();
+    });
+  });
+
+  describe('getAll', () => {
+    it('returns all validations without status filter', async () => {
+      const checks = [mockEntity(), mockEntity({ id: 'vc-2' })];
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce(checks);
+      const result = await service.getAll('proj-1');
+      expect(mockRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: { migrationProjectId: 'proj-1' } }));
+      expect(result).toHaveLength(2);
+    });
+
+    it('passes status filter when provided', async () => {
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce([mockEntity({ status: 'passed' })]);
+      await service.getAll('proj-1', 'passed');
+      expect(mockRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { migrationProjectId: 'proj-1', status: 'passed' } }),
+      );
+    });
+  });
+
+  describe('findOne', () => {
+    it('returns a validation by id', async () => {
+      mockRepo.findOne.mockResolvedValueOnce(mockEntity());
+      const result = await service.findOne('vc-1');
+      expect(result.id).toBe('vc-1');
+    });
+
+    it('throws NotFoundException when not found', async () => {
+      mockRepo.findOne.mockResolvedValueOnce(null);
+      await expect(service.findOne('missing')).rejects.toThrow(NotFoundException);
+    });
+  });
+});

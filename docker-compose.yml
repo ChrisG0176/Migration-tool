@@ -1,0 +1,394 @@
+version: '3.9'
+
+services:
+  # Infrastructure
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pwt-migration
+      POSTGRES_PASSWORD: pwt-migration_dev
+      POSTGRES_DB: pwt-migration
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pwt-migration']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ':9001'
+    environment:
+      MINIO_ROOT_USER: pwt-migration
+      MINIO_ROOT_PASSWORD: pwt-migration_dev_secret
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    command: start-dev --import-realm
+    environment:
+      KC_DB: dev-mem
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: 8080
+    volumes:
+      - ./infrastructure/keycloak:/opt/keycloak/data/import
+    ports:
+      - '8080:8080'
+    healthcheck:
+      test: ['CMD-SHELL', 'grep -q 1F90 /proc/net/tcp6 || exit 1']
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # Backend services
+  gateway:
+    build:
+      context: .
+      dockerfile: apps/backend/gateway/Dockerfile
+    ports:
+      - '3100:3100'
+    environment:
+      PWT_MS_GATEWAY_PORT: 3100
+      NODE_ENV: development
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync+restart
+          path: ./apps/backend/gateway/src
+          target: /app/src
+
+  discovery:
+    build:
+      context: .
+      dockerfile: apps/backend/discovery/Dockerfile
+    ports:
+      - '3101:3101'
+    environment:
+      PWT_MS_DISCOVERY_PORT: 3101
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_REDIS_HOST: redis
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  topology:
+    build:
+      context: .
+      dockerfile: apps/backend/topology/Dockerfile
+    ports:
+      - '3102:3102'
+    environment:
+      PWT_MS_TOPOLOGY_PORT: 3102
+      PWT_MS_DB_HOST: postgres
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  migration:
+    build:
+      context: .
+      dockerfile: apps/backend/migration/Dockerfile
+    ports:
+      - '3103:3103'
+    environment:
+      PWT_MS_MIGRATION_PORT: 3103
+      PWT_MS_DB_HOST: postgres
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dns:
+    build:
+      context: .
+      dockerfile: apps/backend/dns/Dockerfile
+    ports:
+      - '3104:3104'
+    environment:
+      PWT_MS_DNS_PORT: 3104
+      PWT_MS_DB_HOST: postgres
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ad-migration:
+    build:
+      context: .
+      dockerfile: apps/backend/ad-migration/Dockerfile
+    ports:
+      - '3105:3105'
+    environment:
+      PWT_MS_AD_MIGRATION_PORT: 3105
+      PWT_MS_DB_HOST: postgres
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  vm-migration:
+    build:
+      context: .
+      dockerfile: apps/backend/vm-migration/Dockerfile
+    ports:
+      - '3106:3106'
+    environment:
+      PWT_MS_VM_MIGRATION_PORT: 3106
+      PWT_MS_DB_HOST: postgres
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cloud-migration:
+    build:
+      context: .
+      dockerfile: apps/backend/cloud-migration/Dockerfile
+    ports:
+      - '3107:3107'
+    environment:
+      PWT_MS_CLOUD_MIGRATION_PORT: 3107
+      PWT_MS_DB_HOST: postgres
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  install-wizard:
+    build:
+      context: .
+      dockerfile: apps/backend/install-wizard/Dockerfile
+    ports:
+      - '3108:3108'
+    environment:
+      PWT_MS_INSTALL_WIZARD_PORT: 3108
+      PWT_MS_DB_HOST: postgres
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ai-runbook:
+    build:
+      context: .
+      dockerfile: apps/backend/ai-runbook/Dockerfile
+    ports:
+      - '3109:3109'
+    environment:
+      PWT_MS_AI_RUNBOOK_PORT: 3109
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_AI_PROVIDER: claude
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  troubleshoot:
+    build:
+      context: .
+      dockerfile: apps/backend/troubleshoot/Dockerfile
+    ports:
+      - '3110:3110'
+    environment:
+      PWT_MS_TROUBLESHOOT_PORT: 3110
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_AI_PROVIDER: claude
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  reports:
+    build:
+      context: .
+      dockerfile: apps/backend/reports/Dockerfile
+    ports:
+      - '3111:3111'
+    environment:
+      PWT_MS_REPORTS_PORT: 3111
+      PWT_MS_DB_HOST: postgres
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  auth:
+    build:
+      context: .
+      dockerfile: apps/backend/auth/Dockerfile
+    ports:
+      - '3112:3112'
+    environment:
+      PWT_MS_AUTH_PORT: 3112
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  # Migration Center services
+  hyperv-migration:
+    build:
+      context: .
+      dockerfile: apps/backend/hyperv-migration/Dockerfile
+    ports:
+      - '3113:3113'
+    environment:
+      PWT_MS_HYPERV_MIGRATION_PORT: 3113
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_REDIS_URL: redis://redis:6379/0
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  standalone-migration:
+    build:
+      context: .
+      dockerfile: apps/backend/standalone-migration/Dockerfile
+    ports:
+      - '3114:3114'
+    environment:
+      PWT_MS_STANDALONE_MIGRATION_PORT: 3114
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_REDIS_URL: redis://redis:6379/0
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  validation:
+    build:
+      context: .
+      dockerfile: apps/backend/validation/Dockerfile
+    ports:
+      - '3115:3115'
+    environment:
+      PWT_MS_VALIDATION_PORT: 3115
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_REDIS_URL: redis://redis:6379/0
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  risk-analysis:
+    build:
+      context: .
+      dockerfile: apps/backend/risk-analysis/Dockerfile
+    ports:
+      - '3116:3116'
+    environment:
+      PWT_MS_RISK_ANALYSIS_PORT: 3116
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_AI_PROVIDER: claude
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dependency:
+    build:
+      context: .
+      dockerfile: apps/backend/dependency/Dockerfile
+    ports:
+      - '3117:3117'
+    environment:
+      PWT_MS_DEPENDENCY_PORT: 3117
+      PWT_MS_DB_HOST: postgres
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  planning:
+    build:
+      context: .
+      dockerfile: apps/backend/planning/Dockerfile
+    ports:
+      - '3118:3118'
+    environment:
+      PWT_MS_PLANNING_PORT: 3118
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_AI_PROVIDER: claude
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  migration-center:
+    build:
+      context: .
+      dockerfile: apps/backend/migration-center/Dockerfile
+    ports:
+      - '3119:3119'
+    environment:
+      PWT_MS_MIGRATION_CENTER_PORT: 3119
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_REDIS_URL: redis://redis:6379/0
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Frontend
+  web:
+    build:
+      context: .
+      dockerfile: apps/frontend/web/Dockerfile
+    ports:
+      - '3000:3000'
+    environment:
+      NEXT_PUBLIC_GATEWAY_URL: http://localhost:3100
+      NEXT_PUBLIC_KEYCLOAK_URL: http://localhost:8080
+      NODE_ENV: development
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:

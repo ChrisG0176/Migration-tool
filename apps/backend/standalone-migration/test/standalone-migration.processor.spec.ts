@@ -1,0 +1,164 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { StandaloneMigrationProcessor } from '../src/standalone-migration/standalone-migration.processor';
+import { StandaloneMigrationPlanEntity } from '../src/standalone-migration/entities/standalone-migration-plan.entity';
+
+const makePlan = (overrides: Partial<StandaloneMigrationPlanEntity> = {}): StandaloneMigrationPlanEntity =>
+  ({
+    id: 'plan-1',
+    sourceServerId: 'WIN-SRV-01',
+    targetType: 'hyperv',
+    targetSpec: { diskGb: 500, cpuCores: 4, ramGb: 16, osType: 'windows' } as any,
+    storageRequiredGb: 200,
+    status: 'in-progress',
+    validationChecks: ['Source server is accessible'],
+    rollbackPlan: [],
+    migrationProjectId: 'proj-1',
+    rolesToMigrate: [],
+    applicationsToMigrate: [],
+    estimatedDurationMinutes: 60,
+    networkMapping: [],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  } as StandaloneMigrationPlanEntity);
+
+const makeJob = (data: { planId: string }) => ({
+  data,
+  progress: jest.fn().mockResolvedValue(undefined),
+  failedReason: null,
+});
+
+const mockRepo = {
+  findOne: jest.fn(),
+  save: jest.fn(),
+};
+
+describe('StandaloneMigrationProcessor', () => {
+  let processor: StandaloneMigrationProcessor;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        StandaloneMigrationProcessor,
+        { provide: getRepositoryToken(StandaloneMigrationPlanEntity), useValue: mockRepo },
+      ],
+    }).compile();
+    processor = module.get<StandaloneMigrationProcessor>(StandaloneMigrationProcessor);
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => expect(processor).toBeDefined());
+
+  describe('handleExecute()', () => {
+    it('happy path — emits progress 0→25→50→75→100 and sets status to completed', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      const job = makeJob({ planId: 'plan-1' });
+
+      await processor.handleExecute(job as any);
+
+      expect(job.progress).toHaveBeenNthCalledWith(1, 0);
+      expect(job.progress).toHaveBeenNthCalledWith(2, 25);
+      expect(job.progress).toHaveBeenNthCalledWith(3, 50);
+      expect(job.progress).toHaveBeenNthCalledWith(4, 75);
+      expect(job.progress).toHaveBeenNthCalledWith(5, 100);
+      expect(plan.status).toBe('completed');
+      expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+    });
+
+    it('throws without saving when plan is not found', async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      const job = makeJob({ planId: 'missing' });
+
+      await expect(processor.handleExecute(job as any)).rejects.toThrow('Plan missing not found');
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('sets status to failed and rethrows when stepPreValidate fails', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      jest.spyOn(processor as any, 'stepPreValidate').mockRejectedValue(new Error('Pre-validation failed: no connectivity'));
+
+      await expect(processor.handleExecute(makeJob({ planId: 'plan-1' }) as any))
+        .rejects.toThrow('Pre-validation failed: no connectivity');
+      expect(plan.status).toBe('failed');
+      expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('sets status to failed and rethrows when stepSnapshot fails', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      jest.spyOn(processor as any, 'stepSnapshot').mockRejectedValue(new Error('Snapshot failed: disk full'));
+
+      await expect(processor.handleExecute(makeJob({ planId: 'plan-1' }) as any))
+        .rejects.toThrow('Snapshot failed: disk full');
+      expect(plan.status).toBe('failed');
+    });
+
+    it('sets status to failed and rethrows when stepTransfer fails', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      jest.spyOn(processor as any, 'stepTransfer').mockRejectedValue(new Error('Transfer failed: connection reset'));
+
+      await expect(processor.handleExecute(makeJob({ planId: 'plan-1' }) as any))
+        .rejects.toThrow('Transfer failed: connection reset');
+      expect(plan.status).toBe('failed');
+    });
+
+    it('sets status to failed and rethrows when stepPostValidate fails', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      jest.spyOn(processor as any, 'stepPostValidate').mockRejectedValue(new Error('Post-validation failed: service not responding'));
+
+      await expect(processor.handleExecute(makeJob({ planId: 'plan-1' }) as any))
+        .rejects.toThrow('Post-validation failed');
+      expect(plan.status).toBe('failed');
+    });
+
+    it('saves only once (completed) on happy path', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+
+      await processor.handleExecute(makeJob({ planId: 'plan-1' }) as any);
+
+      expect(mockRepo.save).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('stepPreValidate()', () => {
+    it('passes when sourceServerId is set and target disk is sufficient', async () => {
+      const plan = makePlan({ targetSpec: { diskGb: 500, cpuCores: 4, ramGb: 16, osType: 'windows' } as any, storageRequiredGb: 200 });
+      await expect((processor as any).stepPreValidate(plan)).resolves.toBeUndefined();
+    });
+
+    it('throws when sourceServerId is empty', async () => {
+      const plan = makePlan({ sourceServerId: '' });
+      await expect((processor as any).stepPreValidate(plan)).rejects.toThrow('sourceServerId is required');
+    });
+
+    it('throws when targetSpec.diskGb is missing', async () => {
+      const plan = makePlan({ targetSpec: { cpuCores: 4, ramGb: 16, osType: 'windows' } as any });
+      await expect((processor as any).stepPreValidate(plan)).rejects.toThrow('targetSpec must include diskGb');
+    });
+
+    it('throws when target disk is smaller than required storage', async () => {
+      const plan = makePlan({
+        targetSpec: { diskGb: 100, cpuCores: 4, ramGb: 16, osType: 'windows' } as any,
+        storageRequiredGb: 500,
+      });
+      await expect((processor as any).stepPreValidate(plan)).rejects.toThrow('less than required storage');
+    });
+
+    it('passes when storageRequiredGb is 0 (not set)', async () => {
+      const plan = makePlan({ targetSpec: { diskGb: 50, cpuCores: 2, ramGb: 8, osType: 'windows' } as any, storageRequiredGb: 0 });
+      await expect((processor as any).stepPreValidate(plan)).resolves.toBeUndefined();
+    });
+  });
+});

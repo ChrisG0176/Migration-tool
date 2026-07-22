@@ -1,0 +1,143 @@
+// ProWinTech Migration Suite — standalone-migration service
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { InjectQueue } from '@nestjs/bull';
+import { Queue } from 'bull';
+import { StandaloneMigrationPlanEntity } from './entities/standalone-migration-plan.entity';
+import type { MigrationPhaseStatus, TargetServerSpec, NetworkMapping, RollbackStep } from '@pwt-ms/types';
+
+export interface CreateStandalonePlanDto {
+  migrationProjectId: string;
+  sourceServerId: string;
+  targetType: 'physical' | 'vmware' | 'hyperv' | 'azure' | 'aws' | 'gcp' | 'datacenter';
+  targetSpec: TargetServerSpec;
+  rolesToMigrate?: string[];
+  applicationsToMigrate?: string[];
+  estimatedDurationMinutes?: number;
+  bandwidthRequiredMbps?: number;
+  storageRequiredGb?: number;
+  networkMapping?: NetworkMapping[];
+}
+
+export interface JobStatusResult {
+  jobId: string;
+  status: string;
+  progress: number;
+  planId?: string;
+  error?: string;
+}
+
+@Injectable()
+export class StandaloneMigrationService {
+  private readonly logger = new Logger(StandaloneMigrationService.name);
+
+  constructor(
+    @InjectRepository(StandaloneMigrationPlanEntity)
+    private readonly planRepo: Repository<StandaloneMigrationPlanEntity>,
+    @InjectQueue('standalone-migration') private readonly queue: Queue,
+  ) {}
+
+  async createPlan(dto: CreateStandalonePlanDto): Promise<StandaloneMigrationPlanEntity> {
+    const plan = this.planRepo.create({
+      migrationProjectId: dto.migrationProjectId,
+      sourceServerId: dto.sourceServerId,
+      targetType: dto.targetType,
+      targetSpec: dto.targetSpec,
+      rolesToMigrate: dto.rolesToMigrate ?? [],
+      applicationsToMigrate: dto.applicationsToMigrate ?? [],
+      estimatedDurationMinutes: dto.estimatedDurationMinutes ?? 0,
+      bandwidthRequiredMbps: dto.bandwidthRequiredMbps,
+      storageRequiredGb: dto.storageRequiredGb ?? 0,
+      networkMapping: dto.networkMapping ?? [],
+      validationChecks: this.buildValidationChecks(dto.targetType),
+      rollbackPlan: this.buildRollbackPlan(dto.targetType),
+      status: 'pending',
+    });
+
+    const saved = await this.planRepo.save(plan);
+    this.logger.log(`Standalone migration plan created: ${saved.id}`);
+    return saved;
+  }
+
+  async executePlan(planId: string): Promise<{ jobId: string }> {
+    const plan = await this.findOne(planId);
+    plan.status = 'in-progress';
+    await this.planRepo.save(plan);
+    const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1 });
+    return { jobId: String(job.id) };
+  }
+
+  async getJobStatus(jobId: string): Promise<JobStatusResult> {
+    const job = await this.queue.getJob(jobId);
+    if (!job) throw new NotFoundException(`Job ${jobId} not found`);
+    const state = await job.getState();
+    const progress = typeof job.progress() === 'number' ? (job.progress() as number) : 0;
+    return {
+      jobId,
+      status: state,
+      progress,
+      planId: (job.data as { planId?: string }).planId,
+      error: job.failedReason ?? undefined,
+    };
+  }
+
+  async updateStatus(planId: string, status: MigrationPhaseStatus): Promise<StandaloneMigrationPlanEntity> {
+    const plan = await this.findOne(planId);
+    plan.status = status;
+    return this.planRepo.save(plan);
+  }
+
+  async findAll(migrationProjectId: string): Promise<StandaloneMigrationPlanEntity[]> {
+    return this.planRepo.find({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
+  }
+
+  async findOne(id: string): Promise<StandaloneMigrationPlanEntity> {
+    const plan = await this.planRepo.findOne({ where: { id } });
+    if (!plan) throw new NotFoundException(`Standalone migration plan ${id} not found`);
+    return plan;
+  }
+
+  private buildValidationChecks(targetType: string): string[] {
+    const common = [
+      'Source server is accessible',
+      'Target environment has sufficient storage',
+      'Network connectivity between source and target',
+      'Required roles and features are supported on target',
+      'License compatibility verified',
+    ];
+    if (targetType === 'azure') {
+      return [...common, 'Azure subscription has sufficient quota', 'VNet peering configured', 'Azure Migrate assessment complete'];
+    }
+    if (targetType === 'aws') {
+      return [...common, 'AWS account has sufficient limits', 'VPC configured', 'AWS Application Migration Service ready'];
+    }
+    if (['vmware', 'hyperv'].includes(targetType)) {
+      return [...common, 'Hypervisor host has sufficient resources', 'Virtual network mapped', 'Storage datastore/pool accessible'];
+    }
+    return common;
+  }
+
+  private buildRollbackPlan(targetType: string): RollbackStep[] {
+    const common: RollbackStep[] = [
+      { order: 1, action: 'Stop all services on target environment', estimatedMinutes: 5, responsibleRole: 'migration-engineer' },
+      { order: 2, action: 'Restore pre-migration snapshot on source server', estimatedMinutes: 30, responsibleRole: 'migration-engineer' },
+      { order: 3, action: 'Verify source server connectivity and service health', estimatedMinutes: 10, responsibleRole: 'migration-engineer' },
+      { order: 4, action: 'Update DNS and load-balancer records to point to source', estimatedMinutes: 10, responsibleRole: 'network-engineer' },
+      { order: 5, action: 'Notify stakeholders of rollback completion', estimatedMinutes: 5, responsibleRole: 'project-manager' },
+    ];
+    if (['azure', 'aws', 'gcp'].includes(targetType)) {
+      return [
+        ...common,
+        {
+          order: 6,
+          action: 'Deallocate cloud resources to avoid ongoing costs',
+          command: targetType === 'azure' ? 'az vm deallocate --ids $VM_ID' : undefined,
+          estimatedMinutes: 5,
+          responsibleRole: 'cloud-engineer',
+        },
+      ];
+    }
+    return common;
+  }
+}

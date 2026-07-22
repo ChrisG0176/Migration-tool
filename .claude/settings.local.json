@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(cd \"d:\\\\Development\\\\Projects\\\\ProWinTech\\\\Migration Suite\" && docker compose build migration 2>&1 | Where-Object { $_ -match \"error TS|TS\\\\d{4}|Cannot find module|Cannot find name\" } | Select-Object -First 20)"
+    ]
+  }
+}

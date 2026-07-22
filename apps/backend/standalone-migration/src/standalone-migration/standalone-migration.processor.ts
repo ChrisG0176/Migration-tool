@@ -1,0 +1,84 @@
+import { Processor, Process } from '@nestjs/bull';
+import { Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Job } from 'bull';
+import { StandaloneMigrationPlanEntity } from './entities/standalone-migration-plan.entity';
+
+export interface ExecuteStandaloneJobData {
+  planId: string;
+}
+
+@Processor('standalone-migration')
+export class StandaloneMigrationProcessor {
+  private readonly logger = new Logger(StandaloneMigrationProcessor.name);
+
+  constructor(
+    @InjectRepository(StandaloneMigrationPlanEntity)
+    private readonly planRepo: Repository<StandaloneMigrationPlanEntity>,
+  ) {}
+
+  @Process('execute-standalone')
+  async handleExecute(job: Job<ExecuteStandaloneJobData>): Promise<void> {
+    const { planId } = job.data;
+    this.logger.log(`Starting migration execution for plan ${planId}`);
+
+    const plan = await this.planRepo.findOne({ where: { id: planId } });
+    if (!plan) throw new Error(`Plan ${planId} not found`);
+
+    try {
+      await job.progress(0);
+      await this.stepPreValidate(plan);
+      await job.progress(25);
+
+      await this.stepSnapshot(plan);
+      await job.progress(50);
+
+      await this.stepTransfer(plan);
+      await job.progress(75);
+
+      await this.stepPostValidate(plan);
+      await job.progress(100);
+
+      plan.status = 'completed';
+      await this.planRepo.save(plan);
+      this.logger.log(`Migration plan ${planId} completed successfully`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Migration plan ${planId} failed: ${message}`);
+      plan.status = 'failed';
+      await this.planRepo.save(plan);
+      throw err;
+    }
+  }
+
+  protected async stepPreValidate(plan: StandaloneMigrationPlanEntity): Promise<void> {
+    this.logger.debug(`[${plan.id}] Pre-validating: source=${plan.sourceServerId} target=${plan.targetType}`);
+    if (!plan.sourceServerId) {
+      throw new Error('Pre-validation failed: sourceServerId is required');
+    }
+    if (!plan.targetSpec || !plan.targetSpec.diskGb) {
+      throw new Error('Pre-validation failed: targetSpec must include diskGb');
+    }
+    if (plan.storageRequiredGb && plan.targetSpec.diskGb < Number(plan.storageRequiredGb)) {
+      throw new Error(
+        `Pre-validation failed: target disk (${plan.targetSpec.diskGb} GB) is less than required storage (${plan.storageRequiredGb} GB)`,
+      );
+    }
+  }
+
+  protected async stepSnapshot(plan: StandaloneMigrationPlanEntity): Promise<void> {
+    // In production: invoke WinRM/SSH to create a pre-migration snapshot on the source server
+    this.logger.debug(`[${plan.id}] Snapshot initiated for source ${plan.sourceServerId}`);
+  }
+
+  protected async stepTransfer(plan: StandaloneMigrationPlanEntity): Promise<void> {
+    // In production: stream the workload from sourceServerId to the targetSpec destination
+    this.logger.debug(`[${plan.id}] Transfer: ${plan.sourceServerId} → ${plan.targetType} (${plan.targetSpec?.diskGb ?? '?'} GB)`);
+  }
+
+  protected async stepPostValidate(plan: StandaloneMigrationPlanEntity): Promise<void> {
+    // In production: verify the target is reachable and migrated services are running
+    this.logger.debug(`[${plan.id}] Post-validation on target ${plan.targetType}`);
+  }
+}

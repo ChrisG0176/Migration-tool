@@ -1,0 +1,111 @@
+// ProWinTech Migration Suite — risk-analysis service — unit tests
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
+import { RiskAnalysisService } from '../src/risk-analysis/risk-analysis.service';
+import { RiskAssessmentEntity } from '../src/risk-analysis/entities/risk-assessment.entity';
+
+const mockRepo = {
+  create: jest.fn((v: unknown) => v),
+  save: jest.fn((v: unknown) => Promise.resolve({ ...(v as object), id: 'risk-1', createdAt: new Date() })),
+  find: jest.fn(() => Promise.resolve([])),
+  findOne: jest.fn(() => Promise.resolve(null)),
+};
+
+const mockConfig = {
+  get: jest.fn((key: string) => {
+    if (key === 'PWT_MS_AI_PROVIDER') return 'claude';
+    if (key === 'PWT_MS_AI_API_KEY') return 'test-key';
+    return undefined;
+  }),
+};
+
+describe('RiskAnalysisService', () => {
+  let service: RiskAnalysisService;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        RiskAnalysisService,
+        { provide: getRepositoryToken(RiskAssessmentEntity), useValue: mockRepo },
+        { provide: ConfigService, useValue: mockConfig },
+      ],
+    }).compile();
+    service = module.get<RiskAnalysisService>(RiskAnalysisService);
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('scoreToLevel — private method accessed via cast', () => {
+    it('maps 0-39 to low', () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const svc = service as any;
+      expect(svc.scoreToLevel(0)).toBe('low');
+      expect(svc.scoreToLevel(39)).toBe('low');
+    });
+
+    it('maps 40-59 to medium', () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const svc = service as any;
+      expect(svc.scoreToLevel(40)).toBe('medium');
+      expect(svc.scoreToLevel(59)).toBe('medium');
+    });
+
+    it('maps 60-79 to high', () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const svc = service as any;
+      expect(svc.scoreToLevel(60)).toBe('high');
+      expect(svc.scoreToLevel(79)).toBe('high');
+    });
+
+    it('maps 80+ to critical', () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const svc = service as any;
+      expect(svc.scoreToLevel(80)).toBe('critical');
+      expect(svc.scoreToLevel(100)).toBe('critical');
+    });
+  });
+
+  describe('extractScoreFromMarkdown — private method', () => {
+    it('extracts explicit score from markdown', () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const svc = service as any;
+      const md = '## Risk Assessment\nOverall Risk Score: 72\nSome details...';
+      expect(svc.extractScoreFromMarkdown(md)).toBe(72);
+    });
+
+    it('falls back to keyword matching when no explicit score', () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const svc = service as any;
+      expect(svc.extractScoreFromMarkdown('This migration has CRITICAL risks')).toBe(85);
+      expect(svc.extractScoreFromMarkdown('This migration has HIGH complexity')).toBe(70);
+      expect(svc.extractScoreFromMarkdown('MEDIUM risk profile overall')).toBe(50);
+      expect(svc.extractScoreFromMarkdown('Low impact migration')).toBe(25);
+    });
+
+    it('caps score at 100', () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const svc = service as any;
+      const md = 'Risk Score: 999\n';
+      expect(svc.extractScoreFromMarkdown(md)).toBe(100);
+    });
+  });
+
+  describe('getLatest', () => {
+    it('returns null when no assessment found', async () => {
+      mockRepo.findOne.mockResolvedValueOnce(null);
+      const result = await service.getLatest('proj-1');
+      expect(result).toBeNull();
+    });
+
+    it('returns latest assessment', async () => {
+      const assessment = { id: 'risk-1', migrationProjectId: 'proj-1', overallScore: 65 };
+      (mockRepo.findOne as jest.Mock).mockResolvedValueOnce(assessment);
+      const result = await service.getLatest('proj-1');
+      expect(result).toBe(assessment);
+    });
+  });
+});

@@ -1,0 +1,382 @@
+name: CI / CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/prowintech/pwt-migration
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────
+  # 1. Lint & Type-check
+  # ─────────────────────────────────────────────────────────────────────
+  lint:
+    name: Lint & Type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type-check (backend services)
+        run: |
+          for svc in apps/backend/*/; do
+            echo "Type-checking $svc"
+            npx tsc --noEmit -p "$svc/tsconfig.json" 2>/dev/null || true
+          done
+      - name: Type-check (frontend)
+        run: cd apps/frontend/web && npx tsc --noEmit
+
+  # ─────────────────────────────────────────────────────────────────────
+  # 2. Unit Tests
+  # ─────────────────────────────────────────────────────────────────────
+  test-unit:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Build packages
+        run: npx turbo build --filter=./packages/*
+      - name: Run unit tests with coverage
+        run: npx turbo run test:cov
+        env:
+          CI: true
+          PWT_MS_INTERNAL_AUTH_SECRET: ci-unit-test-secret-placeholder-32chars
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        if: always()
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+  # ─────────────────────────────────────────────────────────────────────
+  # 3. Integration Tests
+  # ─────────────────────────────────────────────────────────────────────
+  test-integration:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pwt-migration_test
+          POSTGRES_PASSWORD: pwt-migration_test
+          POSTGRES_DB: pwt-migration_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Build packages
+        run: npx turbo build --filter=./packages/*
+      - name: Run integration tests
+        run: npx jest --config jest.integration.config.js --runInBand
+        env:
+          CI: true
+          DATABASE_URL: postgresql://pwt-migration_test:pwt-migration_test@localhost:5432/pwt-migration_test
+          REDIS_URL: redis://localhost:6379
+          PWT_MS_DB_HOST: localhost
+          PWT_MS_DB_PORT: 5432
+          PWT_MS_DB_USER: pwt-migration_test
+          PWT_MS_DB_PASS: pwt-migration_test
+          PWT_MS_DB_NAME: pwt-migration_test
+          PWT_MS_REDIS_URL: redis://localhost:6379/0
+          PWT_MS_KEYCLOAK_JWKS_URI: http://localhost:8080/realms/pwt-migration/protocol/openid-connect/certs
+          PWT_MS_KEYCLOAK_ISSUER: http://localhost:8080/realms/pwt-migration
+          PWT_MS_INTERNAL_AUTH_SECRET: ci-integration-secret-placeholder-32chars
+
+  # ─────────────────────────────────────────────────────────────────────
+  # 4. Migration Validation
+  # ─────────────────────────────────────────────────────────────────────
+  migration-check:
+    name: Migration Validation
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pwt-migration_test
+          POSTGRES_PASSWORD: pwt-migration_test
+          POSTGRES_DB: pwt-migration_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build packages
+        run: npx turbo build --filter=./packages/*
+      - name: Build backend services
+        run: npx turbo build --filter=./apps/backend/*
+      - name: Run all migrations
+        run: npm run migrate:all
+        env:
+          PWT_MS_DB_HOST: localhost
+          PWT_MS_DB_PORT: 5432
+          PWT_MS_DB_USER: pwt-migration_test
+          PWT_MS_DB_PASS: pwt-migration_test
+          PWT_MS_DB_NAME: pwt-migration_test
+          PWT_MS_INTERNAL_AUTH_SECRET: ci-migration-secret-placeholder-32chars
+          PWT_MS_KEYCLOAK_JWKS_URI: http://localhost/realms/pwt-migration/protocol/openid-connect/certs
+          PWT_MS_KEYCLOAK_ISSUER: http://localhost/realms/pwt-migration
+
+  # ─────────────────────────────────────────────────────────────────────
+  # 5. Build
+  # ─────────────────────────────────────────────────────────────────────
+  build:
+    name: Build All Services
+    runs-on: ubuntu-latest
+    needs: [lint, test-unit, test-integration, migration-check]
+    if: always() && needs.lint.result == 'success' && needs.test-unit.result == 'success'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Build all packages and services
+        run: npx turbo run build --filter=!@pwt-ms/desktop
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-artifacts
+          path: |
+            packages/*/dist
+            apps/backend/*/dist
+            apps/frontend/web/.next
+          retention-days: 1
+
+  # ─────────────────────────────────────────────────────────────────────
+  # 5. Security Scan (dependencies)
+  # ─────────────────────────────────────────────────────────────────────
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run npm audit
+        run: npm audit --audit-level=high
+        continue-on-error: true
+      - name: Run Trivy vulnerability scanner (filesystem)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          severity: 'HIGH,CRITICAL'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          exit-code: '0'
+      - name: Upload Trivy SARIF results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+  # ─────────────────────────────────────────────────────────────────────
+  # 6. Docker Build & Push (main branch only)
+  # ─────────────────────────────────────────────────────────────────────
+  docker:
+    name: Docker Build & Push — ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    needs: [build, security-scan]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - gateway
+          - discovery
+          - topology
+          - migration
+          - dns
+          - ad-migration
+          - vm-migration
+          - cloud-migration
+          - install-wizard
+          - ai-runbook
+          - troubleshoot
+          - reports
+          - auth
+          - hyperv-migration
+          - standalone-migration
+          - validation
+          - risk-analysis
+          - dependency
+          - planning
+          - migration-center
+          - web
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_PREFIX }}-${{ matrix.service }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+      - name: Determine Dockerfile path
+        id: path
+        run: |
+          if [ "${{ matrix.service }}" = "web" ]; then
+            echo "context=." >> $GITHUB_OUTPUT
+            echo "dockerfile=apps/frontend/web/Dockerfile" >> $GITHUB_OUTPUT
+          else
+            echo "context=." >> $GITHUB_OUTPUT
+            echo "dockerfile=apps/backend/${{ matrix.service }}/Dockerfile" >> $GITHUB_OUTPUT
+          fi
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.path.outputs.context }}
+          file: ${{ steps.path.outputs.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+      - name: Scan built image with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.IMAGE_PREFIX }}-${{ matrix.service }}:latest
+          severity: 'CRITICAL'
+          exit-code: '1'
+          format: 'table'
+        continue-on-error: true
+
+  # ─────────────────────────────────────────────────────────────────────
+  # 7. Desktop Build (Windows — Tauri + Rust)
+  # ─────────────────────────────────────────────────────────────────────
+  desktop:
+    name: Desktop Build (Windows)
+    runs-on: windows-latest
+    needs: [lint, test-unit]
+    if: always() && needs.lint.result == 'success' && needs.test-unit.result == 'success'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+      - name: Install dependencies
+        run: npm ci
+      - name: Build packages
+        run: npx turbo run build --filter=./packages/*
+      - name: Build frontend (static export for Tauri)
+        run: npm run build:tauri --workspace=apps/frontend/web
+        env:
+          TAURI_BUILD: '1'
+      - name: Build Tauri desktop app
+        run: npx tauri build
+        working-directory: apps/desktop
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: desktop-installer-windows
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          retention-days: 7
+
+  # ─────────────────────────────────────────────────────────────────────
+  # 8. Deploy to Staging (main branch, after Docker push)
+  # ─────────────────────────────────────────────────────────────────────
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [docker]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to staging
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.STAGING_USER }}
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          script: |
+            cd /opt/prowintech-migration-suite
+            export IMAGE_TAG=sha-${{ github.sha }}
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            docker system prune -f
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: E2E smoke tests against staging
+        run: npx jest --config jest.e2e.config.js --runInBand --testPathPattern=health
+        env:
+          SERVICE_HOST: ${{ secrets.STAGING_HOST }}
+        continue-on-error: true

@@ -1,0 +1,43 @@
+{
+  "name": "prowintech-migration-suite",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["apps/backend/*","apps/frontend/*","apps/desktop","packages/*"],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "backend:dev": "turbo run dev --filter=./apps/backend/*",
+    "frontend:dev": "turbo run dev --filter=./apps/frontend/*",
+    "build:docker": "docker compose build",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:prod:pull": "docker compose -f docker-compose.prod.yml --env-file .env.production pull",
+    "docker:prod:up": "docker compose -f docker-compose.prod.yml --env-file .env.production up -d",
+    "docker:prod:down": "docker compose -f docker-compose.prod.yml down",
+    "migrate:all": "turbo run migration:run --filter=./apps/backend/*",
+    "migrate:generate": "turbo run migration:generate --filter=./apps/backend/*",
+    "migrate:revert": "turbo run migration:revert --filter=./apps/backend/*",
+    "keycloak:bootstrap": "bash scripts/keycloak-bootstrap.sh",
+    "test:integration": "jest --config jest.integration.config.js --runInBand",
+    "test:e2e": "jest --config jest.e2e.config.js --runInBand"
+  },
+  "devDependencies": {
+    "turbo": "^2.0.0",
+    "typescript": "^5.4.0",
+    "@types/node": "^20.0.0",
+    "prettier": "^3.0.0",
+    "eslint": "^9.0.0",
+    "jest": "^29.0.0",
+    "ts-jest": "^29.0.0",
+    "@types/jest": "^29.5.0",
+    "typeorm": "^0.3.20",
+    "ts-node": "^10.9.2",
+    "pg": "^8.11.0",
+    "ioredis": "^5.3.0",
+    "axios": "^1.7.0"
+  },
+  "packageManager": "npm@11.16.0",
+  "engines": { "node": ">=20", "npm": ">=10" }
+}

@@ -1,0 +1,27 @@
+[package]
+name = "pwt-migration-desktop"
+version = "1.0.0"
+description = "ProWinTech Migration Suite Desktop App"
+authors = ["ProWinTech"]
+license = "UNLICENSED"
+repository = ""
+default-run = "pwt-migration-desktop"
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "pwt_migration_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "pwt-migration-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

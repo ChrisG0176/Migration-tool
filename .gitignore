@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.next/
+*.env
+!*.env.example
+.turbo/
+coverage/
+target/
+src-tauri/target/

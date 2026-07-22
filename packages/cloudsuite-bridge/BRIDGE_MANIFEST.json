@@ -1,0 +1,30 @@
+{
+  "version": "1.0.0",
+  "cloudsuiteMinVersion": "4.5.0",
+  "package": "@pwt-ms/cloudsuite-bridge",
+  "description": "Single integration point from Migration Suite to CloudSuite shared platform",
+  "tier1Exports": {
+    "ai-core": [
+      "AiCoreModule",
+      "AiCoreService",
+      "AgentRegistry",
+      "OrchestrationEngine",
+      "EventDrivenExecutor",
+      "createAiCoreService"
+    ],
+    "observability": [
+      "ObservabilityModule",
+      "bootstrapOtel",
+      "PinoLoggerService"
+    ],
+    "tenant-context": ["TenantContextModule"],
+    "event-bus": ["KafkaModule", "RabbitMqModule"],
+    "resilience": ["CircuitBreakerService", "Retry", "Timeout"],
+    "contracts-events": ["contracts-events re-export"]
+  },
+  "rules": {
+    "noDirectCloudSuiteImports": "Migration Suite apps must not import @pwt-cs/* except via this bridge",
+    "noPlatformForks": "Do not copy observability, event-bus, or tenant-context code into Migration Suite",
+    "versioning": "Semver on bridge; pin cloudsuiteMinVersion when breaking shared-platform APIs"
+  }
+}
