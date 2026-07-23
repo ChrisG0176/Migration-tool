@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = join(__dirname, '..');
@@ -39,6 +40,61 @@ function writeAuditEntry(entry) {
   }
 }
 
+// TypeORM has no built-in protection against two concurrent migration:run/
+// revert invocations racing against the same database - this advisory lock
+// (a native Postgres feature, not new infrastructure) is what prevents that
+// here. It is scoped to this script, not to any single service: turbo runs
+// every matched service's migration task in parallel in one batch, and this
+// guards the batch as a whole against a second, overlapping `npm run
+// migrate:*` invocation - not against the services within one batch, which
+// already only ever touch their own tables/tracking table.
+const MIGRATION_LOCK_KEY = 918273645123;
+
+async function preflight() {
+  const client = new pg.Client({
+    host: process.env.PWT_MS_DB_HOST || 'localhost',
+    port: Number(process.env.PWT_MS_DB_PORT || 5432),
+    user: process.env.PWT_MS_DB_USER || 'pwt-migration',
+    password: process.env.PWT_MS_DB_PASS || 'pwt-migration_dev',
+    database: process.env.PWT_MS_DB_NAME || 'pwt-migration',
+    connectionTimeoutMillis: 5000,
+  });
+
+  try {
+    await client.connect();
+  } catch (err) {
+    console.error('');
+    console.error('=================================================================');
+    console.error('  PRE-FLIGHT FAILED: cannot connect to the target database');
+    console.error('=================================================================');
+    console.error(`  host:     ${process.env.PWT_MS_DB_HOST || 'localhost'}:${process.env.PWT_MS_DB_PORT || 5432}`);
+    console.error(`  database: ${process.env.PWT_MS_DB_NAME || 'pwt-migration'}`);
+    const detail = Array.isArray(err?.errors) ? err.errors.map((e) => e.message).join('; ') : (err instanceof Error ? err.message : String(err));
+    console.error(`  ${detail || err?.code || 'unknown connection error'}`);
+    console.error('');
+    console.error('  Refusing to spawn per-service migration processes against an unreachable');
+    console.error('  database - this avoids one redundant connection-failure stack trace per');
+    console.error('  service, all discovering the same problem independently.');
+    console.error('=================================================================');
+    process.exit(1);
+  }
+
+  const lockResult = await client.query('SELECT pg_try_advisory_lock($1) AS acquired', [MIGRATION_LOCK_KEY]);
+  if (!lockResult.rows[0].acquired) {
+    console.error('');
+    console.error('=================================================================');
+    console.error('  PRE-FLIGHT FAILED: another migration run is already in progress');
+    console.error('=================================================================');
+    console.error('  Another process is holding the migration advisory lock on this database.');
+    console.error('  Wait for it to finish, then retry.');
+    console.error('=================================================================');
+    await client.end();
+    process.exit(1);
+  }
+
+  return client; // caller must call client.end() when done - this releases the session-scoped lock
+}
+
 const npmScript = `migration:${action}`;
 const startedAt = new Date();
 const startHr = process.hrtime.bigint();
@@ -58,11 +114,21 @@ const startEntry = {
 console.log(JSON.stringify(startEntry));
 writeAuditEntry(startEntry);
 
+let lockClient = null;
+if (action === 'run' || action === 'revert') {
+  lockClient = await preflight();
+  console.log('[migrate] pre-flight OK: database reachable, migration lock acquired.');
+}
+
 const result = spawnSync('npx', ['turbo', 'run', npmScript, `--filter=${filter}`], {
   cwd: ROOT_DIR,
   stdio: 'inherit',
   shell: true,
 });
+
+if (lockClient) {
+  await lockClient.end();
+}
 
 const durationMs = Math.round(Number(process.hrtime.bigint() - startHr) / 1e6);
 const finishedAt = new Date();

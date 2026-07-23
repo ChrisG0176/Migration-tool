@@ -165,6 +165,48 @@ CI verifies this revert/reapply cycle automatically for every service on every p
 itself is continuously tested - this section is about the *operational* decision of when to use
 it, which CI cannot make for you.
 
+## 8c. Migration observability & operational safety
+
+Before actually touching the database, `npm run migrate:all` / `migrate:revert` now:
+1. Check the target database is reachable, failing fast with one clear message instead of every
+   service's `typeorm-ts-node-commonjs` process independently discovering and printing the same
+   connection failure.
+2. Acquire a Postgres advisory lock (a native Postgres feature - not new infrastructure) for the
+   duration of the run. TypeORM has no built-in protection against two concurrent migration runs
+   racing against the same database; this refuses immediately with a clear message if another
+   `migrate:all`/`migrate:revert` is already in progress, rather than letting both race.
+
+Check what's currently applied/pending at any time with `npx turbo run migration:show
+--filter=./apps/backend/<service>` (or `./apps/backend/*` for every service) - this is also the
+closest thing to a "dry run": TypeORM has no way to preview the SQL a pending migration.run would
+execute without actually running it, but `migration:show` tells you exactly which migrations are
+pending before you commit to running them.
+
+**What is not wired up, and why - these are real gaps, not implemented:**
+- **Metrics**: `packages/metrics` is pull-based (`prom-client` + an HTTP `/metrics` endpoint,
+  scraped by `infrastructure/prometheus/prometheus.yml`) and only works inside a long-running
+  NestJS process. Migrations run as one-shot CLI invocations outside any service's runtime, so
+  there is nothing for Prometheus to scrape. Emitting a migration metric would require either a
+  Pushgateway (not deployed anywhere in this repo) or the CLI briefly standing up an HTTP server
+  purely to be scraped once (fragile for a process that may run for seconds). Neither was built -
+  both are new infrastructure, which this work is explicitly scoped not to add unilaterally.
+- **Tracing**: `packages/tracing`'s `initTelemetry()` is technically callable from a plain script
+  and exports OTLP to `PWT_MS_OTEL_ENDPOINT` (default `http://otel-collector:4318`) - but no
+  `otel-collector` container is defined in any `docker-compose*.yml`. Wiring migrations into it
+  today would export spans to an endpoint nothing is listening on.
+- **Alerting**: no Alertmanager exists anywhere in this repo. `infrastructure/loki/config.yaml`
+  already points `ruler.alertmanager_url` at `http://localhost:9093`, which nothing serves, even
+  for existing application-level alerts - this predates and is unrelated to migrations.
+- **Log shipping**: `scripts/migrate.mjs` has written structured JSON to `logs/migrations-audit.log`
+  since commit `315b025`, but no Promtail/Vector/Fluent Bit agent exists anywhere in this repo to
+  ship it into Loki, so today it only ever lives on whatever host or CI runner happened to run the
+  command. Loki itself is deployed; the collection agent that would feed it is not.
+
+If/when a Pushgateway, `otel-collector`, Alertmanager, or log-shipping agent are added for the
+platform generally, migration execution should be wired into them rather than getting its own
+parallel setup - `logs/migrations-audit.log`'s JSON-lines format is already shaped to be ingested
+by a log agent without changes.
+
 ## 9. Backup
 
 ```bash

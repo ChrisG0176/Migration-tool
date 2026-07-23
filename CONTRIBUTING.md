@@ -59,6 +59,12 @@ export const AppDataSource = new DataSource({
   password: process.env.PWT_MS_DB_PASS ?? '',
   entities: [YourEntity],
   migrations: ['src/migrations/**/*.ts'],
+  // Required - every service connects to the same physical database by
+  // default. Without a distinct name here, this service's applied-migration
+  // bookkeeping shares the plain 'typeorm_migrations' table with anything
+  // else that also forgot to set this, and migrations silently skip/collide
+  // (see commit 76eb052). Use 'typeorm_migrations_{service-name}'.
+  migrationsTableName: 'typeorm_migrations_your_service',
   synchronize: false,
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
 });
@@ -74,6 +80,7 @@ export const AppDataSource = new DataSource({
     "test": "jest",
     "test:cov": "jest --coverage",
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/data-source.ts",
+    "migration:show": "typeorm-ts-node-commonjs migration:show -d src/data-source.ts",
     "migration:generate": "typeorm-ts-node-commonjs migration:generate src/migrations/Migration -d src/data-source.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/data-source.ts"
   }
@@ -107,6 +114,73 @@ Add the package name to `turbo.json` pipeline entries where needed.
 ### 8. Add to CI
 
 Add a docker build step in `.github/workflows/ci.yml` for the new service.
+
+## Writing migrations
+
+Every migration in this repo so far only creates brand-new tables on a database no service has
+shipped against yet (`CREATE TABLE` / `CREATE INDEX`, nothing altering a table real users already
+have rows in). That will not stay true forever, so the following applies to any migration that
+touches a table that may already have rows or already-deployed code reading it - which, once this
+ships, is every table.
+
+**Never edit a migration once it has been merged to `main`.** If it's wrong, write a new,
+forward-only migration that corrects it. This preserves the applied-migration history recorded in
+every service's `typeorm_migrations_<service>` table (see `AGENTS`/history in commit `76eb052` for
+why that table exists per-service in the first place).
+
+**Before opening a PR with a new migration:**
+```bash
+npm run migrate:validate          # static check: filename/class/name consistency, no duplicate timestamps
+npm run migrate:all               # apply it against a real (disposable) Postgres
+```
+CI's "Rollback Validation" job (`.github/workflows/ci.yml`) will additionally seed data, revert
+your migration, and reapply it automatically - you don't need to script that yourself, but a
+migration whose `down()` doesn't cleanly undo its `up()` will fail that job.
+
+**Adding a NOT NULL column to a table that may already have rows:** don't add it NOT NULL in one
+step - existing rows have no value to satisfy the constraint. Add it nullable, backfill in the same
+or a following migration, then add the NOT NULL constraint in a later migration once you've
+confirmed the backfill is complete. This is the general "expand/contract" pattern: add the new
+shape, migrate data and readers over to it, only remove/constrain the old shape once nothing still
+depends on it. The same applies to renaming or dropping a column - a straight rename breaks any
+already-deployed instance of the old code that's still running mid-rollout; add the new column,
+dual-write, migrate reads, then drop the old column in a later migration.
+
+**Adding a foreign key to a table that may already have rows:** a plain `ADD CONSTRAINT ...
+FOREIGN KEY` takes a lock that validates every existing row before releasing, which can stall
+writes on a large table for the duration. Add it `NOT VALID` first (takes the constraint effect
+for new/updated rows immediately, near-instant lock), then run `VALIDATE CONSTRAINT` in a separate
+statement (takes a much lighter lock, can run concurrently with normal traffic):
+```sql
+ALTER TABLE "child" ADD CONSTRAINT "FK_x" FOREIGN KEY ("parentId") REFERENCES "parent"("id") NOT VALID;
+ALTER TABLE "child" VALIDATE CONSTRAINT "FK_x";
+```
+
+**Adding an index to a table that may already have rows:** a plain `CREATE INDEX` holds a lock
+that blocks writes to the table for its full duration. Use `CREATE INDEX CONCURRENTLY` instead.
+Postgres does not allow `CONCURRENTLY` inside a transaction block, and TypeORM wraps every
+migration in a transaction by default - opt out on the specific migration class:
+```typescript
+export class AddSomeIndex170...  implements MigrationInterface {
+  name = 'AddSomeIndex170...';
+  transaction = false; // required for CREATE INDEX CONCURRENTLY
+
+  public async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`CREATE INDEX CONCURRENTLY "IDX_x" ON "table" ("col")`);
+  }
+  public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`DROP INDEX CONCURRENTLY "IDX_x"`);
+  }
+}
+```
+
+**Writing `down()`:** it must be the exact inverse of `up()` - restoring the prior schema, not just
+"something reasonable." For a migration that only creates new tables, `down()` dropping them is
+correct and sufficient (that's every migration in this repo today). For anything that alters an
+existing table, `down()` needs to restore the previous column/constraint/index state precisely.
+Never use an unconditional `DELETE` in `down()` - see the rollback-correctness review in this
+repo's production-readiness audit trail for why that specific pattern is treated as an automatic
+correctness bug, not a style preference.
 
 ## Adding a new frontend page
 
