@@ -11,6 +11,7 @@ export const AppDataSource = new DataSource({
   password: process.env.PWT_MS_DB_PASS ?? '',
   entities: [RunbookEntity],
   migrations: ['src/migrations/**/*.ts'],
+  migrationsTableName: 'typeorm_migrations_ai_runbook',
   synchronize: false,
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
 });

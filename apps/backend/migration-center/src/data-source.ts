@@ -20,6 +20,7 @@ export const AppDataSource = new DataSource({
   password: process.env.PWT_MS_DB_PASS ?? '',
   entities: [MigrationProjectEntity, MigrationPhaseEntity, MigrationTaskEntity, MigrationCheckpointEntity, MigrationRollbackEntity, HyperVHostEntity, HyperVVMEntity, HyperVClusterEntity, StandaloneServerEntity, ActivityLogEntity],
   migrations: ['src/migrations/**/*.ts'],
+  migrationsTableName: 'typeorm_migrations_migration_center',
   synchronize: false,
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
 });

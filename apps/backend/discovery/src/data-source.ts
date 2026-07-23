@@ -11,6 +11,7 @@ export const AppDataSource = new DataSource({
   password: process.env.PWT_MS_DB_PASS ?? '',
   entities: [AssetEntity],
   migrations: ['src/migrations/**/*.ts'],
+  migrationsTableName: 'typeorm_migrations_discovery',
   synchronize: false,
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
 });
