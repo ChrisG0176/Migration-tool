@@ -31,6 +31,8 @@ jobs:
         run: npm ci
       - name: Lint
         run: npm run lint
+      - name: Validate migration well-formedness and registration safety
+        run: npm run migrate:validate
       - name: Type-check (backend services)
         run: |
           for svc in apps/backend/*/; do

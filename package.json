@@ -19,6 +19,7 @@
     "migrate:all": "node scripts/migrate.mjs run",
     "migrate:generate": "node scripts/migrate.mjs generate",
     "migrate:revert": "node scripts/migrate.mjs revert",
+    "migrate:validate": "node scripts/validate-migrations.mjs",
     "keycloak:bootstrap": "bash scripts/keycloak-bootstrap.sh",
     "test:integration": "jest --config jest.integration.config.js --runInBand",
     "test:e2e": "jest --config jest.e2e.config.js --runInBand"
