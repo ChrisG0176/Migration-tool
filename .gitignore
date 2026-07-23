@@ -7,3 +7,5 @@ dist/
 coverage/
 target/
 src-tauri/target/
+logs/
+backups/

@@ -16,9 +16,9 @@
     "docker:prod:pull": "docker compose -f docker-compose.prod.yml --env-file .env.production pull",
     "docker:prod:up": "docker compose -f docker-compose.prod.yml --env-file .env.production up -d",
     "docker:prod:down": "docker compose -f docker-compose.prod.yml down",
-    "migrate:all": "turbo run migration:run --filter=./apps/backend/*",
-    "migrate:generate": "turbo run migration:generate --filter=./apps/backend/*",
-    "migrate:revert": "turbo run migration:revert --filter=./apps/backend/*",
+    "migrate:all": "node scripts/migrate.mjs run",
+    "migrate:generate": "node scripts/migrate.mjs generate",
+    "migrate:revert": "node scripts/migrate.mjs revert",
     "keycloak:bootstrap": "bash scripts/keycloak-bootstrap.sh",
     "test:integration": "jest --config jest.integration.config.js --runInBand",
     "test:e2e": "jest --config jest.e2e.config.js --runInBand"
