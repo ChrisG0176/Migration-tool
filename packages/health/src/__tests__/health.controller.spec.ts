@@ -1,5 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import {
+  HealthCheckService,
+  TypeOrmHealthIndicator,
+  MemoryHealthIndicator,
+  DiskHealthIndicator,
+  HealthIndicatorResult,
+} from '@nestjs/terminus';
 import { HealthController } from '../health.controller';
+import { RedisHealthIndicator } from '../redis.health';
 
 jest.mock('@pwt-ms/auth-guard', () => ({
   Public: () => (_t: unknown, _k: unknown, d: unknown) => d,
@@ -7,11 +15,36 @@ jest.mock('@pwt-ms/auth-guard', () => ({
 
 describe('HealthController', () => {
   let controller: HealthController;
+  let health: { check: jest.Mock };
+  let db: { pingCheck: jest.Mock };
+  let memory: { checkHeap: jest.Mock; checkRSS: jest.Mock };
+  let disk: { checkStorage: jest.Mock };
+  let redis: { check: jest.Mock };
 
   beforeEach(async () => {
+    health = { check: jest.fn(async (indicators: Array<() => Promise<HealthIndicatorResult>>) => {
+      const results = await Promise.all(indicators.map((fn) => fn()));
+      return { status: 'ok', info: Object.assign({}, ...results), error: {}, details: Object.assign({}, ...results) };
+    }) };
+    db = { pingCheck: jest.fn().mockResolvedValue({ database: { status: 'up' } }) };
+    memory = {
+      checkHeap: jest.fn().mockResolvedValue({ memory_heap: { status: 'up' } }),
+      checkRSS: jest.fn().mockResolvedValue({ memory_rss: { status: 'up' } }),
+    };
+    disk = { checkStorage: jest.fn().mockResolvedValue({ disk: { status: 'up' } }) };
+    redis = { check: jest.fn().mockResolvedValue({ redis: { status: 'up' } }) };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [HealthController],
+      providers: [
+        { provide: HealthCheckService, useValue: health },
+        { provide: TypeOrmHealthIndicator, useValue: db },
+        { provide: MemoryHealthIndicator, useValue: memory },
+        { provide: DiskHealthIndicator, useValue: disk },
+        { provide: RedisHealthIndicator, useValue: redis },
+      ],
     }).compile();
+
     controller = module.get<HealthController>(HealthController);
   });
 
@@ -20,37 +53,50 @@ describe('HealthController', () => {
   });
 
   describe('liveness()', () => {
-    it('should return status ok', () => {
-      const result = controller.liveness();
+    it('checks memory heap, memory RSS, and disk - not database or redis', async () => {
+      await controller.liveness();
+
+      expect(health.check).toHaveBeenCalledTimes(1);
+      const indicators = health.check.mock.calls[0][0];
+      expect(indicators).toHaveLength(3);
+
+      await Promise.all(indicators.map((fn: () => Promise<unknown>) => fn()));
+      expect(memory.checkHeap).toHaveBeenCalledWith('memory_heap', expect.any(Number));
+      expect(memory.checkRSS).toHaveBeenCalledWith('memory_rss', expect.any(Number));
+      expect(disk.checkStorage).toHaveBeenCalledWith('disk', expect.objectContaining({ path: '/', thresholdPercent: expect.any(Number) }));
+      expect(db.pingCheck).not.toHaveBeenCalled();
+      expect(redis.check).not.toHaveBeenCalled();
+    });
+
+    it('returns the aggregated result from HealthCheckService', async () => {
+      const result = await controller.liveness();
       expect(result.status).toBe('ok');
-    });
-
-    it('should return uptime as a number', () => {
-      const result = controller.liveness();
-      expect(typeof result.uptime).toBe('number');
-      expect(result.uptime).toBeGreaterThanOrEqual(0);
-    });
-
-    it('should return ISO timestamp', () => {
-      const result = controller.liveness();
-      expect(new Date(result.timestamp).toISOString()).toBe(result.timestamp);
     });
   });
 
   describe('readiness()', () => {
-    it('should return status ready', () => {
-      const result = controller.readiness();
-      expect(result.status).toBe('ready');
+    it('checks database and redis - not memory or disk', async () => {
+      await controller.readiness();
+
+      expect(health.check).toHaveBeenCalledTimes(1);
+      const indicators = health.check.mock.calls[0][0];
+      expect(indicators).toHaveLength(2);
+
+      await Promise.all(indicators.map((fn: () => Promise<unknown>) => fn()));
+      expect(db.pingCheck).toHaveBeenCalledWith('database', expect.objectContaining({ timeout: expect.any(Number) }));
+      expect(redis.check).toHaveBeenCalledWith('redis');
+      expect(memory.checkHeap).not.toHaveBeenCalled();
+      expect(disk.checkStorage).not.toHaveBeenCalled();
     });
 
-    it('should return uptime as a number', () => {
-      const result = controller.readiness();
-      expect(typeof result.uptime).toBe('number');
+    it('returns the aggregated result from HealthCheckService', async () => {
+      const result = await controller.readiness();
+      expect(result.status).toBe('ok');
     });
 
-    it('should return ISO timestamp', () => {
-      const result = controller.readiness();
-      expect(new Date(result.timestamp).toISOString()).toBe(result.timestamp);
+    it('propagates a failure when a dependency check throws (e.g. database down)', async () => {
+      health.check.mockRejectedValueOnce(new Error('Service Unavailable'));
+      await expect(controller.readiness()).rejects.toThrow('Service Unavailable');
     });
   });
 });
