@@ -168,13 +168,74 @@ jobs:
           PWT_MS_KEYCLOAK_ISSUER: http://localhost/realms/pwt-migration
 
   # ─────────────────────────────────────────────────────────────────────
+  # 4b. Rollback Validation
+  # ─────────────────────────────────────────────────────────────────────
+  migration-rollback-check:
+    name: Rollback Validation
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pwt-migration_test
+          POSTGRES_PASSWORD: pwt-migration_test
+          POSTGRES_DB: pwt-migration_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build packages
+        run: npx turbo build --filter=./packages/*
+      - name: Build backend services
+        run: npx turbo build --filter=./apps/backend/*
+      - name: Run all migrations
+        run: npm run migrate:all
+        env:
+          PWT_MS_DB_HOST: localhost
+          PWT_MS_DB_PORT: 5432
+          PWT_MS_DB_USER: pwt-migration_test
+          PWT_MS_DB_PASS: pwt-migration_test
+          PWT_MS_DB_NAME: pwt-migration_test
+          PWT_MS_INTERNAL_AUTH_SECRET: ci-migration-secret-placeholder-32chars
+          PWT_MS_KEYCLOAK_JWKS_URI: http://localhost/realms/pwt-migration/protocol/openid-connect/certs
+          PWT_MS_KEYCLOAK_ISSUER: http://localhost/realms/pwt-migration
+      - name: Seed, revert, verify, reapply, verify
+        run: node scripts/verify-rollback.mjs
+        env:
+          CI: true
+          PWT_MS_DB_HOST: localhost
+          PWT_MS_DB_PORT: 5432
+          PWT_MS_DB_USER: pwt-migration_test
+          PWT_MS_DB_PASS: pwt-migration_test
+          PWT_MS_DB_NAME: pwt-migration_test
+          PWT_MS_INTERNAL_AUTH_SECRET: ci-migration-secret-placeholder-32chars
+          PWT_MS_KEYCLOAK_JWKS_URI: http://localhost/realms/pwt-migration/protocol/openid-connect/certs
+          PWT_MS_KEYCLOAK_ISSUER: http://localhost/realms/pwt-migration
+
+  # ─────────────────────────────────────────────────────────────────────
   # 5. Build
   # ─────────────────────────────────────────────────────────────────────
   build:
     name: Build All Services
     runs-on: ubuntu-latest
-    needs: [lint, test-unit, test-integration, migration-check]
-    if: always() && needs.lint.result == 'success' && needs.test-unit.result == 'success'
+    needs: [lint, test-unit, test-integration, migration-check, migration-rollback-check]
+    if: >-
+      always() &&
+      needs.lint.result == 'success' &&
+      needs.test-unit.result == 'success' &&
+      needs.test-integration.result != 'failure' &&
+      needs.migration-check.result != 'failure' &&
+      needs.migration-rollback-check.result != 'failure'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
