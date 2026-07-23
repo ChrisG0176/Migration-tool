@@ -25,7 +25,7 @@ export class ReportEntity {
   @Column({ type: 'text' })
   content!: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   exportUrl!: string | null;
 
   @Column({ default: 'markdown' })

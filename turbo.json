@@ -7,9 +7,9 @@
     "test": { "dependsOn": ["^build"], "outputs": ["coverage/**"] },
     "test:cov": { "dependsOn": ["^build"], "outputs": ["coverage/**"] },
     "lint": { "outputs": [] },
-    "migration:run": { "cache": false },
-    "migration:generate": { "cache": false },
-    "migration:revert": { "cache": false },
+    "migration:run": { "cache": false, "passThroughEnv": ["NODE_ENV", "PWT_MS_DB_HOST", "PWT_MS_DB_PORT", "PWT_MS_DB_NAME", "PWT_MS_DB_USER", "PWT_MS_DB_PASS"] },
+    "migration:generate": { "cache": false, "passThroughEnv": ["NODE_ENV", "PWT_MS_DB_HOST", "PWT_MS_DB_PORT", "PWT_MS_DB_NAME", "PWT_MS_DB_USER", "PWT_MS_DB_PASS"] },
+    "migration:revert": { "cache": false, "passThroughEnv": ["NODE_ENV", "PWT_MS_DB_HOST", "PWT_MS_DB_PORT", "PWT_MS_DB_NAME", "PWT_MS_DB_USER", "PWT_MS_DB_PASS"] },
     "tauri:build": { "dependsOn": ["^build"], "cache": false, "outputs": ["src-tauri/target/release/bundle/**"] }
   }
 }
