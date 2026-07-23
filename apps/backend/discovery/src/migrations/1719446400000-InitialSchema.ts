@@ -4,6 +4,7 @@ export class InitialSchema1719446400000 implements MigrationInterface {
   name = 'InitialSchema1719446400000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
     await queryRunner.query(`
       CREATE TABLE "assets" (
         "id"              UUID              NOT NULL DEFAULT uuid_generate_v4(),
@@ -21,7 +22,6 @@ export class InitialSchema1719446400000 implements MigrationInterface {
       )
     `);
     await queryRunner.query(`CREATE INDEX "IDX_assets_projectId" ON "assets" ("projectId")`);
-    await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
