@@ -118,6 +118,53 @@ server {
 3. Run migrations: `npm run migrate:all`
 4. Rolling restart: `docker compose -f docker-compose.prod.yml up -d --no-deps --scale <service>=1 <service>`
 
+## 8b. Rollback
+
+**Application rollback and database rollback are two different operations. Doing one does
+not do the other, and doing them in the wrong order can make an incident worse.**
+
+- **Application rollback** = redeploying an older container image (`IMAGE_TAG`). The database
+  schema is left exactly as it is.
+- **Database (schema) rollback** = reverting a migration (`npm run migrate:revert` or
+  `scripts/rollback-database.sh`, below). The running application code is left exactly as it is.
+
+Mixing them incorrectly:
+- Rolling back the app *without* the schema: usually safe if the migration you're rolling back
+  past was purely additive, but breaks the old code if the migration removed/renamed anything
+  the old code still reads.
+- Rolling back the schema *without* the app: breaks the *currently running* (newer) code if it
+  depends on what the reverted migration added. **Do not revert the schema while the newer
+  application version is still serving traffic**, unless you have already confirmed the
+  currently-running code does not touch what's being reverted.
+
+In almost every real incident the safe order is: stop or roll back the application first,
+confirm nothing is still writing against the newer schema, then revert the database.
+
+**Checking what's applied before touching anything:**
+```bash
+npx turbo run migration:show --filter=./apps/backend/<service>
+# or, for every service:
+npx turbo run migration:show --filter=./apps/backend/*
+```
+
+**Reverting the database schema** (reverts the single most recent migration per service matched
+by `--filter` - this is a TypeORM limitation, not a choice made here; to go back further, run it
+again). This never runs unattended - it always shows what would be reverted and requires typed
+confirmation, and refuses to run at all against anything that looks like production unless you
+pass `--force-production-rollback`:
+```bash
+bash scripts/rollback-database.sh --filter ./apps/backend/<service>
+```
+
+This is intentionally scoped to one service by default via `--filter`. Reverting every service's
+last migration at once (`--filter './apps/backend/*'`) is rarely what an incident calls for -
+prefer targeting only the service whose migration actually caused the problem.
+
+CI verifies this revert/reapply cycle automatically for every service on every push to `main`/
+`develop` (see the "Rollback Validation" job in `.github/workflows/ci.yml`), so the mechanism
+itself is continuously tested - this section is about the *operational* decision of when to use
+it, which CI cannot make for you.
+
 ## 9. Backup
 
 ```bash
