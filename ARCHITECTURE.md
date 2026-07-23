@@ -58,13 +58,36 @@ Browser / Tauri
 
 ## Data model
 
-Each service manages its own tables in the shared `pwt-migration` PostgreSQL database. Tables are namespaced by the service name (e.g., `discovery_assets`, `vm_migration_jobs`). All entities use UUID primary keys.
+Each service manages its own tables in the shared `pwt-migration` PostgreSQL database (see
+`infrastructure/postgres/README.md` for why this is one shared database with one shared role
+rather than the per-service-database design `infrastructure/postgres/init.sql` describes but that
+isn't actually wired up anywhere). Tables are named plainly per their domain (`assets`,
+`vm_migrations`, `topology_snapshots`, etc.) - not prefixed by service name; verify against the
+actual migration file for any given service rather than assuming a naming convention. All
+entities use UUID primary keys except `auth`'s `user_profiles`, which is keyed by the external
+identity provider's subject ID (`VARCHAR`).
 
 ### Migration strategy
 - `synchronize: false` — no auto-sync in any environment
-- Migrations live in `apps/backend/{service}/src/migrations/`
-- CLI: `npm run migration:generate -w @pwt-ms/{service}` — generates a diff migration
-- CI runs `migration:run` on every merge to validate
+- Migrations live in `apps/backend/{service}/src/migrations/`, discovered via glob
+  (`migrations: ['src/migrations/**/*.ts']` in each service's `src/data-source.ts`) - there is no
+  central registry file to keep in sync
+- Each service tracks its own applied migrations in its own `typeorm_migrations_<service>` table
+  (distinct per service - see commit `76eb052`, and the regression guard in
+  `scripts/validate-migrations.mjs`)
+- CLI: `npm run migration:generate -w @pwt-ms/{service}` — generates a diff migration;
+  `migration:show` — lists applied/pending; `migration:revert` — reverts the last migration
+- `npm run migrate:all` / `migrate:revert` (`scripts/migrate.mjs`) wrap the per-service CLI calls
+  with DB-connectivity and concurrent-run pre-flight checks, plus a structured JSONL audit trail
+  (`logs/migrations-audit.log`)
+- CI (`.github/workflows/ci.yml`) runs static well-formedness validation (`migrate:validate`),
+  then `migrate:all` against a disposable Postgres container, then a full seed → revert → verify
+  → reapply → verify drill (`scripts/verify-rollback.mjs`) - see the "Migration Validation" and
+  "Rollback Validation" jobs
+- Database schema rollback (as distinct from an application/container rollback - see
+  `DEPLOYMENT.md` §8b) is `scripts/rollback-database.sh`: shows what would be reverted, requires
+  typed confirmation, refuses to run against anything that looks like production without an
+  explicit override
 
 ## Authentication flow
 
