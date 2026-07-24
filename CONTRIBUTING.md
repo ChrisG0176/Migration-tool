@@ -1,5 +1,37 @@
 ﻿# Contributing Guide — ProWinTech Migration Suite
 
+## Before changing a globally-shared package
+
+`packages/internal-auth`, `packages/logger`, and `packages/health` are imported by every one of
+the 20 backend services via a `@Global()` module. Unit tests for these packages mock every
+constructor dependency directly, which means they **cannot** catch a dependency-injection wiring
+bug - a constructor parameter NestJS's real DI container can't actually resolve. That exact class
+of bug (a shared package's `tsconfig.json` missing `emitDecoratorMetadata`/`experimentalDecorators`,
+producing native JS decorators with no `design:paramtypes` metadata; a constructor parameter typed
+as a plain `string`/interface with no `@Optional()`) previously made every one of this repo's 20
+services crash immediately on real startup while every unit test kept passing - see git history
+for the fix. Passing unit tests for one of these three packages is **not sufficient evidence** that
+a change to them is safe.
+
+After changing any of these three packages, rebuild and boot a real service against it - this is
+the only thing that actually exercises the same module-resolution path as production
+(`node dist/main.js`, exactly what every Dockerfile's `CMD` runs):
+
+```bash
+npx turbo build --filter=@pwt-ms/auth --force   # or any other affected service
+cd apps/backend/auth
+PWT_MS_DB_HOST=localhost PWT_MS_DB_PORT=5432 PWT_MS_DB_USER=x PWT_MS_DB_PASS=x PWT_MS_DB_NAME=x \
+PWT_MS_KEYCLOAK_JWKS_URI=http://localhost/x PWT_MS_KEYCLOAK_ISSUER=http://localhost/x \
+PWT_MS_INTERNAL_AUTH_SECRET=test-secret-at-least-32-characters-long NODE_ENV=production \
+node dist/main.js
+```
+A real database connection is not required to catch the DI-wiring class of bug specifically - look
+for `[InstanceLoader] AppModule dependencies initialized` in the output. That log line only
+appears after every constructor in every module (including the three global ones above) has
+resolved successfully; it's fine if the process goes on to fail a real database connection
+afterward (expected, with fake credentials) - what matters is that it gets that far without an
+unhandled exception first. Kill the process (Ctrl+C) once you've confirmed this.
+
 ## Adding a new backend service
 
 Use this checklist when adding a service to the monorepo.
