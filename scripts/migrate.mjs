@@ -120,7 +120,13 @@ if (action === 'run' || action === 'revert') {
   console.log('[migrate] pre-flight OK: database reachable, migration lock acquired.');
 }
 
-const result = spawnSync('npx', ['turbo', 'run', npmScript, `--filter=${filter}`], {
+// shell: true is required on Windows for spawnSync to find npx (npx.cmd) -
+// confirmed by testing without it (ENOENT). Node's DEP0190 flags passing an
+// args array together with shell: true as unsafe (args are concatenated,
+// not escaped) - build a single, explicitly-quoted command string instead,
+// which is Node's own documented mitigation.
+const escapedFilter = filter.replace(/"/g, '\\"');
+const result = spawnSync(`npx turbo run ${npmScript} --filter="${escapedFilter}"`, {
   cwd: ROOT_DIR,
   stdio: 'inherit',
   shell: true,
