@@ -5,6 +5,9 @@
  */
 import axios from 'axios';
 
+// Only gateway has no database (verified: no TypeORM connection anywhere
+// in apps/backend/gateway) - every other service's /readiness includes a
+// database ping alongside redis (see packages/health/src/health.controller.ts).
 const SERVICES = [
   { name: 'gateway', port: 3100 },
   { name: 'discovery', port: 3101 },
@@ -36,6 +39,16 @@ describe.each(SERVICES)('$name (port $port)', ({ name, port }) => {
 
   it('GET /health returns 200 with status=ok', async () => {
     const res = await http.get(`${base}/health`);
+    expect(res.status).toBe(200);
+    expect(res.data.status).toBe('ok');
+  });
+
+  // Post-deployment verification: /health only checks memory/disk
+  // (liveness) - it will report ok even if the service can't reach its
+  // database or Redis. /readiness is what actually confirms a freshly
+  // deployed instance can serve real traffic.
+  it('GET /readiness returns 200 with status=ok', async () => {
+    const res = await http.get(`${base}/readiness`);
     expect(res.status).toBe(200);
     expect(res.data.status).toBe('ok');
   });
