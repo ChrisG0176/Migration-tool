@@ -18,6 +18,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Roles } from '@pwt-ms/auth-guard';
 import { AuthService } from './auth.service';
 import { ValidateTokenDto } from './dto/validate-token.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -105,10 +106,11 @@ export class AuthController {
   // GET /auth/users
   // -------------------------------------------------------------------------
   @Get('users')
+  @Roles('admin')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'List users (admin only)',
-    description: 'Returns all user profile records. Caller must enforce admin-only access at the gateway/guard layer.',
+    description: 'Returns all user profile records. Requires the admin role.',
   })
   @ApiResponse({ status: 200, description: 'List of all user profiles.', type: [UserProfileEntity] })
   async listUsers(): Promise<UserProfileEntity[]> {
@@ -119,10 +121,11 @@ export class AuthController {
   // PATCH /auth/users/:userId/role
   // -------------------------------------------------------------------------
   @Patch('users/:userId/role')
+  @Roles('admin')
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Update user role',
-    description: 'Assigns a new role (admin | engineer | viewer) to the specified user.',
+    description: 'Assigns a new role (admin | engineer | viewer) to the specified user. Requires the admin role.',
   })
   @ApiParam({ name: 'userId', description: 'Keycloak subject UUID' })
   @ApiResponse({ status: 200, description: 'Role updated.', type: UserProfileEntity })

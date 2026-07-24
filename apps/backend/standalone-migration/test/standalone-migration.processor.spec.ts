@@ -132,6 +132,48 @@ describe('StandaloneMigrationProcessor', () => {
     });
   });
 
+  describe('onFailed()', () => {
+    it('resets an in-progress plan to failed when the queue reports the job as failed', async () => {
+      const plan = makePlan({ status: 'in-progress' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      const job = makeJob({ planId: 'plan-1' });
+
+      await processor.onFailed(job as any, new Error('worker crashed'));
+
+      expect(plan.status).toBe('failed');
+      expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('does nothing when the plan is not found', async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      const job = makeJob({ planId: 'missing' });
+
+      await processor.onFailed(job as any, new Error('worker crashed'));
+
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the plan is already in a terminal state (avoids clobbering a completed/failed plan)', async () => {
+      const plan = makePlan({ status: 'completed' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      const job = makeJob({ planId: 'plan-1' });
+
+      await processor.onFailed(job as any, new Error('worker crashed'));
+
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the job has no planId', async () => {
+      const job = makeJob({ planId: undefined as unknown as string });
+
+      await processor.onFailed(job as any, new Error('worker crashed'));
+
+      expect(mockRepo.findOne).not.toHaveBeenCalled();
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
   describe('stepPreValidate()', () => {
     it('passes when sourceServerId is set and target disk is sufficient', async () => {
       const plan = makePlan({ targetSpec: { diskGb: 500, cpuCores: 4, ramGb: 16, osType: 'windows' } as any, storageRequiredGb: 200 });

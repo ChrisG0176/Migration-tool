@@ -1,4 +1,4 @@
-import { Processor, Process } from '@nestjs/bull';
+import { Processor, Process, OnQueueFailed } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -50,6 +50,26 @@ export class StandaloneMigrationProcessor {
       await this.planRepo.save(plan);
       throw err;
     }
+  }
+
+  // Covers the case handleExecute's own try/catch cannot: a worker process
+  // crash (OOM, container restart) mid-job never reaches that catch block,
+  // and with `attempts: 1` (standalone-migration.service.ts) there is no
+  // retry to eventually resolve it. Bull's own stalled-job detection still
+  // fires this 'failed' event, so without this handler a crash mid-job
+  // leaves the plan permanently stuck at status 'in-progress'. Mirrors the
+  // same handler already present in HyperVMigrationProcessor.
+  @OnQueueFailed()
+  async onFailed(job: Job<ExecuteStandaloneJobData>, error: Error): Promise<void> {
+    const planId = job.data?.planId;
+    this.logger.error(`Standalone migration job ${job.id} failed: ${error.message}`);
+    if (!planId) return;
+
+    const plan = await this.planRepo.findOne({ where: { id: planId } });
+    if (!plan || plan.status !== 'in-progress') return;
+
+    plan.status = 'failed';
+    await this.planRepo.save(plan);
   }
 
   protected async stepPreValidate(plan: StandaloneMigrationPlanEntity): Promise<void> {
