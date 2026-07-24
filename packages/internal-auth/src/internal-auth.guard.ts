@@ -13,7 +13,7 @@ export class InternalAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const isInternal = this.reflector.getAllAndOverride<boolean>(IS_INTERNAL_ROUTE_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -24,7 +24,7 @@ export class InternalAuthGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<Request>();
     const rawBody = req.body ? JSON.stringify(req.body) : '';
 
-    const valid = this.internalAuth.verifyRequest(
+    const valid = await this.internalAuth.verifyRequest(
       req.method,
       req.path,
       rawBody,

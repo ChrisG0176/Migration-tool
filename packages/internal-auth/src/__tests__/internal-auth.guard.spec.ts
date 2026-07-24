@@ -29,30 +29,30 @@ describe('InternalAuthGuard', () => {
     expect(guard).toBeDefined();
   });
 
-  it('should allow non-internal routes without checking headers', () => {
+  it('should allow non-internal routes without checking headers', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValue(false);
     const ctx = makeContext(false);
-    expect(guard.canActivate(ctx)).toBe(true);
+    expect(await guard.canActivate(ctx)).toBe(true);
     expect(internalAuth.verifyRequest).not.toHaveBeenCalled();
   });
 
-  it('should allow internal routes with valid HMAC signature', () => {
+  it('should allow internal routes with valid HMAC signature', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValue(true);
-    (internalAuth.verifyRequest as jest.Mock).mockReturnValue(true);
+    (internalAuth.verifyRequest as jest.Mock).mockResolvedValue(true);
     const ctx = makeContext(true);
-    expect(guard.canActivate(ctx)).toBe(true);
+    expect(await guard.canActivate(ctx)).toBe(true);
   });
 
-  it('should throw UnauthorizedException for invalid signature', () => {
+  it('should throw UnauthorizedException for invalid signature', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValue(true);
-    (internalAuth.verifyRequest as jest.Mock).mockReturnValue(false);
+    (internalAuth.verifyRequest as jest.Mock).mockResolvedValue(false);
     const ctx = makeContext(true);
-    expect(() => guard.canActivate(ctx)).toThrow(UnauthorizedException);
+    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
   });
 
-  it('should pass method, path, and body to verifyRequest', () => {
+  it('should pass method, path, and body to verifyRequest', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValue(true);
-    (internalAuth.verifyRequest as jest.Mock).mockReturnValue(true);
+    (internalAuth.verifyRequest as jest.Mock).mockResolvedValue(true);
     const headers = { 'x-nf-signature': 'abc' };
     const body = { key: 'value' };
     const ctx = {
@@ -62,7 +62,7 @@ describe('InternalAuthGuard', () => {
         getRequest: () => ({ method: 'POST', path: '/api/data', headers, body }),
       }),
     } as unknown as ExecutionContext;
-    guard.canActivate(ctx);
+    await guard.canActivate(ctx);
     expect(internalAuth.verifyRequest).toHaveBeenCalledWith(
       'POST',
       '/api/data',
@@ -71,10 +71,10 @@ describe('InternalAuthGuard', () => {
     );
   });
 
-  it('should check IS_INTERNAL_ROUTE_KEY metadata on handler and class', () => {
+  it('should check IS_INTERNAL_ROUTE_KEY metadata on handler and class', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValue(false);
     const ctx = makeContext(false);
-    guard.canActivate(ctx);
+    await guard.canActivate(ctx);
     expect(reflector.getAllAndOverride).toHaveBeenCalledWith(
       IS_INTERNAL_ROUTE_KEY,
       expect.arrayContaining([expect.any(Object)]),

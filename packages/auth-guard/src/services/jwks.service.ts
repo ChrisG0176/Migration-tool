@@ -24,7 +24,7 @@ export class JwksService implements OnModuleInit {
   }
 
   async verifyToken(token: string): Promise<jwt.JwtPayload> {
-    const issuer = this.config.get<string>('PWT_MS_KEYCLOAK_ISSUER');
+    const issuer = this.config.getOrThrow<string>('PWT_MS_KEYCLOAK_ISSUER');
     const audience = this.config.get<string>('PWT_MS_KEYCLOAK_AUDIENCE') ?? 'account';
 
     const getKey = (header: jwt.JwtHeader, callback: jwt.SigningKeyCallback): void => {
