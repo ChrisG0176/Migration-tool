@@ -129,7 +129,6 @@ The Next.js 15 app lives at `apps/frontend/web/`. It uses:
 | Package | Purpose |
 |---|---|
 | `@pwt-ms/types` | TypeScript types shared across frontend and backend |
-| `@pwt-ms/database` | TypeORM DataSource factory with SSL support |
 | `@pwt-ms/auth-guard` | Keycloak JWT NestJS guard + role decorator |
 | `@pwt-ms/logger` | Pino logger + AllExceptionsFilter |
 | `@pwt-ms/metrics` | Prometheus NestJS module (histogram + counter) |

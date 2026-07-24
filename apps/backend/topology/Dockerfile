@@ -3,7 +3,6 @@ FROM node:22-alpine AS deps
 WORKDIR /workspace
 COPY package.json package-lock.json turbo.json ./
 COPY packages/types/package.json packages/types/
-COPY packages/database/package.json packages/database/
 COPY packages/ai-adapters/package.json packages/ai-adapters/
 COPY packages/discovery-adapters/package.json packages/discovery-adapters/
 COPY packages/export-engine/package.json packages/export-engine/
@@ -32,7 +31,6 @@ FROM node:22-alpine AS prod-deps
 WORKDIR /workspace
 COPY package.json package-lock.json ./
 COPY packages/types/package.json packages/types/
-COPY packages/database/package.json packages/database/
 COPY packages/ai-adapters/package.json packages/ai-adapters/
 COPY packages/discovery-adapters/package.json packages/discovery-adapters/
 COPY packages/export-engine/package.json packages/export-engine/
