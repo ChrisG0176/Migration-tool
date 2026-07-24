@@ -14,14 +14,25 @@ export class StandaloneInventoryService {
   ) {}
 
   async upsert(migrationProjectId: string, data: Partial<StandaloneServerEntity>): Promise<StandaloneServerEntity> {
+    // `data` is a caller-controlled request body typed only as
+    // `Partial<StandaloneServerEntity>` (not a class-validator-decorated
+    // DTO), so NestJS's ValidationPipe has no runtime metatype to validate
+    // or whitelist against and passes it through unchanged - previously
+    // `Object.assign(server, data, ...)` let a caller overwrite `id` or
+    // `migrationProjectId` on an existing row. Strip identity/ownership and
+    // system-managed fields before merging; `migrationProjectId` is always
+    // taken from the explicit parameter (as it already was for the create
+    // branch), never from the request body.
+    const { id: _id, migrationProjectId: _ignoredProjectId, createdAt: _createdAt, updatedAt: _updatedAt, ...safeData } = data;
+
     let server = await this.serverRepo.findOne({
-      where: { migrationProjectId, hostname: data.hostname! },
+      where: { migrationProjectId, hostname: safeData.hostname! },
     });
 
     if (server) {
-      Object.assign(server, data, { discoveredAt: new Date() });
+      Object.assign(server, safeData, { discoveredAt: new Date() });
     } else {
-      server = this.serverRepo.create({ ...data, migrationProjectId, discoveredAt: new Date() });
+      server = this.serverRepo.create({ ...safeData, migrationProjectId, discoveredAt: new Date() });
     }
 
     const saved = await this.serverRepo.save(server);

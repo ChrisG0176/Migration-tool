@@ -66,6 +66,34 @@ describe('StandaloneInventoryService', () => {
       expect(repo.create).not.toHaveBeenCalled();
       expect(result.osType).toBe('linux');
     });
+
+    it('does not let the request body overwrite id or migrationProjectId on an update (mass-assignment protection)', async () => {
+      const existing = makeServer({ id: 'srv-1', migrationProjectId: 'proj-1', hostname: 'web-01' });
+      repo.findOne.mockResolvedValue(existing);
+      repo.save.mockImplementation((v) => Promise.resolve(v));
+
+      const result = await service.upsert('proj-1', {
+        hostname: 'web-01',
+        id: 'attacker-controlled-id',
+        migrationProjectId: 'someone-elses-project',
+      } as Partial<StandaloneServerEntity>);
+
+      expect(result.id).toBe('srv-1');
+      expect(result.migrationProjectId).toBe('proj-1');
+    });
+
+    it('always uses the explicit migrationProjectId parameter on create, ignoring any migrationProjectId in the body', async () => {
+      repo.findOne.mockResolvedValue(null);
+      repo.save.mockImplementation((v) => Promise.resolve({ ...v, id: 'srv-new' }));
+
+      await service.upsert('proj-1', {
+        hostname: 'web-02',
+        migrationProjectId: 'someone-elses-project',
+      } as Partial<StandaloneServerEntity>);
+
+      expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ migrationProjectId: 'proj-1' }));
+      expect(repo.create).not.toHaveBeenCalledWith(expect.objectContaining({ migrationProjectId: 'someone-elses-project' }));
+    });
   });
 
   describe('getServers()', () => {
