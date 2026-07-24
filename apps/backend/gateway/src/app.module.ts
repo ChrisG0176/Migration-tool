@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { HttpModule } from '@nestjs/axios';
 import { z } from 'zod';
+import { HealthModule } from '@pwt-ms/health';
 import { LoggerModule } from '@pwt-ms/logger';
 import { MetricsModule } from '@pwt-ms/metrics';
 import { NfThrottlerModule } from '@pwt-ms/throttler';
@@ -21,6 +22,7 @@ const EnvSchema = z.object({
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: (env) => EnvSchema.parse(env) }),
+    HealthModule.forRoot({ database: false }),
     LoggerModule,
     MetricsModule,
     NfThrottlerModule,

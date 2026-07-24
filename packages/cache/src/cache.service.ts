@@ -11,6 +11,7 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
     this.redis = new Redis({
       host: this.configService.get<string>('PWT_MS_REDIS_HOST') ?? 'localhost',
       port: this.configService.get<number>('PWT_MS_REDIS_PORT') ?? 6379,
+      password: this.configService.get<string>('PWT_MS_REDIS_PASSWORD') || undefined,
       db: this.configService.get<number>('PWT_MS_CACHE_DB') ?? 1,
     });
     this.defaultTTL = this.configService.get<number>('PWT_MS_CACHE_TTL') ?? 300;

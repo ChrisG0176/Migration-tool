@@ -1,4 +1,4 @@
-import { Injectable, LoggerService, Scope } from '@nestjs/common';
+import { Injectable, LoggerService, Optional, Scope } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import pino, { type Logger as PinoLogger, type LogFn } from 'pino';
 import { v4 as uuidv4 } from 'uuid';
@@ -18,9 +18,9 @@ export class NfLoggerService implements LoggerService {
   private readonly pino: PinoLogger;
 
   constructor(
-    private readonly config?: ConfigService,
-    private readonly context?: string,
-    private readonly bindings?: LogContext,
+    @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly context?: string,
+    @Optional() private readonly bindings?: LogContext,
   ) {
     const isDev = (config?.get('NODE_ENV') ?? process.env['NODE_ENV']) !== 'production';
     const level: LogLevel = (config?.get('PWT_MS_LOG_LEVEL') ?? process.env['PWT_MS_LOG_LEVEL'] ?? (isDev ? 'debug' : 'info')) as LogLevel;

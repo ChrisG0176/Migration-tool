@@ -8,6 +8,7 @@ import {
 } from '@nestjs/terminus';
 import { HealthController } from '../health.controller';
 import { RedisHealthIndicator } from '../redis.health';
+import { HEALTH_MODULE_OPTIONS } from '../health.options';
 
 jest.mock('@pwt-ms/auth-guard', () => ({
   Public: () => (_t: unknown, _k: unknown, d: unknown) => d,
@@ -42,6 +43,7 @@ describe('HealthController', () => {
         { provide: MemoryHealthIndicator, useValue: memory },
         { provide: DiskHealthIndicator, useValue: disk },
         { provide: RedisHealthIndicator, useValue: redis },
+        { provide: HEALTH_MODULE_OPTIONS, useValue: { database: true } },
       ],
     }).compile();
 
@@ -97,6 +99,37 @@ describe('HealthController', () => {
     it('propagates a failure when a dependency check throws (e.g. database down)', async () => {
       health.check.mockRejectedValueOnce(new Error('Service Unavailable'));
       await expect(controller.readiness()).rejects.toThrow('Service Unavailable');
+    });
+  });
+
+  describe('readiness() with { database: false } (e.g. gateway, which has no TypeORM connection)', () => {
+    let noDbController: HealthController;
+
+    beforeEach(async () => {
+      const module: TestingModule = await Test.createTestingModule({
+        controllers: [HealthController],
+        providers: [
+          { provide: HealthCheckService, useValue: health },
+          { provide: TypeOrmHealthIndicator, useValue: db },
+          { provide: MemoryHealthIndicator, useValue: memory },
+          { provide: DiskHealthIndicator, useValue: disk },
+          { provide: RedisHealthIndicator, useValue: redis },
+          { provide: HEALTH_MODULE_OPTIONS, useValue: { database: false } },
+        ],
+      }).compile();
+      noDbController = module.get<HealthController>(HealthController);
+    });
+
+    it('checks only redis - never touches the database indicator', async () => {
+      await noDbController.readiness();
+
+      expect(health.check).toHaveBeenCalledTimes(1);
+      const indicators = health.check.mock.calls[0][0];
+      expect(indicators).toHaveLength(1);
+
+      await Promise.all(indicators.map((fn: () => Promise<unknown>) => fn()));
+      expect(redis.check).toHaveBeenCalledWith('redis');
+      expect(db.pingCheck).not.toHaveBeenCalled();
     });
   });
 });

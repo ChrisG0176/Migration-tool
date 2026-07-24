@@ -25,6 +25,8 @@ const EnvSchema = z.object({
   PWT_MS_MIGRATION_PORT: z.coerce.number().default(3103), PWT_MS_CORS_ORIGINS: z.string().default(''),
   PWT_MS_INTERNAL_AUTH_SECRET: z.string().min(32),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PWT_MS_DB_SSL: z.string().optional(),
+  PWT_MS_DB_SSL_REJECT_UNAUTHORIZED: z.string().optional(),
 });
 @Module({
   imports: [
@@ -47,7 +49,7 @@ const EnvSchema = z.object({
           MigrationProgressEntity,
           MigrationLockEntity,
         ], synchronize: false,
-        ssl: cs.get('NODE_ENV') === 'production' ? { rejectUnauthorized: false } : false,
+        ssl: cs.get('PWT_MS_DB_SSL') === 'true' ? { rejectUnauthorized: cs.get('PWT_MS_DB_SSL_REJECT_UNAUTHORIZED') !== 'false' } : false,
         extra: { max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 },
         retryAttempts: 10,
         retryDelay: 3000,

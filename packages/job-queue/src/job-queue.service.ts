@@ -22,6 +22,7 @@ export class JobQueueService implements OnModuleInit, OnModuleDestroy {
     this.redis = new Redis({
       host: this.configService.get<string>('PWT_MS_REDIS_HOST') ?? 'localhost',
       port: this.configService.get<number>('PWT_MS_REDIS_PORT') ?? 6379,
+      password: this.configService.get<string>('PWT_MS_REDIS_PASSWORD') || undefined,
       db: 2,
     });
   }

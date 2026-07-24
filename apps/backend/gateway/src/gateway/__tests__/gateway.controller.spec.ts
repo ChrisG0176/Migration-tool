@@ -22,17 +22,6 @@ describe('GatewayController', () => {
     expect(controller).toBeDefined();
   });
 
-  describe('health()', () => {
-    it('should return status ok with service gateway', () => {
-      const result = controller.health();
-      expect(result.status).toBe('ok');
-      expect(result.service).toBe('gateway');
-      expect(result.version).toBe('1.0.0');
-      expect(typeof result.uptime).toBe('number');
-      expect(new Date(result.timestamp).toISOString()).toBe(result.timestamp);
-    });
-  });
-
   describe('proxy()', () => {
     it('should delegate to gatewayService.proxyRequest with service, req, res', async () => {
       const req = { method: 'GET', path: '/proxy/topology/snapshots' } as any;

@@ -20,6 +20,8 @@ const EnvSchema = z.object({
   PWT_MS_CORS_ORIGINS: z.string().default(''),
   PWT_MS_INTERNAL_AUTH_SECRET: z.string().min(32),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PWT_MS_DB_SSL: z.string().optional(),
+  PWT_MS_DB_SSL_REJECT_UNAUTHORIZED: z.string().optional(),
 });
 @Module({
   imports: [
@@ -36,7 +38,7 @@ const EnvSchema = z.object({
         username: config.get<string>('PWT_MS_DB_USER'), password: config.get<string>('PWT_MS_DB_PASS'),
         database: config.get<string>('PWT_MS_DB_NAME'),
         entities: [InstallWizardEntity], synchronize: false,
-        ssl: config.get('NODE_ENV') === 'production' ? { rejectUnauthorized: false } : false,
+        ssl: config.get('PWT_MS_DB_SSL') === 'true' ? { rejectUnauthorized: config.get('PWT_MS_DB_SSL_REJECT_UNAUTHORIZED') !== 'false' } : false,
         extra: { max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 },
         retryAttempts: 10,
         retryDelay: 3000,
