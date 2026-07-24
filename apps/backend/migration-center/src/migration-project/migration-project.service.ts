@@ -1,7 +1,7 @@
 // ProWinTech Migration Suite — migration-center — migration project service
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { MigrationProjectEntity } from './entities/migration-project.entity';
 import { MigrationPhaseEntity } from './entities/migration-phase.entity';
 import { MigrationTaskEntity } from './entities/migration-task.entity';
@@ -36,37 +36,41 @@ export class MigrationProjectService {
   async create(dto: CreateMigrationProjectDto): Promise<MigrationProjectEntity> {
     this.logger.log(`Creating migration project: ${dto.name}`);
 
-    const project = this.projectRepo.create({
-      projectId: dto.projectId,
-      name: dto.name,
-      description: dto.description,
-      scenario: dto.scenario,
-      subScenario: dto.subScenario,
-      categories: dto.categories,
-      status: 'draft',
-      currentPhase: 'discovery',
-      sourceEnvironment: dto.sourceEnvironment,
-      targetEnvironment: dto.targetEnvironment,
-      assignedEngineerIds: dto.assignedEngineerIds ?? [],
-      scheduledCutover: dto.scheduledCutover ? new Date(dto.scheduledCutover) : undefined,
-      metadata: {},
+    return this.projectRepo.manager.transaction(async (manager) => {
+      const project = manager.create(MigrationProjectEntity, {
+        projectId: dto.projectId,
+        name: dto.name,
+        description: dto.description,
+        scenario: dto.scenario,
+        subScenario: dto.subScenario,
+        categories: dto.categories,
+        status: 'draft',
+        currentPhase: 'discovery',
+        sourceEnvironment: dto.sourceEnvironment,
+        targetEnvironment: dto.targetEnvironment,
+        assignedEngineerIds: dto.assignedEngineerIds ?? [],
+        scheduledCutover: dto.scheduledCutover ? new Date(dto.scheduledCutover) : undefined,
+        metadata: {},
+      });
+
+      const saved = await manager.save(MigrationProjectEntity, project);
+
+      // Auto-create all workflow phases - in the same transaction as the
+      // project itself, so a failure partway through never leaves a
+      // project with zero phases (previously two independent saves).
+      const phases = WORKFLOW_PHASES.map((phase) =>
+        manager.create(MigrationPhaseEntity, {
+          migrationProjectId: saved.id,
+          phase,
+          status: 'pending',
+          completionPercent: 0,
+        }),
+      );
+      await manager.save(MigrationPhaseEntity, phases);
+
+      await this.logActivity(saved.id, saved.name, 'PROJECT_CREATED', 'system', `Migration project "${saved.name}" created`, manager);
+      return saved;
     });
-
-    const saved = await this.projectRepo.save(project);
-
-    // Auto-create all workflow phases
-    const phases = WORKFLOW_PHASES.map((phase) =>
-      this.phaseRepo.create({
-        migrationProjectId: saved.id,
-        phase,
-        status: 'pending',
-        completionPercent: 0,
-      }),
-    );
-    await this.phaseRepo.save(phases);
-
-    await this.logActivity(saved.id, saved.name, 'PROJECT_CREATED', 'system', `Migration project "${saved.name}" created`);
-    return saved;
   }
 
   async findAll(projectId?: string): Promise<MigrationProjectEntity[]> {
@@ -156,19 +160,28 @@ export class MigrationProjectService {
 
   async triggerRollback(migrationProjectId: string, dto: TriggerRollbackDto): Promise<MigrationRollbackEntity> {
     const project = await this.findOne(migrationProjectId);
-    const rollback = this.rollbackRepo.create({
-      migrationProjectId,
-      triggeredBy: dto.triggeredBy,
-      reason: dto.reason,
-      checkpointId: dto.checkpointId,
-      steps: dto.steps ?? [],
-      status: 'pending',
+
+    // In one transaction: previously the rollback record, the project's
+    // status change, and the activity log entry were three independent
+    // saves - a failure between them could leave a rollback record with
+    // the project still showing its pre-rollback status, or vice versa.
+    return this.projectRepo.manager.transaction(async (manager) => {
+      const rollback = manager.create(MigrationRollbackEntity, {
+        migrationProjectId,
+        triggeredBy: dto.triggeredBy,
+        reason: dto.reason,
+        checkpointId: dto.checkpointId,
+        steps: dto.steps ?? [],
+        status: 'pending',
+      });
+      const saved = await manager.save(MigrationRollbackEntity, rollback);
+
+      project.status = 'rolled-back';
+      await manager.save(MigrationProjectEntity, project);
+
+      await this.logActivity(migrationProjectId, project.name, 'ROLLBACK_TRIGGERED', dto.triggeredBy, dto.reason, manager);
+      return saved;
     });
-    const saved = await this.rollbackRepo.save(rollback);
-    project.status = 'rolled-back';
-    await this.projectRepo.save(project);
-    await this.logActivity(migrationProjectId, project.name, 'ROLLBACK_TRIGGERED', dto.triggeredBy, dto.reason);
-    return saved;
   }
 
   async getRollbacks(migrationProjectId: string): Promise<MigrationRollbackEntity[]> {
@@ -215,8 +228,13 @@ export class MigrationProjectService {
     action: string,
     performedBy: string,
     details?: string,
+    manager?: EntityManager,
   ): Promise<void> {
-    const entry = this.activityRepo.create({ migrationProjectId, projectName, action, performedBy, details });
-    await this.activityRepo.save(entry);
+    const entry = { migrationProjectId, projectName, action, performedBy, details };
+    if (manager) {
+      await manager.save(ActivityLogEntity, manager.create(ActivityLogEntity, entry));
+    } else {
+      await this.activityRepo.save(this.activityRepo.create(entry));
+    }
   }
 }

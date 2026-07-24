@@ -33,6 +33,34 @@ function makeRepo<T>(overrides: Partial<{
 }
 
 // ---------------------------------------------------------------------------
+// Transaction manager mock — create()/triggerRollback() now run inside
+// `this.projectRepo.manager.transaction(async (manager) => ...)`. This
+// dispatches manager.create/save(EntityClass, ...) to the same per-entity
+// repo mocks the rest of the suite already asserts against, so existing
+// assertions (e.g. "phaseRepo.save called once with 11 phases") continue
+// to reflect what actually happened, now via the shared transaction manager.
+interface MockManager {
+  create: jest.Mock;
+  save: jest.Mock;
+  transaction: jest.Mock;
+}
+
+function makeManager(reposByEntity: Map<unknown, ReturnType<typeof makeRepo>>): MockManager {
+  const manager: MockManager = {
+    create: jest.fn((EntityClass: unknown, data: unknown) => {
+      const repo = reposByEntity.get(EntityClass);
+      return repo ? repo.create(data) : data;
+    }),
+    save: jest.fn((EntityClass: unknown, data: unknown) => {
+      const repo = reposByEntity.get(EntityClass);
+      return repo ? repo.save(data) : Promise.resolve(data);
+    }),
+    transaction: jest.fn(async (cb: (m: MockManager) => Promise<unknown>) => cb(manager)),
+  };
+  return manager;
+}
+
+// ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
 const SAVED_PROJECT = {
@@ -74,6 +102,16 @@ describe('MigrationProjectService', () => {
     checkpointRepo = makeRepo();
     rollbackRepo = makeRepo();
     activityRepo = makeRepo();
+
+    const manager = makeManager(new Map<unknown, ReturnType<typeof makeRepo>>([
+      [MigrationProjectEntity, projectRepo],
+      [MigrationPhaseEntity, phaseRepo],
+      [MigrationTaskEntity, taskRepo],
+      [MigrationCheckpointEntity, checkpointRepo],
+      [MigrationRollbackEntity, rollbackRepo],
+      [ActivityLogEntity, activityRepo],
+    ]));
+    (projectRepo as unknown as { manager: unknown }).manager = manager;
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

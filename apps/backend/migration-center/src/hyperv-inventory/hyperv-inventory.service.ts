@@ -1,7 +1,7 @@
 // ProWinTech Migration Suite — migration-center — Hyper-V inventory service
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { HyperVHostEntity } from './entities/hyperv-host.entity';
@@ -52,8 +52,14 @@ export class HyperVInventoryService {
 
     const { host: hyHost, vms, clusters } = result.data;
 
+    // Everything below is one logical "record what we just discovered"
+    // operation across three entity types (host, VMs, clusters) with a
+    // delete-then-recreate step for VMs - wrapped in a transaction so a
+    // failure partway through cannot leave the VM list wiped (deleted) but
+    // not repopulated, or a host record with no matching VMs/clusters at all.
+    return this.hostRepo.manager.transaction(async (manager) => {
     // Check for existing host
-    let hostEntity = await this.hostRepo.findOne({
+    let hostEntity = await manager.findOne(HyperVHostEntity, {
       where: { migrationProjectId: dto.migrationProjectId, hostname: hyHost.hostname },
     });
 
@@ -81,7 +87,7 @@ export class HyperVInventoryService {
         discoveredAt: new Date(),
       });
     } else {
-      hostEntity = this.hostRepo.create({
+      hostEntity = manager.create(HyperVHostEntity, {
         migrationProjectId: dto.migrationProjectId,
         hostname: hyHost.hostname,
         ipAddress: hyHost.ipAddress,
@@ -107,12 +113,12 @@ export class HyperVInventoryService {
       });
     }
 
-    const savedHost = await this.hostRepo.save(hostEntity);
+    const savedHost = await manager.save(HyperVHostEntity, hostEntity);
 
     // Persist VMs
-    await this.vmRepo.delete({ hostId: savedHost.id });
+    await manager.delete(HyperVVMEntity, { hostId: savedHost.id });
     const vmEntities = vms.map((vm) =>
-      this.vmRepo.create({
+      manager.create(HyperVVMEntity, {
         migrationProjectId: dto.migrationProjectId,
         hostId: savedHost.id,
         vmName: vm.vmName,
@@ -137,41 +143,51 @@ export class HyperVInventoryService {
         discoveredAt: new Date(),
       }),
     );
-    await this.vmRepo.save(vmEntities);
+    await manager.save(HyperVVMEntity, vmEntities);
 
-    // Persist clusters
-    for (const cluster of clusters) {
-      let clusterEntity = await this.clusterRepo.findOne({
-        where: { migrationProjectId: dto.migrationProjectId, clusterName: cluster.clusterName },
-      });
-      if (!clusterEntity) {
-        clusterEntity = this.clusterRepo.create({
-          migrationProjectId: dto.migrationProjectId,
-          clusterName: cluster.clusterName,
-          fqdn: cluster.fqdn,
-          nodeCount: cluster.nodeCount,
-          csvPaths: cluster.csvPaths,
-          quorumType: cluster.quorumType,
-          totalCpuCores: cluster.totalCpuCores,
-          totalRamGb: cluster.totalRamGb,
-          totalVMs: cluster.totalVMs,
-          discoveredAt: new Date(),
-        });
-      } else {
-        Object.assign(clusterEntity, {
+    // Persist clusters - batch-fetch every existing cluster this discovery
+    // touches in one query instead of one findOne per cluster in the loop.
+    const clusterNames = clusters.map((c) => c.clusterName);
+    const existingClusters = clusterNames.length
+      ? await manager.find(HyperVClusterEntity, {
+          where: { migrationProjectId: dto.migrationProjectId, clusterName: In(clusterNames) },
+        })
+      : [];
+    const existingClusterByName = new Map(existingClusters.map((c) => [c.clusterName, c]));
+
+    const clusterEntities = clusters.map((cluster) => {
+      const existing = existingClusterByName.get(cluster.clusterName);
+      if (existing) {
+        Object.assign(existing, {
           nodeCount: cluster.nodeCount,
           totalCpuCores: cluster.totalCpuCores,
           totalRamGb: cluster.totalRamGb,
           totalVMs: cluster.totalVMs,
           discoveredAt: new Date(),
         });
+        return existing;
       }
-      await this.clusterRepo.save(clusterEntity);
+      return manager.create(HyperVClusterEntity, {
+        migrationProjectId: dto.migrationProjectId,
+        clusterName: cluster.clusterName,
+        fqdn: cluster.fqdn,
+        nodeCount: cluster.nodeCount,
+        csvPaths: cluster.csvPaths,
+        quorumType: cluster.quorumType,
+        totalCpuCores: cluster.totalCpuCores,
+        totalRamGb: cluster.totalRamGb,
+        totalVMs: cluster.totalVMs,
+        discoveredAt: new Date(),
+      });
+    });
+    if (clusterEntities.length) {
+      await manager.save(HyperVClusterEntity, clusterEntities);
     }
 
     this.logger.log(`Hyper-V discovery complete for ${dto.host}: ${vms.length} VMs, ${clusters.length} clusters`);
 
     return { host: savedHost, vmsCount: vms.length, clustersCount: clusters.length };
+    });
   }
 
   async getHosts(migrationProjectId: string): Promise<HyperVHostEntity[]> {

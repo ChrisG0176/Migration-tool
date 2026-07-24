@@ -24,6 +24,30 @@ const makeRepo = () => ({
   delete: jest.fn(),
 });
 
+// discoverAndPersist() now runs inside `this.hostRepo.manager.transaction(...)`.
+// Dispatches manager.{create,save,find,findOne,delete}(EntityClass, ...) to
+// the same per-entity repo mocks the rest of this suite asserts against.
+interface MockManager {
+  create: jest.Mock;
+  save: jest.Mock;
+  find: jest.Mock;
+  findOne: jest.Mock;
+  delete: jest.Mock;
+  transaction: jest.Mock;
+}
+
+function makeManager(reposByEntity: Map<unknown, ReturnType<typeof makeRepo>>): MockManager {
+  const manager: MockManager = {
+    create: jest.fn((EntityClass: unknown, data: unknown) => reposByEntity.get(EntityClass)!.create(data)),
+    save: jest.fn((EntityClass: unknown, data: unknown) => reposByEntity.get(EntityClass)!.save(data)),
+    find: jest.fn((EntityClass: unknown, opts: unknown) => reposByEntity.get(EntityClass)!.find(opts)),
+    findOne: jest.fn((EntityClass: unknown, opts: unknown) => reposByEntity.get(EntityClass)!.findOne(opts)),
+    delete: jest.fn((EntityClass: unknown, criteria: unknown) => reposByEntity.get(EntityClass)!.delete(criteria)),
+    transaction: jest.fn(async (cb: (m: MockManager) => Promise<unknown>) => cb(manager)),
+  };
+  return manager;
+}
+
 const mockQueue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }) };
 
 const SAMPLE_HOST = {
@@ -91,6 +115,14 @@ describe('HyperVInventoryService', () => {
     hostRepo = makeRepo();
     vmRepo = makeRepo();
     clusterRepo = makeRepo();
+
+    const manager = makeManager(new Map<unknown, ReturnType<typeof makeRepo>>([
+      [HyperVHostEntity, hostRepo],
+      [HyperVVMEntity, vmRepo],
+      [HyperVClusterEntity, clusterRepo],
+    ]));
+    (hostRepo as unknown as { manager: unknown }).manager = manager;
+    clusterRepo.find.mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -178,8 +210,8 @@ describe('HyperVInventoryService', () => {
       vmRepo.save.mockResolvedValue([]);
 
       const existingCluster = { id: 'cl-1', ...SAMPLE_CLUSTER, migrationProjectId: 'proj-1' } as any;
-      clusterRepo.findOne.mockResolvedValue(existingCluster);
-      clusterRepo.save.mockResolvedValue(existingCluster);
+      clusterRepo.find.mockResolvedValue([existingCluster]);
+      clusterRepo.save.mockResolvedValue([existingCluster]);
 
       mockInventory.mockResolvedValue({
         success: true,
