@@ -1,0 +1,18 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated build output and dependency directories - never committed, not a scan target"
+paths = [
+  '''node_modules/''',
+  '''\.next/''',
+  '''dist/''',
+  '''coverage/''',
+  '''\.turbo/''',
+  '''target/''',
+]
+# CI-only placeholder values used as env vars in .github/workflows/ci.yml -
+# never real secrets, always ends in "-placeholder-32chars" by convention.
+regexes = [
+  '''ci-[a-z-]+-secret-placeholder-32chars''',
+]

@@ -265,9 +265,47 @@ jobs:
     needs: build
     steps:
       - uses: actions/checkout@v4
-      - name: Run npm audit
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      # Blocking: as of the vitest 2->4 upgrade this repo has zero critical
+      # npm audit findings - this gate exists to keep it that way. Does not
+      # use continue-on-error.
+      - name: npm audit (critical - blocks merge)
+        run: npm audit --audit-level=critical
+      # Non-blocking: 23 high-severity findings currently exist in
+      # transitive dependencies and have not been triaged/remediated as
+      # part of this change. Reported for visibility, not gated on, so a
+      # real fix isn't required just to land an unrelated PR.
+      - name: npm audit (high - report only)
         run: npm audit --audit-level=high
         continue-on-error: true
+      # Runs the open-source gitleaks CLI directly rather than
+      # gitleaks/gitleaks-action, which requires a paid license on private
+      # repositories (free tier is public-repos-only) - this avoids that
+      # gate regardless of this repository's visibility.
+      - name: Secret scan (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
+            detect --source=/repo --config=/repo/.gitleaks.toml --no-git -v --exit-code=1
+      # --ignore-npm-errors is required: `npm ls` reports missing peer deps
+      # for @nestjs/typeorm@11.0.2, pulled in transitively through
+      # packages/cloudsuite-bridge's cross-repo dependency on the sibling
+      # CloudSuite (non-2.0) repo's workspace - a pre-existing, unrelated
+      # issue (that package also fails `tsc` for the same underlying
+      # reason). Verified locally: with this flag, generation still
+      # succeeds and produces a real, valid CycloneDX 1.6 SBOM.
+      - name: Generate SBOM (CycloneDX)
+        run: npx --yes @cyclonedx/cyclonedx-npm --output-file sbom.cdx.json --output-format json --ignore-npm-errors
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+          retention-days: 90
       - name: Run Trivy vulnerability scanner (filesystem)
         uses: aquasecurity/trivy-action@master
         with:
@@ -294,6 +332,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -349,6 +389,7 @@ jobs:
             echo "dockerfile=apps/backend/${{ matrix.service }}/Dockerfile" >> $GITHUB_OUTPUT
           fi
       - name: Build and push Docker image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: ${{ steps.path.outputs.context }}
@@ -358,6 +399,12 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-name: ${{ env.IMAGE_PREFIX }}-${{ matrix.service }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
       - name: Scan built image with Trivy
         uses: aquasecurity/trivy-action@master
         with:
