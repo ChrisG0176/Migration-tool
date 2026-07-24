@@ -37,6 +37,8 @@ const EnvSchema = z.object({
         entities: [DnsZoneEntity], synchronize: false,
         ssl: cs.get('NODE_ENV') === 'production' ? { rejectUnauthorized: false } : false,
         extra: { max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 },
+        retryAttempts: 10,
+        retryDelay: 3000,
         logging: cs.get('NODE_ENV') === 'development',
       }),
     }),

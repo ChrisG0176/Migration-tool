@@ -41,6 +41,8 @@ export type EnvConfig = z.infer<typeof EnvSchema>;
         entities: [RunbookEntity], synchronize: false,
         ssl: config.get('NODE_ENV') === 'production' ? { rejectUnauthorized: false } : false,
         extra: { max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 },
+        retryAttempts: 10,
+        retryDelay: 3000,
         logging: config.get('NODE_ENV') === 'development',
       }),
     }),
