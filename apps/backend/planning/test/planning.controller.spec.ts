@@ -26,10 +26,10 @@ describe('PlanningController', () => {
 
   describe('generate()', () => {
     it('should delegate to service.generateRecommendation', async () => {
-      const rec = { id: 'rec-1', type: 'runbook', contentMd: '## Steps' };
+      const rec = { id: 'rec-1', type: 'migration-runbook', contentMd: '## Steps' };
       mockService.generateRecommendation.mockResolvedValue(rec);
-      const result = await controller.generate('proj-1', { type: 'runbook', params: {} });
-      expect(mockService.generateRecommendation).toHaveBeenCalledWith('proj-1', 'runbook', {});
+      const result = await controller.generate('proj-1', { type: 'migration-runbook', params: {} });
+      expect(mockService.generateRecommendation).toHaveBeenCalledWith('proj-1', 'migration-runbook', {});
       expect(result.id).toBe('rec-1');
     });
   });
