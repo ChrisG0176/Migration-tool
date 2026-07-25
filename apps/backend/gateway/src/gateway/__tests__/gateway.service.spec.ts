@@ -197,7 +197,7 @@ describe('GatewayService', () => {
       await service.proxyRequest('topology', req, resMock as any);
 
       expect(mockAxiosRef.request).toHaveBeenCalledWith(
-        expect.objectContaining({ url: 'http://localhost:3102/' }),
+        expect.objectContaining({ url: 'http://topology:3102/' }),
       );
       expect(req.headers['x-nf-user-id']).toBe('');
       expect(req.headers['x-nf-user-email']).toBe('');

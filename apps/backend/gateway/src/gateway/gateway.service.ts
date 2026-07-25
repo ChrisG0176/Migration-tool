@@ -106,7 +106,15 @@ export class GatewayService {
       }
     }
 
-    const targetUrl = `http://localhost:${port}${servicePath}`;
+    // `service` is also the Docker Compose/service-discovery hostname for
+    // every backend service (see SERVICE_PORTS' keys vs. the service names
+    // in docker-compose*.yml) - gateway and every backend service share the
+    // `backend` network, so this resolves via Docker's embedded DNS.
+    // Using `localhost` here was a real bug: in any real deployment gateway
+    // runs in its own container, so `localhost` only ever reaches gateway
+    // itself, never another service - confirmed via a live docker compose
+    // run, where every proxied request 502'd.
+    const targetUrl = `http://${service}:${port}${servicePath}`;
     this.logger.log(`Proxy ${req.method} → ${service}:${port}${servicePath}`);
 
     const bodyStr = req.body ? JSON.stringify(req.body) : '';
@@ -117,7 +125,7 @@ export class GatewayService {
         method: req.method as 'GET',
         url: targetUrl,
         data: req.body,
-        headers: { ...req.headers, ...internalHeaders, host: `localhost:${port}` },
+        headers: { ...req.headers, ...internalHeaders, host: `${service}:${port}` },
         params: req.query,
         responseType: 'stream',
         timeout: 30000,
