@@ -1,9 +1,10 @@
 // ProWinTech Migration Suite — discovery service — BullMQ scan job processor
-import { Processor, Process } from '@nestjs/bull';
+import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bull';
+import { MetricsService } from '@pwt-ms/metrics';
 import { AssetEntity } from './entities/asset.entity';
 import type { CreateScanDto } from './dto/create-scan.dto';
 
@@ -19,18 +20,28 @@ export class ScanProcessor {
 
   constructor(
     @InjectRepository(AssetEntity) private readonly assetRepo: Repository<AssetEntity>,
+    private readonly metrics: MetricsService,
   ) {}
 
   @Process('scan')
   async handleScan(job: Job<CreateScanDto>): Promise<void> {
     this.logger.log('Processing scan job ' + job.id + ' method=' + job.data.method);
-    // Discovery adapters are injected at runtime based on job.data.method
-    // Results are saved to assetRepo
-    await job.progress(100);
+    // No discovery adapter (snmp/wmi/ssh/ldap/vcenter) is implemented yet in
+    // this repository. This handler previously reported 100% progress and
+    // let Bull mark the job "completed" without ever performing a scan —
+    // silently lying to any caller polling job status into believing a real
+    // network scan ran and simply found no assets. Throwing here makes Bull
+    // mark the job "failed" with an honest reason, applies the queue's
+    // existing attempts/backoff retry policy, and is recorded by the
+    // existing OnQueueFailed metrics listener below.
+    throw new Error(
+      `Discovery method '${job.data.method}' has no scan adapter implemented; no network scan was performed.`,
+    );
   }
 
   @Process('import')
   async handleImport(job: Job<{ content: string; mimetype: string; projectId: string }>): Promise<ImportResult> {
+    const startedAt = Date.now();
     this.logger.log('Processing import job ' + job.id + ' projectId=' + job.data.projectId);
     const { content, mimetype, projectId } = job.data;
 
@@ -43,6 +54,7 @@ export class ScanProcessor {
       await job.progress(100);
       const message = err instanceof Error ? err.message : String(err);
       this.logger.warn('Import job ' + job.id + ' parse failed: ' + message);
+      this.metrics.observeQueueJob('scan-jobs', 'failed', (Date.now() - startedAt) / 1000, 'parse_error');
       return { imported: 0, failed: 0, errors: [message] };
     }
 
@@ -64,7 +76,24 @@ export class ScanProcessor {
     await job.progress(100);
     const result: ImportResult = { imported, failed: errors.length, errors };
     this.logger.log(`Import job ${job.id} complete: imported=${imported} failed=${errors.length}`);
+    this.metrics.observeQueueJob(
+      'scan-jobs',
+      errors.length > 0 && imported === 0 ? 'failed' : 'completed',
+      (Date.now() - startedAt) / 1000,
+      errors.length > 0 ? 'row_errors' : undefined,
+    );
     return result;
+  }
+
+  @OnQueueFailed()
+  onFailed(job: Job, error: Error): void {
+    this.logger.error(`Scan queue job ${job.id} (name=${job.name}) failed: ${error.message}`);
+    this.metrics.observeQueueJob('scan-jobs', 'failed', 0, error.name || 'unknown');
+  }
+
+  @OnQueueStalled()
+  onStalled(job: Job): void {
+    this.logger.warn(`Scan queue job ${job.id} (name=${job.name}) stalled and will be retried by Bull`);
   }
 
   private parseContent(content: string, mimetype: string, projectId: string): Partial<AssetEntity>[] {

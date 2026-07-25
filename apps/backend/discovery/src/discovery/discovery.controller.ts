@@ -1,12 +1,13 @@
 // ProWinTech Migration Suite — discovery service — REST controller
 import {
   Controller, Post, Get, Param, Body, UploadedFile,
-  UseInterceptors, Get as GetDeco,
+  UseInterceptors, Get as GetDeco, BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiOperation, ApiResponse, ApiTags, ApiConsumes } from '@nestjs/swagger';
 import { DiscoveryService } from './discovery.service';
 import { CreateScanDto } from './dto/create-scan.dto';
+import { importFileFilter, MAX_IMPORT_FILE_BYTES } from './validators/import-file-filter';
 
 @ApiTags('discovery')
 @Controller('discovery')
@@ -35,11 +36,19 @@ export class DiscoveryController {
   @Post('import')
   @ApiOperation({ summary: 'Import assets from JSON or CSV file — returns { jobId } immediately' })
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_IMPORT_FILE_BYTES },
+      fileFilter: importFileFilter,
+    }),
+  )
   async importFile(
     @UploadedFile() file: Express.Multer.File,
     @Body('projectId') projectId: string,
   ) {
+    if (!file) {
+      throw new BadRequestException('No file uploaded, or file rejected as an unsupported type');
+    }
     return this.svc.importFile(file, projectId);
   }
 

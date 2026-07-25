@@ -1,6 +1,7 @@
 // ProWinTech Migration Suite — discovery service — scan/import processor unit tests
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { MetricsService } from '@pwt-ms/metrics';
 import { ScanProcessor, ImportResult } from '../src/discovery/scan.processor';
 import { AssetEntity } from '../src/discovery/entities/asset.entity';
 
@@ -9,9 +10,14 @@ const makeRepo = () => ({
   save: jest.fn().mockResolvedValue({}),
 });
 
+const makeMetrics = () => ({
+  observeQueueJob: jest.fn(),
+});
+
 const makeJob = (id: string, data: unknown) => ({
   id,
   data,
+  name: 'scan',
   progress: jest.fn().mockResolvedValue(undefined),
 });
 
@@ -29,13 +35,16 @@ const CSV_VALID = [
 describe('ScanProcessor', () => {
   let processor: ScanProcessor;
   let repo: ReturnType<typeof makeRepo>;
+  let metrics: ReturnType<typeof makeMetrics>;
 
   beforeEach(async () => {
     repo = makeRepo();
+    metrics = makeMetrics();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ScanProcessor,
         { provide: getRepositoryToken(AssetEntity), useValue: repo },
+        { provide: MetricsService, useValue: metrics },
       ],
     }).compile();
     processor = module.get<ScanProcessor>(ScanProcessor);
@@ -44,13 +53,33 @@ describe('ScanProcessor', () => {
 
   it('should be defined', () => expect(processor).toBeDefined());
 
+  describe('onFailed()', () => {
+    it('logs and records a queue_job_failures metric', () => {
+      const job = makeJob('job-x', {});
+      processor.onFailed(job as any, new Error('boom'));
+      expect(metrics.observeQueueJob).toHaveBeenCalledWith('scan-jobs', 'failed', 0, 'Error');
+    });
+  });
+
+  describe('onStalled()', () => {
+    it('logs without throwing', () => {
+      const job = makeJob('job-y', {});
+      expect(() => processor.onStalled(job as any)).not.toThrow();
+    });
+  });
+
   // ─── handleScan ─────────────────────────────────────────────────────────────
 
   describe('handleScan()', () => {
-    it('reports 100% progress on completion', async () => {
+    it('throws instead of silently reporting success, since no discovery adapter is implemented', async () => {
       const job = makeJob('job-scan', { method: 'winrm', projectId: 'proj-1', target: '10.0.0.0/24' });
-      await processor.handleScan(job as any);
-      expect(job.progress).toHaveBeenCalledWith(100);
+      await expect(processor.handleScan(job as any)).rejects.toThrow(/no scan adapter implemented/i);
+      expect(job.progress).not.toHaveBeenCalled();
+    });
+
+    it('includes the requested discovery method in the error message', async () => {
+      const job = makeJob('job-scan-2', { method: 'snmp', projectId: 'proj-1', target: '10.0.0.0/24' });
+      await expect(processor.handleScan(job as any)).rejects.toThrow(/snmp/);
     });
   });
 
