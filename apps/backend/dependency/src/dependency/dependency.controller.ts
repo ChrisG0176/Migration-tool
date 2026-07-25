@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Param, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { DependencyService } from './dependency.service';
-import type { DependencyNode, DependencyEdge } from '@pwt-ms/types';
+import { BuildGraphDto } from './dto/build-graph.dto';
 
 @ApiTags('dependency')
 @ApiBearerAuth()
@@ -13,7 +13,7 @@ export class DependencyController {
   @ApiOperation({ summary: 'Build dependency graph from nodes and edges' })
   buildGraph(
     @Param('migrationProjectId') migrationProjectId: string,
-    @Body() body: { nodes: DependencyNode[]; edges: DependencyEdge[] },
+    @Body() body: BuildGraphDto,
   ) { return this.service.buildGraph(migrationProjectId, body.nodes, body.edges); }
 
   @Get(':migrationProjectId/latest')

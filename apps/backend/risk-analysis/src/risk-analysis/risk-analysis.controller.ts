@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Param, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { RiskAnalysisService } from './risk-analysis.service';
-import type { MigrationRiskAnalysisParams } from '@pwt-ms/ai-adapters';
+import { MigrationRiskAnalysisDto } from './dto/migration-risk-analysis.dto';
 
 @ApiTags('risk-analysis')
 @ApiBearerAuth()
@@ -13,7 +13,7 @@ export class RiskAnalysisController {
   @ApiOperation({ summary: 'Run AI-powered risk analysis for a migration project' })
   analyze(
     @Param('migrationProjectId') migrationProjectId: string,
-    @Body() params: MigrationRiskAnalysisParams,
+    @Body() params: MigrationRiskAnalysisDto,
   ) { return this.service.analyzeRisk(migrationProjectId, params); }
 
   @Get(':migrationProjectId/latest')

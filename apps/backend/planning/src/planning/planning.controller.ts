@@ -1,7 +1,8 @@
 import { Controller, Get, Post, Param, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { PlanningService } from './planning.service';
-import { MigrationPlanEntity } from './entities/migration-plan.entity';
+import { GenerateRecommendationDto } from './dto/generate-recommendation.dto';
+import { CreatePlanDto } from './dto/create-plan.dto';
 
 @ApiTags('planning')
 @ApiBearerAuth()
@@ -13,8 +14,8 @@ export class PlanningController {
   @ApiOperation({ summary: 'Generate an AI recommendation (runbook, summary, checklist, etc.)' })
   generate(
     @Param('migrationProjectId') migrationProjectId: string,
-    @Body() body: { type: string; params: unknown },
-  ) { return this.service.generateRecommendation(migrationProjectId, body.type as any, body.params); }
+    @Body() body: GenerateRecommendationDto,
+  ) { return this.service.generateRecommendation(migrationProjectId, body.type, body.params); }
 
   @Get(':migrationProjectId/recommendations')
   getRecommendations(
@@ -31,7 +32,7 @@ export class PlanningController {
   @Post(':migrationProjectId/plans')
   createPlan(
     @Param('migrationProjectId') migrationProjectId: string,
-    @Body() data: Partial<MigrationPlanEntity>,
+    @Body() data: CreatePlanDto,
   ) { return this.service.createPlan({ ...data, migrationProjectId }); }
 
   @Get(':migrationProjectId/plans')

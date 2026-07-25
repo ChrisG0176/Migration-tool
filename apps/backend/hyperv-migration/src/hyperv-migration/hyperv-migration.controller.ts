@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Roles } from '@pwt-ms/auth-guard';
 import { HyperVMigrationService } from './hyperv-migration.service';
 import { CreateHyperVPlanDto } from './dto/create-hyperv-plan.dto';
 
@@ -28,6 +29,7 @@ export class HyperVMigrationController {
   }
 
   @Post('plans/:id/execute')
+  @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Execute a Hyper-V migration plan' })
   execute(@Param('id') id: string) {
@@ -35,6 +37,7 @@ export class HyperVMigrationController {
   }
 
   @Post('plans/:id/pause')
+  @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Pause a Hyper-V migration plan' })
   pause(@Param('id') id: string) {
@@ -42,6 +45,7 @@ export class HyperVMigrationController {
   }
 
   @Post('plans/:id/rollback')
+  @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rollback a Hyper-V migration plan' })
   rollback(@Param('id') id: string) {

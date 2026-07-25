@@ -92,12 +92,28 @@ describe('MigrationController', () => {
   });
 
   describe('updateChecklistItem()', () => {
-    it('should update a checklist item', async () => {
-      const updated = { id: 'item-1', status: 'complete' };
+    it('derives completedBy from the caller\'s own JWT rather than the request body', async () => {
+      const updated = { id: 'item-1', status: 'pass' };
       mockService.updateChecklistItem.mockResolvedValue(updated);
-      const result = await controller.updateChecklistItem('item-1', { status: 'complete' });
-      expect(mockService.updateChecklistItem).toHaveBeenCalledWith('item-1', { status: 'complete' });
+      const result = await controller.updateChecklistItem(
+        'item-1',
+        { status: 'pass' } as any,
+        { sub: 'user-1', email: 'alice@example.com' } as any,
+      );
+      expect(mockService.updateChecklistItem).toHaveBeenCalledWith('item-1', {
+        status: 'pass',
+        completedBy: 'alice@example.com',
+      });
       expect(result).toMatchObject({ id: 'item-1' });
+    });
+
+    it('falls back to the JWT subject when there is no email claim', async () => {
+      mockService.updateChecklistItem.mockResolvedValue({});
+      await controller.updateChecklistItem('item-1', { status: 'fail' } as any, { sub: 'user-1' } as any);
+      expect(mockService.updateChecklistItem).toHaveBeenCalledWith('item-1', {
+        status: 'fail',
+        completedBy: 'user-1',
+      });
     });
   });
 

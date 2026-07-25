@@ -13,7 +13,7 @@ import type {
   ExecutiveSummaryParams, TechnicalSummaryParams,
 } from '@pwt-ms/ai-adapters';
 
-type GenerationType =
+export type GenerationType =
   | 'migration-summary' | 'infrastructure-summary' | 'migration-runbook'
   | 'rollback-plan' | 'validation-checklist' | 'post-migration-tasks'
   | 'executive-summary' | 'technical-summary';

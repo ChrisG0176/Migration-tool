@@ -17,6 +17,7 @@ import {
   ApiParam,
   ApiQuery,
 } from '@nestjs/swagger';
+import { Roles } from '@pwt-ms/auth-guard';
 import { AiRunbookService } from './ai-runbook.service';
 import { GenerateRunbookDto } from './dto/generate-runbook.dto';
 import { RunbookEntity } from './entities/runbook.entity';
@@ -81,6 +82,7 @@ export class AiRunbookController {
   }
 
   @Patch('runbooks/:runbookId/approve')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Approve a runbook (sets status to approved)' })
   @ApiParam({ name: 'runbookId', description: 'UUID of the runbook to approve' })
   @ApiResponse({
@@ -96,6 +98,7 @@ export class AiRunbookController {
   }
 
   @Delete('runbooks/:runbookId')
+  @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a runbook by ID' })
   @ApiParam({ name: 'runbookId', description: 'UUID of the runbook to delete' })

@@ -1,7 +1,9 @@
-import { Controller, Get, Post, Patch, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Param, Body, Query, HttpCode, HttpStatus, ParseArrayPipe } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { ValidationService } from './validation.service';
-import { MigrationValidationEntity } from './entities/migration-validation.entity';
+import { CreateValidationDto } from './dto/create-validation.dto';
+import { BulkCheckItemDto } from './dto/bulk-check-item.dto';
+import { UpdateResultDto } from './dto/update-result.dto';
 import type { ValidationStatus } from '@pwt-ms/types';
 
 @ApiTags('validation')
@@ -11,12 +13,12 @@ export class ValidationController {
   constructor(private readonly service: ValidationService) {}
 
   @Post()
-  create(@Body() data: Partial<MigrationValidationEntity>) { return this.service.createValidation(data); }
+  create(@Body() data: CreateValidationDto) { return this.service.createValidation(data); }
 
   @Post('bulk')
   bulkCreate(
     @Query('migrationProjectId') migrationProjectId: string,
-    @Body() checks: Array<{ validationType: string; description: string; taskId?: string }>,
+    @Body(new ParseArrayPipe({ items: BulkCheckItemDto })) checks: BulkCheckItemDto[],
   ) { return this.service.bulkCreate(migrationProjectId, checks); }
 
   @Get()
@@ -46,6 +48,6 @@ export class ValidationController {
   @Patch(':id/result')
   updateResult(
     @Param('id') id: string,
-    @Body() body: { status: ValidationStatus; result: string; actualValue?: string; durationMs?: number },
+    @Body() body: UpdateResultDto,
   ) { return this.service.updateResult(id, body.status, body.result, body.actualValue, body.durationMs); }
 }
