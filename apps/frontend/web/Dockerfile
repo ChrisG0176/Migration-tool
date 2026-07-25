@@ -27,10 +27,17 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# Next.js standalone output bundles everything needed
+# Next.js standalone output bundles everything needed. In a monorepo, the
+# trace preserves the workspace-relative path (it resolves the tracing root
+# up to the nearest lockfile, i.e. this repo's root) - server.js therefore
+# lands at ./apps/frontend/web/server.js, not ./server.js. static/public
+# must be copied into that same nested path, since server.js resolves them
+# relative to its own location. Confirmed by actually running the built
+# image: with a flat ./server.js + ./.next/static layout, the container
+# crash-looped with "Cannot find module '/app/server.js'".
 COPY --from=builder /workspace/apps/frontend/web/.next/standalone ./
-COPY --from=builder /workspace/apps/frontend/web/.next/static ./.next/static
-COPY --from=builder /workspace/apps/frontend/web/public ./public
+COPY --from=builder /workspace/apps/frontend/web/.next/static ./apps/frontend/web/.next/static
+COPY --from=builder /workspace/apps/frontend/web/public ./apps/frontend/web/public
 
 RUN chown -R pwt-migration:pwt-migration /app
 USER pwt-migration
@@ -40,4 +47,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
   CMD wget -qO /dev/null http://localhost:3000/ || exit 1
 
 ENTRYPOINT ["/sbin/tini", "--"]
-CMD ["node", "server.js"]
+CMD ["node", "apps/frontend/web/server.js"]
