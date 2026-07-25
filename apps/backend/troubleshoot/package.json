@@ -28,7 +28,6 @@
     "@nestjs/core": "^10.3.0",
     "@nestjs/platform-express": "^10.3.0",
     "@nestjs/swagger": "^7.3.0",
-    "@nestjs/throttler": "^5.1.1",
     "@nestjs/typeorm": "^10.0.2",
     "@pwt-ms/ai-adapters": "*",
     "@pwt-ms/types": "*",
