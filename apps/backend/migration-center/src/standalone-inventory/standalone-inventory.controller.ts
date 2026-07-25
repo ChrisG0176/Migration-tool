@@ -1,7 +1,8 @@
 import { Controller, Get, Post, Delete, Param, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Roles } from '@pwt-ms/auth-guard';
 import { StandaloneInventoryService } from './standalone-inventory.service';
-import { StandaloneServerEntity } from './entities/standalone-server.entity';
+import { UpsertStandaloneServerDto } from './dto/upsert-standalone-server.dto';
 
 @ApiTags('standalone-inventory')
 @ApiBearerAuth()
@@ -13,7 +14,7 @@ export class StandaloneInventoryController {
   @ApiOperation({ summary: 'Add or update a standalone server in the inventory' })
   upsert(
     @Query('migrationProjectId') migrationProjectId: string,
-    @Body() data: Partial<StandaloneServerEntity>,
+    @Body() data: UpsertStandaloneServerDto,
   ) {
     return this.service.upsert(migrationProjectId, data);
   }
@@ -40,6 +41,7 @@ export class StandaloneInventoryController {
   }
 
   @Delete(':id')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Remove a standalone server from inventory' })
   deleteServer(@Param('id') id: string) {
     return this.service.deleteServer(id);

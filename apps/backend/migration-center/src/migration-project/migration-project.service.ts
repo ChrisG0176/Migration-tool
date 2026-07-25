@@ -1,7 +1,7 @@
 // ProWinTech Migration Suite — migration-center — migration project service
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { MigrationProjectEntity } from './entities/migration-project.entity';
 import { MigrationPhaseEntity } from './entities/migration-phase.entity';
 import { MigrationTaskEntity } from './entities/migration-task.entity';
@@ -131,7 +131,20 @@ export class MigrationProjectService {
 
   async updateTask(taskId: string, updates: Partial<MigrationTaskEntity>): Promise<MigrationTaskEntity> {
     const task = await this.taskRepo.findOneOrFail({ where: { id: taskId } });
-    Object.assign(task, updates);
+
+    // Explicit field mapping — id/migrationProjectId/phaseId (ownership/FK)
+    // and startedAt/completedAt/retryCount (derived below from the status
+    // transition, not caller-supplied) are never assignable from `updates`.
+    if (updates.title !== undefined) task.title = updates.title;
+    if (updates.description !== undefined) task.description = updates.description;
+    if (updates.status !== undefined) task.status = updates.status;
+    if (updates.assignedEngineerId !== undefined) task.assignedEngineerId = updates.assignedEngineerId;
+    if (updates.priority !== undefined) task.priority = updates.priority;
+    if (updates.dependsOnTaskIds !== undefined) task.dependsOnTaskIds = updates.dependsOnTaskIds;
+    if (updates.estimatedMinutes !== undefined) task.estimatedMinutes = updates.estimatedMinutes;
+    if (updates.actualMinutes !== undefined) task.actualMinutes = updates.actualMinutes;
+    if (updates.errorMessage !== undefined) task.errorMessage = updates.errorMessage;
+    if (updates.metadata !== undefined) task.metadata = updates.metadata;
 
     if (updates.status === 'in-progress' && !task.startedAt) task.startedAt = new Date();
     if (updates.status === 'completed') task.completedAt = new Date();
@@ -140,17 +153,17 @@ export class MigrationProjectService {
     return this.taskRepo.save(task);
   }
 
-  async createCheckpoint(migrationProjectId: string, dto: CreateCheckpointDto): Promise<MigrationCheckpointEntity> {
+  async createCheckpoint(migrationProjectId: string, dto: CreateCheckpointDto, createdBy: string): Promise<MigrationCheckpointEntity> {
     const project = await this.findOne(migrationProjectId);
     const checkpoint = this.checkpointRepo.create({
       migrationProjectId,
       phase: dto.phase,
       label: dto.label,
       stateSnapshot: dto.stateSnapshot ?? {},
-      createdBy: dto.createdBy,
+      createdBy,
     });
     const saved = await this.checkpointRepo.save(checkpoint);
-    await this.logActivity(migrationProjectId, project.name, 'CHECKPOINT_CREATED', dto.createdBy, `Checkpoint "${dto.label}" saved at phase ${dto.phase}`);
+    await this.logActivity(migrationProjectId, project.name, 'CHECKPOINT_CREATED', createdBy, `Checkpoint "${dto.label}" saved at phase ${dto.phase}`);
     return saved;
   }
 
@@ -158,7 +171,7 @@ export class MigrationProjectService {
     return this.checkpointRepo.find({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
   }
 
-  async triggerRollback(migrationProjectId: string, dto: TriggerRollbackDto): Promise<MigrationRollbackEntity> {
+  async triggerRollback(migrationProjectId: string, dto: TriggerRollbackDto, triggeredBy: string): Promise<MigrationRollbackEntity> {
     const project = await this.findOne(migrationProjectId);
 
     // In one transaction: previously the rollback record, the project's
@@ -168,7 +181,7 @@ export class MigrationProjectService {
     return this.projectRepo.manager.transaction(async (manager) => {
       const rollback = manager.create(MigrationRollbackEntity, {
         migrationProjectId,
-        triggeredBy: dto.triggeredBy,
+        triggeredBy,
         reason: dto.reason,
         checkpointId: dto.checkpointId,
         steps: dto.steps ?? [],
@@ -179,7 +192,7 @@ export class MigrationProjectService {
       project.status = 'rolled-back';
       await manager.save(MigrationProjectEntity, project);
 
-      await this.logActivity(migrationProjectId, project.name, 'ROLLBACK_TRIGGERED', dto.triggeredBy, dto.reason, manager);
+      await this.logActivity(migrationProjectId, project.name, 'ROLLBACK_TRIGGERED', triggeredBy, dto.reason, manager);
       return saved;
     });
   }
@@ -192,8 +205,15 @@ export class MigrationProjectService {
     const where = projectId ? { projectId } : {};
     const projects = await this.projectRepo.find({ where });
 
+    // activity_log.migrationProjectId stores each project's UUID `id`, not
+    // its separate `projectId` business key, so scoping recent activity to
+    // "this project" means matching against the id(s) of the projects we
+    // just resolved above (previously this filtered on
+    // `{ migrationProjectId: undefined }`, which TypeORM treats as "no
+    // filter" — every dashboard request silently got platform-wide activity
+    // regardless of the requested projectId).
     const recentActivity = await this.activityRepo.find({
-      where: projectId ? { migrationProjectId: undefined } : {},
+      where: projectId ? { migrationProjectId: In(projects.map((p) => p.id)) } : {},
       order: { timestamp: 'DESC' },
       take: 20,
     });

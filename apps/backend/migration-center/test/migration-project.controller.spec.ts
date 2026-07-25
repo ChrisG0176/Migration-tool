@@ -81,16 +81,16 @@ describe('MigrationProjectController', () => {
     expect(mockService.getPhases).toHaveBeenCalledWith('p1');
   });
 
-  it('advancePhase() with userId defaults to "system" when userId is undefined', async () => {
+  it('advancePhase() derives the performer identity from the caller\'s own JWT (email)', async () => {
     const result = { phase: 'assessment', status: 'in-progress' };
     mockService.advancePhase.mockResolvedValue(result);
-    await controller.advancePhase('p1', 'assessment' as any, undefined as any);
-    expect(mockService.advancePhase).toHaveBeenCalledWith('p1', 'assessment', 'system');
+    await controller.advancePhase('p1', 'assessment' as any, { sub: 'user-99', email: 'user-99@example.com' } as any);
+    expect(mockService.advancePhase).toHaveBeenCalledWith('p1', 'assessment', 'user-99@example.com');
   });
 
-  it('advancePhase() passes userId when provided', async () => {
+  it('advancePhase() falls back to the JWT subject when the token has no email claim', async () => {
     mockService.advancePhase.mockResolvedValue({});
-    await controller.advancePhase('p1', 'discovery' as any, 'user-99');
+    await controller.advancePhase('p1', 'discovery' as any, { sub: 'user-99' } as any);
     expect(mockService.advancePhase).toHaveBeenCalledWith('p1', 'discovery', 'user-99');
   });
 
@@ -101,12 +101,13 @@ describe('MigrationProjectController', () => {
     expect(mockService.getTasks).toHaveBeenCalledWith('p1', 'ph-1');
   });
 
-  it('createCheckpoint() creates checkpoint for project', async () => {
+  it('createCheckpoint() creates checkpoint, deriving createdBy from the caller\'s own JWT', async () => {
     const dto = { label: 'Pre-cutover', notes: 'Ready' } as any;
     const ckpt = { id: 'ck-1', ...dto };
     mockService.createCheckpoint.mockResolvedValue(ckpt);
-    expect(await controller.createCheckpoint('p1', dto)).toBe(ckpt);
-    expect(mockService.createCheckpoint).toHaveBeenCalledWith('p1', dto);
+    const user = { sub: 'user-1', email: 'alice@example.com' } as any;
+    expect(await controller.createCheckpoint('p1', dto, user)).toBe(ckpt);
+    expect(mockService.createCheckpoint).toHaveBeenCalledWith('p1', dto, 'alice@example.com');
   });
 
   it('getCheckpoints() lists checkpoints', async () => {
@@ -116,12 +117,13 @@ describe('MigrationProjectController', () => {
     expect(mockService.getCheckpoints).toHaveBeenCalledWith('p1');
   });
 
-  it('triggerRollback() triggers rollback', async () => {
+  it('triggerRollback() triggers rollback, deriving triggeredBy from the caller\'s own JWT', async () => {
     const dto = { checkpointId: 'ck-1', reason: 'Test' } as any;
     const rollback = { id: 'rb-1' };
     mockService.triggerRollback.mockResolvedValue(rollback);
-    expect(await controller.triggerRollback('p1', dto)).toBe(rollback);
-    expect(mockService.triggerRollback).toHaveBeenCalledWith('p1', dto);
+    const user = { sub: 'user-1', email: 'alice@example.com' } as any;
+    expect(await controller.triggerRollback('p1', dto, user)).toBe(rollback);
+    expect(mockService.triggerRollback).toHaveBeenCalledWith('p1', dto, 'alice@example.com');
   });
 
   it('getRollbacks() lists rollbacks', async () => {

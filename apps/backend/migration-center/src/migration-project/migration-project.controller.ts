@@ -4,6 +4,8 @@ import {
   HttpCode, HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { CurrentUser, Roles } from '@pwt-ms/auth-guard';
+import type { JwtPayload } from '@pwt-ms/auth-guard';
 import { MigrationProjectService } from './migration-project.service';
 import { CreateMigrationProjectDto } from './dto/create-migration-project.dto';
 import { UpdateProjectStatusDto } from './dto/update-project-status.dto';
@@ -42,6 +44,7 @@ export class MigrationProjectController {
   }
 
   @Patch(':id/status')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Update migration project status and phase' })
   updateStatus(@Param('id') id: string, @Body() dto: UpdateProjectStatusDto) {
     return this.service.updateStatus(id, dto);
@@ -54,14 +57,15 @@ export class MigrationProjectController {
   }
 
   @Post(':id/phases/:phase/advance')
+  @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Advance or complete a workflow phase' })
   advancePhase(
     @Param('id') id: string,
     @Param('phase') phase: MigrationWorkflowPhase,
-    @Body('userId') userId: string,
+    @CurrentUser() user: JwtPayload,
   ) {
-    return this.service.advancePhase(id, phase, userId ?? 'system');
+    return this.service.advancePhase(id, phase, user.email ?? user.sub);
   }
 
   @Get(':id/tasks')
@@ -71,9 +75,14 @@ export class MigrationProjectController {
   }
 
   @Post(':id/checkpoints')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Create a migration checkpoint' })
-  createCheckpoint(@Param('id') id: string, @Body() dto: CreateCheckpointDto) {
-    return this.service.createCheckpoint(id, dto);
+  createCheckpoint(
+    @Param('id') id: string,
+    @Body() dto: CreateCheckpointDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.service.createCheckpoint(id, dto, user.email ?? user.sub);
   }
 
   @Get(':id/checkpoints')
@@ -83,10 +92,15 @@ export class MigrationProjectController {
   }
 
   @Post(':id/rollback')
+  @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Trigger a rollback for a migration project' })
-  triggerRollback(@Param('id') id: string, @Body() dto: TriggerRollbackDto) {
-    return this.service.triggerRollback(id, dto);
+  triggerRollback(
+    @Param('id') id: string,
+    @Body() dto: TriggerRollbackDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.service.triggerRollback(id, dto, user.email ?? user.sub);
   }
 
   @Get(':id/rollbacks')

@@ -2,6 +2,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
+import { In } from 'typeorm';
 import { MigrationProjectService } from '../src/migration-project/migration-project.service';
 import { MigrationProjectEntity } from '../src/migration-project/entities/migration-project.entity';
 import { MigrationPhaseEntity } from '../src/migration-project/entities/migration-phase.entity';
@@ -400,16 +401,16 @@ describe('MigrationProjectService', () => {
         phase: 'validation' as never,
         label: 'Pre-cutover state',
         stateSnapshot: { vms: 5 },
-        createdBy: 'eng-1',
       };
-      const savedCheckpoint = { id: 'cp-1', ...checkpointDto, migrationProjectId: 'proj-uuid-1' };
+      const savedCheckpoint = { id: 'cp-1', ...checkpointDto, createdBy: 'eng-1', migrationProjectId: 'proj-uuid-1' };
       checkpointRepo.create.mockReturnValue(savedCheckpoint);
       checkpointRepo.save.mockResolvedValue(savedCheckpoint);
 
-      const result = await service.createCheckpoint('proj-uuid-1', checkpointDto);
+      const result = await service.createCheckpoint('proj-uuid-1', checkpointDto, 'eng-1');
       expect(result).toBe(savedCheckpoint);
+      expect(checkpointRepo.create).toHaveBeenCalledWith(expect.objectContaining({ createdBy: 'eng-1' }));
       expect(activityRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'CHECKPOINT_CREATED' }),
+        expect.objectContaining({ action: 'CHECKPOINT_CREATED', performedBy: 'eng-1' }),
       );
     });
 
@@ -419,8 +420,7 @@ describe('MigrationProjectService', () => {
         service.createCheckpoint('bad-id', {
           phase: 'validation' as never,
           label: 'x',
-          createdBy: 'eng-1',
-        }),
+        }, 'eng-1'),
       ).rejects.toThrow(NotFoundException);
     });
   });
@@ -448,23 +448,24 @@ describe('MigrationProjectService', () => {
       projectRepo.findOne.mockResolvedValue(mutableProject);
       projectRepo.save.mockResolvedValue({ ...mutableProject, status: 'rolled-back' });
 
-      const rollbackDto = { triggeredBy: 'eng-1', reason: 'Disk saturation', steps: [] };
-      const savedRollback = { id: 'rb-1', ...rollbackDto, migrationProjectId: 'proj-uuid-1', status: 'pending' };
+      const rollbackDto = { reason: 'Disk saturation', steps: [] };
+      const savedRollback = { id: 'rb-1', ...rollbackDto, triggeredBy: 'eng-1', migrationProjectId: 'proj-uuid-1', status: 'pending' };
       rollbackRepo.create.mockReturnValue(savedRollback);
       rollbackRepo.save.mockResolvedValue(savedRollback);
 
-      const result = await service.triggerRollback('proj-uuid-1', rollbackDto);
+      const result = await service.triggerRollback('proj-uuid-1', rollbackDto, 'eng-1');
       expect(result).toBe(savedRollback);
+      expect(rollbackRepo.create).toHaveBeenCalledWith(expect.objectContaining({ triggeredBy: 'eng-1' }));
       expect(projectRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'rolled-back' }));
       expect(activityRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'ROLLBACK_TRIGGERED' }),
+        expect.objectContaining({ action: 'ROLLBACK_TRIGGERED', performedBy: 'eng-1' }),
       );
     });
 
     it('throws NotFoundException when project does not exist', async () => {
       projectRepo.findOne.mockResolvedValue(null);
       await expect(
-        service.triggerRollback('bad-id', { triggeredBy: 'eng-1', reason: 'test' }),
+        service.triggerRollback('bad-id', { reason: 'test' }, 'eng-1'),
       ).rejects.toThrow(NotFoundException);
     });
   });
@@ -603,6 +604,32 @@ describe('MigrationProjectService', () => {
 
       await service.getDashboardSummary('PRJ-001');
       expect(projectRepo.find).toHaveBeenCalledWith({ where: { projectId: 'PRJ-001' } });
+    });
+
+    it('scopes recent activity to the resolved project ids, not the whole platform, when projectId is supplied', async () => {
+      // Regression test: this previously filtered on
+      // `{ migrationProjectId: undefined }`, which TypeORM treats as "no
+      // filter", silently returning platform-wide activity for any
+      // per-project dashboard request.
+      projectRepo.find.mockResolvedValue([{ ...SAVED_PROJECT, id: 'proj-uuid-1' }]);
+      activityRepo.find.mockResolvedValue([]);
+
+      await service.getDashboardSummary('PRJ-001');
+
+      expect(activityRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ migrationProjectId: In(['proj-uuid-1']) }),
+        }),
+      );
+    });
+
+    it('does not scope recent activity when no projectId is supplied', async () => {
+      projectRepo.find.mockResolvedValue([]);
+      activityRepo.find.mockResolvedValue([]);
+
+      await service.getDashboardSummary();
+
+      expect(activityRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
     });
   });
 });

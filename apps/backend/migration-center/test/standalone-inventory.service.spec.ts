@@ -67,7 +67,14 @@ describe('StandaloneInventoryService', () => {
       expect(result.osType).toBe('linux');
     });
 
-    it('does not let the request body overwrite id or migrationProjectId on an update (mass-assignment protection)', async () => {
+    it('does not let the request body overwrite id or migrationProjectId on an update, even if such keys reach the method (mass-assignment protection)', async () => {
+      // UpsertStandaloneServerDto has no id/migrationProjectId fields, so the
+      // global ValidationPipe already strips these before this method runs
+      // in production. This test simulates a caller that somehow bypasses
+      // that (e.g. a direct internal call) to prove the second, independent
+      // layer of defense: the method only ever copies the explicit,
+      // known-safe fields below onto the entity — it never blanket-copies
+      // `data`, so id/migrationProjectId can't leak through regardless.
       const existing = makeServer({ id: 'srv-1', migrationProjectId: 'proj-1', hostname: 'web-01' });
       repo.findOne.mockResolvedValue(existing);
       repo.save.mockImplementation((v) => Promise.resolve(v));
@@ -76,7 +83,7 @@ describe('StandaloneInventoryService', () => {
         hostname: 'web-01',
         id: 'attacker-controlled-id',
         migrationProjectId: 'someone-elses-project',
-      } as Partial<StandaloneServerEntity>);
+      } as any);
 
       expect(result.id).toBe('srv-1');
       expect(result.migrationProjectId).toBe('proj-1');
@@ -89,7 +96,7 @@ describe('StandaloneInventoryService', () => {
       await service.upsert('proj-1', {
         hostname: 'web-02',
         migrationProjectId: 'someone-elses-project',
-      } as Partial<StandaloneServerEntity>);
+      } as any);
 
       expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ migrationProjectId: 'proj-1' }));
       expect(repo.create).not.toHaveBeenCalledWith(expect.objectContaining({ migrationProjectId: 'someone-elses-project' }));

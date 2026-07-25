@@ -3,6 +3,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { StandaloneServerEntity } from './entities/standalone-server.entity';
+import { UpsertStandaloneServerDto } from './dto/upsert-standalone-server.dto';
 
 @Injectable()
 export class StandaloneInventoryService {
@@ -13,27 +14,58 @@ export class StandaloneInventoryService {
     private readonly serverRepo: Repository<StandaloneServerEntity>,
   ) {}
 
-  async upsert(migrationProjectId: string, data: Partial<StandaloneServerEntity>): Promise<StandaloneServerEntity> {
-    // `data` is a caller-controlled request body typed only as
-    // `Partial<StandaloneServerEntity>` (not a class-validator-decorated
-    // DTO), so NestJS's ValidationPipe has no runtime metatype to validate
-    // or whitelist against and passes it through unchanged - previously
-    // `Object.assign(server, data, ...)` let a caller overwrite `id` or
-    // `migrationProjectId` on an existing row. Strip identity/ownership and
-    // system-managed fields before merging; `migrationProjectId` is always
-    // taken from the explicit parameter (as it already was for the create
-    // branch), never from the request body.
-    const { id: _id, migrationProjectId: _ignoredProjectId, createdAt: _createdAt, updatedAt: _updatedAt, ...safeData } = data;
-
+  async upsert(migrationProjectId: string, data: UpsertStandaloneServerDto): Promise<StandaloneServerEntity> {
+    // Two layers of defense against mass assignment, not just one:
+    // 1. `data` is a class-validator-decorated DTO (UpsertStandaloneServerDto)
+    //    with no id/migrationProjectId/createdAt/updatedAt fields at all, so
+    //    the global ValidationPipe's whitelist/forbidNonWhitelisted
+    //    enforcement strips or rejects any such key — including
+    //    prototype-pollution attempts like `__proto__` — before this method
+    //    ever runs.
+    // 2. Even so, this method never blanket `Object.assign`s the caller's
+    //    object onto the entity; it copies only the explicit, known-safe
+    //    fields below. That way a direct/internal caller of this method
+    //    (bypassing HTTP/ValidationPipe entirely) still can't overwrite
+    //    identity or ownership fields — `migrationProjectId` always comes
+    //    from the explicit parameter, never from `data`.
     let server = await this.serverRepo.findOne({
-      where: { migrationProjectId, hostname: safeData.hostname! },
+      where: { migrationProjectId, hostname: data.hostname },
     });
 
-    if (server) {
-      Object.assign(server, safeData, { discoveredAt: new Date() });
-    } else {
-      server = this.serverRepo.create({ ...safeData, migrationProjectId, discoveredAt: new Date() });
+    if (!server) {
+      server = this.serverRepo.create({ migrationProjectId, hostname: data.hostname });
     }
+
+    server.fqdn = data.fqdn;
+    server.ipAddresses = data.ipAddresses ?? server.ipAddresses ?? [];
+    server.macAddresses = data.macAddresses ?? server.macAddresses ?? [];
+    server.osType = data.osType ?? server.osType;
+    server.osName = data.osName ?? server.osName;
+    server.osVersion = data.osVersion ?? server.osVersion;
+    server.osBuild = data.osBuild;
+    server.cpuModel = data.cpuModel ?? server.cpuModel;
+    server.cpuCores = data.cpuCores ?? server.cpuCores;
+    server.cpuLogicalProcessors = data.cpuLogicalProcessors ?? server.cpuLogicalProcessors;
+    server.totalRamGb = data.totalRamGb ?? server.totalRamGb;
+    server.totalDiskGb = data.totalDiskGb ?? server.totalDiskGb;
+    server.disks = data.disks ?? server.disks ?? [];
+    server.networkInterfaces = data.networkInterfaces ?? server.networkInterfaces ?? [];
+    server.windowsRoles = data.windowsRoles ?? server.windowsRoles ?? [];
+    server.windowsFeatures = data.windowsFeatures ?? server.windowsFeatures ?? [];
+    server.installedSoftware = data.installedSoftware ?? server.installedSoftware ?? [];
+    server.runningServices = data.runningServices ?? server.runningServices ?? [];
+    server.scheduledTasks = data.scheduledTasks ?? server.scheduledTasks ?? [];
+    server.certificates = data.certificates ?? server.certificates ?? [];
+    server.localUsers = data.localUsers ?? server.localUsers ?? [];
+    server.localGroups = data.localGroups ?? server.localGroups ?? [];
+    server.networkShares = data.networkShares ?? server.networkShares ?? [];
+    server.printers = data.printers ?? server.printers ?? [];
+    server.iisConfig = data.iisConfig;
+    server.sqlInstances = data.sqlInstances ?? server.sqlInstances ?? [];
+    server.domain = data.domain;
+    server.domainJoined = data.domainJoined ?? server.domainJoined ?? false;
+    server.metadata = data.metadata ?? server.metadata ?? {};
+    server.discoveredAt = new Date();
 
     const saved = await this.serverRepo.save(server);
     this.logger.log(`Standalone server upserted: ${saved.hostname}`);
