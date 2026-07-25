@@ -12,7 +12,6 @@ try {
 
 function MaybePublic(): MethodDecorator & ClassDecorator {
   if (PublicDecorator) return PublicDecorator();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (() => {}) as unknown as MethodDecorator & ClassDecorator;
 }
 
