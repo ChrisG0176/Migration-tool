@@ -6,6 +6,8 @@ export interface AiBackendConfig {
   baseUrl?: string;
   model?: string;
   maxTokens?: number;
+  /** Per-request timeout in ms. Only consumed by adapters without their own SDK-level timeout/retry (e.g. OllamaAdapter). */
+  timeoutMs?: number;
 }
 
 export interface RunbookGenerationParams {

@@ -40,6 +40,7 @@ export interface VcenterCredentials {
   password: string;
   ignoreSslErrors?: boolean;
   port?: number;
+  timeout?: number;
 }
 
 export interface AzureCredentials {

@@ -35,22 +35,73 @@ interface OllamaResponse {
   message?: { content?: string };
 }
 
+const DEFAULT_TIMEOUT_MS = 120_000;
+const MAX_RETRIES = 2;
+const BASE_BACKOFF_MS = 500;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 429 || status >= 500;
+}
+
 export class OllamaAdapter implements IAiAdapter {
   readonly provider = 'ollama';
   private endpoint: string;
   private model: string;
+  private timeoutMs: number;
 
   constructor(config: AiBackendConfig) {
     this.endpoint = config.baseUrl ?? 'http://localhost:11434';
     this.model = config.model ?? 'llama3';
+    this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  }
+
+  // Only retries the initial request/connection (network errors, timeouts,
+  // 429/5xx). Once a response has started streaming, a mid-stream failure is
+  // surfaced as-is rather than retried, to avoid duplicating partial output.
+  private async fetchWithRetry(requestBody: unknown): Promise<Response> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      try {
+        const response = await fetch(`${this.endpoint}/api/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody),
+          signal: controller.signal,
+        });
+
+        if (!response.ok && isRetryableStatus(response.status) && attempt < MAX_RETRIES) {
+          lastError = new Error(`Ollama request failed: ${response.status} ${response.statusText}`);
+          await sleep(BASE_BACKOFF_MS * 2 ** attempt);
+          continue;
+        }
+
+        // Non-retryable (or retries exhausted): return as-is and let the
+        // caller decide, so this branch is never mistaken for a thrown
+        // network error by the catch block below.
+        return response;
+      } catch (err) {
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        lastError = isAbort ? new Error(`Ollama request timed out after ${this.timeoutMs}ms`) : err;
+        if (attempt < MAX_RETRIES) {
+          await sleep(BASE_BACKOFF_MS * 2 ** attempt);
+          continue;
+        }
+        throw lastError;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error('Ollama request failed');
   }
 
   private async ollamaChat(messages: OllamaMessage[], stream = false): Promise<string> {
-    const response = await fetch(`${this.endpoint}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: this.model, messages, stream }),
-    });
+    const response = await this.fetchWithRetry({ model: this.model, messages, stream });
 
     if (!response.ok) {
       throw new Error(`Ollama request failed: ${response.status} ${response.statusText}`);
