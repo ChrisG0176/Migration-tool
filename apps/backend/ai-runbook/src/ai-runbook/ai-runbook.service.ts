@@ -6,7 +6,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { AiAdapterFactory, AiBackendConfig } from '@pwt-ms/ai-adapters';
-import { AiCoreService, PinoLoggerService } from '@pwt-ms/cloudsuite-bridge';
+import { NfLoggerService } from '@pwt-ms/logger';
 import { RunbookEntity } from './entities/runbook.entity';
 import { GenerateRunbookDto } from './dto/generate-runbook.dto';
 import { EnvConfig } from '../app.module';
@@ -17,8 +17,7 @@ export class AiRunbookService {
     @InjectRepository(RunbookEntity)
     private readonly runbookRepository: Repository<RunbookEntity>,
     private readonly configService: ConfigService<EnvConfig>,
-    private readonly aiCore: AiCoreService,
-    private readonly logger: PinoLoggerService,
+    private readonly logger: NfLoggerService,
   ) {}
 
   async generate(dto: GenerateRunbookDto): Promise<RunbookEntity> {
@@ -26,30 +25,10 @@ export class AiRunbookService {
     const apiKey = this.configService.get('PWT_MS_AI_API_KEY');
     const model =
       this.configService.get('PWT_MS_AI_MODEL') ?? 'claude-sonnet-4-6';
-    const tenantId = dto.projectId;
 
     this.logger.log(
-      `Generating runbook for project "${dto.projectId}" via ai-core migration agent`,
+      `Generating runbook for project "${dto.projectId}"`,
     );
-
-    const orchestration = await this.aiCore.orchestrator.execute({
-      agentId: 'agent-migration',
-      prompt: `Generate migration runbook for ${dto.projectId}`,
-      context: {
-        tenantId,
-        correlationId: `runbook-${Date.now()}`,
-      },
-      tools: [
-        {
-          toolId: 'runbook-generator',
-          input: {
-            projectId: dto.projectId,
-            assets: dto.assets ?? [],
-            waveDescription: dto.waveDescription,
-          },
-        },
-      ],
-    });
 
     const adapterConfig: AiBackendConfig = { provider, apiKey, model };
     const adapter = AiAdapterFactory.create(adapterConfig);
@@ -58,7 +37,7 @@ export class AiRunbookService {
       projectName: dto.projectId,
       assets: dto.assets ?? [],
       waveDescription: dto.waveDescription,
-      additionalContext: `${dto.additionalContext ?? ''}\n\nAI-Core orchestration: ${orchestration.output}`,
+      additionalContext: dto.additionalContext ?? '',
     });
 
     const runbook = this.runbookRepository.create({

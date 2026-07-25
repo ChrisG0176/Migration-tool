@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
-import { AiCoreService, PinoLoggerService } from '@pwt-ms/cloudsuite-bridge';
+import { NfLoggerService } from '@pwt-ms/logger';
 import { AiRunbookService } from '../src/ai-runbook/ai-runbook.service';
 import { RunbookEntity } from '../src/ai-runbook/entities/runbook.entity';
 
@@ -60,12 +60,6 @@ const mockLogger = {
   verbose: jest.fn(),
 };
 
-const mockAiCore = {
-  orchestrator: {
-    execute: jest.fn().mockResolvedValue({ output: 'orchestration summary' }),
-  },
-};
-
 describe('AiRunbookService', () => {
   let service: AiRunbookService;
   let repository: Repository<RunbookEntity>;
@@ -83,11 +77,7 @@ describe('AiRunbookService', () => {
           useValue: mockConfigService,
         },
         {
-          provide: AiCoreService,
-          useValue: mockAiCore,
-        },
-        {
-          provide: PinoLoggerService,
+          provide: NfLoggerService,
           useValue: mockLogger,
         },
       ],
