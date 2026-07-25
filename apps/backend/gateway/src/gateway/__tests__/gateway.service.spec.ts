@@ -147,11 +147,19 @@ describe('GatewayService', () => {
         cb(null, { sub: 'user-1', email: 'test@test.com', realm_access: { roles: [] } });
       });
       req.headers.authorization = 'Bearer valid.token.here';
-      mockAxiosRef.request.mockRejectedValue({ response: { status: 503, data: { error: 'service unavailable' } } });
+      // The real request uses responseType: 'stream', so axios's error
+      // response.data is a stream (has .pipe()), never a plain parsed
+      // object - a plain-object mock here would hide the real bug this
+      // test exists to catch (calling res.json() on a stream throws
+      // "Converting circular structure to JSON" on any real 4xx/5xx from
+      // any backend service, turning it into an unhandled 500).
+      const errorStream = { pipe: jest.fn() };
+      mockAxiosRef.request.mockRejectedValue({ response: { status: 503, data: errorStream } });
 
       await service.proxyRequest('topology', req, res);
 
       expect(statusMock).toHaveBeenCalledWith(503);
+      expect(errorStream.pipe).toHaveBeenCalledWith(res);
     });
 
     it('should return 401 when Bearer token fails validateJwt validation', async () => {

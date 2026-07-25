@@ -137,9 +137,20 @@ export class GatewayService {
       });
       (response.data as NodeJS.ReadableStream).pipe(res);
     } catch (err: unknown) {
-      const axiosError = err as { response?: { status: number; data: unknown } };
+      // The request above uses responseType: 'stream', so axios's error
+      // response body (err.response.data) is ALSO an unconsumed stream, not
+      // parsed JSON - calling res.json() on it tries to JSON.stringify the
+      // underlying Socket/ClientRequest objects and throws "Converting
+      // circular structure to JSON", turning every non-2xx upstream
+      // response (any 404/400/403/etc. from any backend service) into an
+      // unhandled 500 that masks the real status and body. Confirmed live:
+      // a real 404 from the auth service surfaced to the client as a 500
+      // with no useful information. Pipe the stream through instead, same
+      // as the success path.
+      const axiosError = err as { response?: { status: number; data: NodeJS.ReadableStream } };
       if (axiosError.response) {
-        res.status(axiosError.response.status).json(axiosError.response.data);
+        res.status(axiosError.response.status);
+        axiosError.response.data.pipe(res);
       } else {
         this.logger.error(`Proxy error: ${String(err)}`);
         res.status(502).json({ error: 'Bad Gateway', service });
