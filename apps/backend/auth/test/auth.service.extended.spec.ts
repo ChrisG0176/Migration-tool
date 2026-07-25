@@ -13,6 +13,11 @@ import { AuthService } from '../src/auth/auth.service';
 const mockJwksFactory = jest.requireMock('jwks-rsa') as jest.Mock;
 import { UserProfileEntity } from '../src/auth/entities/user-profile.entity';
 
+// The service now builds its JWKS client once in onModuleInit() (see auth.service.ts)
+// instead of per validateToken() call, so tests configure behavior on this single,
+// stable client instance rather than swapping the whole client out per test.
+const mockClient = { getSigningKey: jest.fn() };
+
 const makeProfile = (overrides: Partial<UserProfileEntity> = {}): UserProfileEntity =>
   ({
     id: 'sub-001',
@@ -60,6 +65,8 @@ describe('AuthService (extended)', () => {
     }).compile();
     service = module.get<AuthService>(AuthService);
     jest.clearAllMocks();
+    mockJwksFactory.mockReturnValue(mockClient);
+    service.onModuleInit();
   });
 
   describe('validateToken()', () => {
@@ -100,10 +107,7 @@ describe('AuthService (extended)', () => {
     });
 
     it('rejects when getSigningKey returns an error (covers getSigningKey error branch)', async () => {
-      const mockClient = {
-        getSigningKey: jest.fn((_kid: string, cb: Function) => cb(new Error('JWKS unavailable'), null)),
-      };
-      mockJwksFactory.mockReturnValue(mockClient);
+      mockClient.getSigningKey.mockImplementation((_kid: string, cb: Function) => cb(new Error('JWKS unavailable'), null));
 
       (jwt.verify as jest.Mock).mockImplementation(
         (_t: string, getKeyFn: Function, _o: unknown, mainCb: Function) => {
@@ -116,10 +120,7 @@ describe('AuthService (extended)', () => {
 
     it('resolves after getSigningKey returns a valid key (covers happy path)', async () => {
       const mockKey = { getPublicKey: jest.fn().mockReturnValue('PEM-public-key') };
-      const mockClient = {
-        getSigningKey: jest.fn((_kid: string, cb: Function) => cb(null, mockKey)),
-      };
-      mockJwksFactory.mockReturnValue(mockClient);
+      mockClient.getSigningKey.mockImplementation((_kid: string, cb: Function) => cb(null, mockKey));
 
       const payload = { sub: 'user-1', email: 'alice@example.com' };
       (jwt.verify as jest.Mock).mockImplementation(
@@ -131,6 +132,27 @@ describe('AuthService (extended)', () => {
       const result = await service.validateToken('valid.full.token');
       expect(result).toEqual(payload);
       expect(mockKey.getPublicKey).toHaveBeenCalled();
+    });
+
+    it('reuses the same JWKS client instance across multiple validateToken() calls instead of building a new one each time', async () => {
+      const mockKey = { getPublicKey: jest.fn().mockReturnValue('PEM-public-key') };
+      mockClient.getSigningKey.mockImplementation((_kid: string, cb: Function) => cb(null, mockKey));
+      (jwt.verify as jest.Mock).mockImplementation(
+        (_t: string, getKeyFn: Function, _o: unknown, mainCb: Function) => {
+          getKeyFn({ alg: 'RS256', kid: 'key-1' }, () => mainCb(null, { sub: 'user-1' }));
+        },
+      );
+
+      // The client factory (jwksClient.default) was already invoked exactly
+      // once by onModuleInit() in beforeEach — validateToken() must not call
+      // it again on every request.
+      expect(mockJwksFactory).toHaveBeenCalledTimes(1);
+
+      await service.validateToken('token-1');
+      await service.validateToken('token-2');
+
+      expect(mockJwksFactory).toHaveBeenCalledTimes(1);
+      expect(mockClient.getSigningKey).toHaveBeenCalledTimes(2);
     });
   });
 

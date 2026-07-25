@@ -1,24 +1,24 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
   Param,
   Patch,
   Post,
-  Query,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
   ApiParam,
-  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { Roles } from '@pwt-ms/auth-guard';
+import { CurrentUser, Roles } from '@pwt-ms/auth-guard';
+import type { JwtPayload } from '@pwt-ms/auth-guard';
 import { AuthService } from './auth.service';
 import { ValidateTokenDto } from './dto/validate-token.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -63,23 +63,17 @@ export class AuthController {
   }
 
   // -------------------------------------------------------------------------
-  // GET /auth/profile?sub=&email=
+  // GET /auth/profile
   // -------------------------------------------------------------------------
   @Get('profile')
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Get user profile by Keycloak sub',
-    description: 'Returns an existing user profile or creates one on first login.',
+    summary: 'Get the caller\'s own user profile',
+    description: 'Returns an existing user profile or creates one on first login, using the sub/email from the caller\'s own verified JWT.',
   })
-  @ApiQuery({ name: 'sub', required: true, description: 'Keycloak subject UUID' })
-  @ApiQuery({ name: 'email', required: true, description: 'User email address' })
   @ApiResponse({ status: 200, description: 'User profile returned.', type: UserProfileEntity })
-  @ApiResponse({ status: 400, description: 'Missing required query parameters.' })
-  async getProfile(
-    @Query('sub') sub: string,
-    @Query('email') email: string,
-  ): Promise<UserProfileEntity> {
-    return this.authService.getOrCreateProfile(sub, email);
+  async getProfile(@CurrentUser() user: JwtPayload): Promise<UserProfileEntity> {
+    return this.authService.getOrCreateProfile(user.sub, user.email ?? '');
   }
 
   // -------------------------------------------------------------------------
@@ -89,16 +83,21 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Update user profile',
-    description: 'Updates the display name and/or locale for the specified user.',
+    description: 'Updates the display name and/or locale for the caller\'s own profile. The :userId path segment must match the caller\'s own subject.',
   })
-  @ApiParam({ name: 'userId', description: 'Keycloak subject UUID' })
+  @ApiParam({ name: 'userId', description: 'Keycloak subject UUID — must match the caller\'s own JWT subject' })
   @ApiResponse({ status: 200, description: 'Profile updated.', type: UserProfileEntity })
+  @ApiResponse({ status: 403, description: 'Caller attempted to update a profile that is not their own.' })
   @ApiResponse({ status: 404, description: 'User not found.' })
   @ApiResponse({ status: 422, description: 'Request body failed validation.' })
   async updateProfile(
     @Param('userId') userId: string,
     @Body() dto: UpdateProfileDto,
+    @CurrentUser() user: JwtPayload,
   ): Promise<UserProfileEntity> {
+    if (userId !== user.sub) {
+      throw new ForbiddenException('Cannot update another user\'s profile');
+    }
     return this.authService.updateProfile(userId, dto);
   }
 

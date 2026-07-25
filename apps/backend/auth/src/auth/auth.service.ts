@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -13,8 +14,9 @@ import { UserProfileEntity } from './entities/user-profile.entity';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
   private readonly logger = new Logger(AuthService.name);
+  private jwksClientInstance!: jwksClient.JwksClient;
 
   constructor(
     @InjectRepository(UserProfileEntity)
@@ -26,11 +28,28 @@ export class AuthService {
   // validateToken
   // ---------------------------------------------------------------------------
 
-  async validateToken(token: string): Promise<jwt.JwtPayload | string> {
+  onModuleInit(): void {
+    // Previously a new jwks-rsa client (with its own empty key cache) was
+    // constructed on every single validateToken() call, so this endpoint
+    // never benefited from jwks-rsa's built-in key cache or rate limiter —
+    // every request re-fetched the JWKS document from Keycloak. Hoisting the
+    // client to a singleton, initialized once at module startup, matches the
+    // pattern already used by GatewayService and the shared JwksService in
+    // @pwt-ms/auth-guard.
     const jwksUri = this.configService.getOrThrow<string>('PWT_MS_KEYCLOAK_JWKS_URI');
-    const issuer = this.configService.getOrThrow<string>('PWT_MS_KEYCLOAK_ISSUER');
+    this.jwksClientInstance = jwksClient.default({
+      jwksUri,
+      cache: true,
+      cacheMaxEntries: 5,
+      cacheMaxAge: 10 * 60 * 1000,
+      rateLimit: true,
+      jwksRequestsPerMinute: 10,
+    });
+    this.logger.log(`Auth service JWKS client initialized — ${jwksUri}`);
+  }
 
-    const client = jwksClient.default({ jwksUri });
+  async validateToken(token: string): Promise<jwt.JwtPayload | string> {
+    const issuer = this.configService.getOrThrow<string>('PWT_MS_KEYCLOAK_ISSUER');
 
     const getKey = (
       header: jwt.JwtHeader,
@@ -40,7 +59,7 @@ export class AuthService {
         callback(new Error('No "kid" found in JWT header'));
         return;
       }
-      client.getSigningKey(header.kid, (err, key) => {
+      this.jwksClientInstance.getSigningKey(header.kid, (err, key) => {
         if (err) {
           callback(err);
           return;

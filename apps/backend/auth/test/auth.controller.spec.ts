@@ -1,8 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import type { JwtPayload } from '@pwt-ms/auth-guard';
 import { AuthController } from '../src/auth/auth.controller';
 import { AuthService } from '../src/auth/auth.service';
 import { UserProfileEntity } from '../src/auth/entities/user-profile.entity';
+
+const asUser = (sub: string, email = 'alice@example.com'): JwtPayload => ({ sub, email });
 
 const mockAuthService = {
   validateToken: jest.fn(),
@@ -59,11 +62,11 @@ describe('AuthController', () => {
   });
 
   describe('getProfile()', () => {
-    it('calls getOrCreateProfile with sub and email, returns the profile', async () => {
+    it('derives sub and email from the caller\'s own JWT, ignoring any client input', async () => {
       const profile = { id: 'sub-001', email: 'alice@example.com', role: 'engineer' } as UserProfileEntity;
       mockAuthService.getOrCreateProfile.mockResolvedValue(profile);
 
-      const result = await controller.getProfile('sub-001', 'alice@example.com');
+      const result = await controller.getProfile(asUser('sub-001', 'alice@example.com'));
 
       expect(mockAuthService.getOrCreateProfile).toHaveBeenCalledWith('sub-001', 'alice@example.com');
       expect(result).toBe(profile);
@@ -71,15 +74,22 @@ describe('AuthController', () => {
   });
 
   describe('updateProfile()', () => {
-    it('delegates to authService.updateProfile and returns updated entity', async () => {
+    it('delegates to authService.updateProfile when the caller updates their own profile', async () => {
       const dto = { displayName: 'Alice Smith', locale: 'de' };
       const updated = { id: 'sub-001', displayName: 'Alice Smith', locale: 'de' } as UserProfileEntity;
       mockAuthService.updateProfile.mockResolvedValue(updated);
 
-      const result = await controller.updateProfile('sub-001', dto);
+      const result = await controller.updateProfile('sub-001', dto, asUser('sub-001'));
 
       expect(mockAuthService.updateProfile).toHaveBeenCalledWith('sub-001', dto);
       expect(result).toBe(updated);
+    });
+
+    it('throws ForbiddenException when the caller tries to update a different user\'s profile', async () => {
+      const dto = { displayName: 'Mallory' };
+
+      await expect(controller.updateProfile('sub-001', dto, asUser('sub-002'))).rejects.toThrow(ForbiddenException);
+      expect(mockAuthService.updateProfile).not.toHaveBeenCalled();
     });
   });
 
