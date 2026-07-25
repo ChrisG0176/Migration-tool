@@ -14,6 +14,7 @@ import {
   ApiQuery,
   ApiParam,
 } from '@nestjs/swagger';
+import { Roles } from '@pwt-ms/auth-guard';
 import { ReportsService } from './reports.service';
 import { CreateReportDto } from './dto/create-report.dto';
 import { ReportEntity } from './entities/report.entity';
@@ -84,6 +85,7 @@ export class ReportsController {
   }
 
   @Delete(':reportId')
+  @Roles('admin', 'engineer')
   @ApiOperation({
     summary: 'Delete report',
     description: 'Permanently removes a report by its UUID.',
