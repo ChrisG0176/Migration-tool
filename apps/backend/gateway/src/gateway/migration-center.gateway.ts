@@ -10,7 +10,7 @@ import {
 } from '@nestjs/websockets';
 import { Logger, Inject } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
-import { authenticateSocket } from './ws-auth.util';
+import { authenticateSocket, scheduleExpiryCheck, clearExpiryCheck } from './ws-auth.util';
 import { WS_JWT_VALIDATOR, type WsJwtValidator } from './ws-jwt-validator.interface';
 
 @WebSocketGateway({ namespace: '/migration-center', cors: { origin: '*' } })
@@ -26,10 +26,12 @@ export class MigrationCenterGateway implements OnGatewayConnection, OnGatewayDis
       client.disconnect(true);
       return;
     }
+    scheduleExpiryCheck(client, this.logger);
     this.logger.log(`Client connected: ${client.id} user=${client.data['userId']}`);
   }
 
   handleDisconnect(client: Socket): void {
+    clearExpiryCheck(client);
     this.logger.log(`Client disconnected: ${client.id}`);
   }
 

@@ -5,7 +5,7 @@ import {
 } from '@nestjs/websockets';
 import { Logger, Inject } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
-import { authenticateSocket } from './ws-auth.util';
+import { authenticateSocket, scheduleExpiryCheck, clearExpiryCheck } from './ws-auth.util';
 import { WS_JWT_VALIDATOR, type WsJwtValidator } from './ws-jwt-validator.interface';
 
 @WebSocketGateway({ namespace: '/topology', cors: { origin: '*' } })
@@ -22,10 +22,12 @@ export class TopologyGateway implements OnGatewayConnection, OnGatewayDisconnect
       client.disconnect(true);
       return;
     }
+    scheduleExpiryCheck(client, this.logger);
     this.logger.log('Client connected: ' + client.id);
   }
 
   handleDisconnect(client: Socket) {
+    clearExpiryCheck(client);
     this.logger.log('Client disconnected: ' + client.id);
     this.rooms.forEach((members) => members.delete(client.id));
   }

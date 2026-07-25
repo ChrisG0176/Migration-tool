@@ -26,6 +26,10 @@ describe('TopologyGateway', () => {
     jest.clearAllMocks();
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   describe('handleConnection()', () => {
     it('should accept connections with a valid token', async () => {
       const socket = makeSocket('conn-1', 'valid-token');
@@ -37,6 +41,21 @@ describe('TopologyGateway', () => {
     it('should reject connections without a token', async () => {
       const socket = makeSocket('conn-2');
       await gateway.handleConnection(socket as any);
+      expect(socket.disconnect).toHaveBeenCalledWith(true);
+    });
+
+    it('disconnects the client once its token expires mid-session', async () => {
+      jest.useFakeTimers();
+      jwtValidator.validateJwt = jest.fn().mockResolvedValue({
+        sub: 'user-1',
+        exp: Math.floor(Date.now() / 1000) - 5, // already expired
+      });
+      const socket = makeSocket('conn-3', 'expiring-token');
+
+      await gateway.handleConnection(socket as any);
+      expect(socket.disconnect).not.toHaveBeenCalled(); // handshake itself succeeds
+      jest.advanceTimersByTime(30_000);
+
       expect(socket.disconnect).toHaveBeenCalledWith(true);
     });
   });
