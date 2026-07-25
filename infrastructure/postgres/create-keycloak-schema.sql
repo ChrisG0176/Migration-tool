@@ -1,0 +1,16 @@
+-- ProWinTech Migration Suite — creates the schema Keycloak's KC_DB_SCHEMA
+-- setting expects inside the shared `pwt-migration` database.
+--
+-- This is intentionally NOT the same thing as init.sql in this directory.
+-- init.sql (see README.md in this directory) describes a per-service
+-- database-per-service-credential architecture that is deliberately not
+-- wired up - that is a real infrastructure/architecture change, out of
+-- scope here. This script does none of that: it creates one empty schema
+-- so Keycloak's own ~90 tables live in their own namespace instead of
+-- mixing into the application's `public` schema. No new users, no new
+-- databases, no change to how the 19 application services connect.
+--
+-- Without this, Keycloak's Liquibase migrations fail immediately on
+-- startup with `ERROR: schema "keycloak" does not exist` - confirmed via a
+-- real `docker compose up` against docker-compose.prod.yml, not assumed.
+CREATE SCHEMA IF NOT EXISTS keycloak;

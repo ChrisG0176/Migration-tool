@@ -80,6 +80,7 @@ services:
       POSTGRES_DB: ${PWT_MS_DB_NAME}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/create-keycloak-schema.sql:/docker-entrypoint-initdb.d/create-keycloak-schema.sql:ro
     networks: [backend]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${PWT_MS_DB_USER} -d ${PWT_MS_DB_NAME}"]
@@ -131,7 +132,15 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:24.0
     restart: unless-stopped
-    command: start --optimized
+    # Plain `start` (not `--optimized`) is required against the stock,
+    # unmodified quay.io/keycloak/keycloak image: `--optimized` skips
+    # re-evaluating build-time options like KC_DB at container start, and
+    # expects those to already be baked into a custom-built image via
+    # `kc.sh build`. This repo doesn't build a custom Keycloak image, so
+    # `--optimized` here silently ignored KC_DB=postgres and Keycloak tried
+    # to open a Postgres JDBC URL with its default H2 driver, crashing
+    # immediately - confirmed via a real `docker compose up`, not assumed.
+    command: start --import-realm
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/${PWT_MS_DB_NAME}
@@ -141,17 +150,27 @@ services:
       KC_HOSTNAME: ${PWT_MS_KEYCLOAK_HOSTNAME}
       KC_HOSTNAME_STRICT: "true"
       KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
       KC_PROXY: edge
       KEYCLOAK_ADMIN: ${PWT_MS_KEYCLOAK_ADMIN_USER}
       KEYCLOAK_ADMIN_PASSWORD: ${PWT_MS_KEYCLOAK_ADMIN_PASSWORD}
     volumes:
       - keycloak_data:/opt/keycloak/data
+      - ./infrastructure/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
     networks: [backend, frontend]
     depends_on:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/health/ready || exit 1"]
+      # The quay.io/keycloak/keycloak image has neither curl nor wget, so the
+      # previous `curl -f ...` test always failed with "command not found" -
+      # confirmed via a real container run, where Keycloak itself was fully
+      # healthy (realm imported, serving traffic) but Docker reported the
+      # container unhealthy forever, which would make `depends_on: keycloak:
+      # condition: service_healthy` (used by gateway and auth) never
+      # succeed. bash IS present, so use its /dev/tcp pseudo-device to send
+      # a raw HTTP request instead.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080 && echo -e 'GET /health/ready HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200 OK'"]
       interval: 30s
       timeout: 15s
       retries: 10
