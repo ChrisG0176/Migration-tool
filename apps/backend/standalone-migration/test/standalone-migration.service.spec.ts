@@ -2,11 +2,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { getQueueToken } from '@nestjs/bull';
-import { NotFoundException } from '@nestjs/common';
-import {
-  StandaloneMigrationService,
-  CreateStandalonePlanDto,
-} from '../src/standalone-migration/standalone-migration.service';
+import { NotFoundException, ConflictException } from '@nestjs/common';
+import { StandaloneMigrationService } from '../src/standalone-migration/standalone-migration.service';
+import { CreateStandalonePlanDto } from '../src/standalone-migration/dto/create-standalone-plan.dto';
 import { StandaloneMigrationPlanEntity } from '../src/standalone-migration/entities/standalone-migration-plan.entity';
 
 // ---------------------------------------------------------------------------
@@ -127,7 +125,14 @@ describe('StandaloneMigrationService', () => {
       expect(arg.estimatedDurationMinutes).toBe(0);
       expect(arg.storageRequiredGb).toBe(0);
       expect(arg.networkMapping).toEqual([]);
-      expect(arg.rollbackPlan).toEqual([]);
+      // rollbackPlan is not a client-suppliable field — createPlan always
+      // derives a sensible default rollback plan from targetType (see
+      // buildRollbackPlan); for a non-cloud targetType ('physical') that's
+      // the 5-step common plan, never an empty array.
+      expect(arg.rollbackPlan).toHaveLength(5);
+      expect((arg.rollbackPlan as Array<{ action: string }>)[0].action).toBe(
+        'Stop all services on target environment',
+      );
       // bandwidthRequiredMbps should be undefined when omitted
       expect(arg.bandwidthRequiredMbps).toBeUndefined();
     });
@@ -335,6 +340,15 @@ describe('StandaloneMigrationService', () => {
       mockRepo.findOne.mockResolvedValue(null);
 
       await expect(service.executePlan('non-existent')).rejects.toThrow(NotFoundException);
+      expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('throws ConflictException and does not enqueue another job when the plan is already in-progress', async () => {
+      const plan = makePlan({ status: 'in-progress' });
+      mockRepo.findOne.mockResolvedValue(plan);
+
+      await expect(service.executePlan('plan-1')).rejects.toThrow(ConflictException);
+      expect(mockRepo.save).not.toHaveBeenCalled();
       expect(mockQueue.add).not.toHaveBeenCalled();
     });
   });

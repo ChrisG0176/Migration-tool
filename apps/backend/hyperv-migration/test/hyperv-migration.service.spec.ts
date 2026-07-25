@@ -3,7 +3,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { getQueueToken } from '@nestjs/bull';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, ConflictException } from '@nestjs/common';
 import { HyperVMigrationService } from '../src/hyperv-migration/hyperv-migration.service';
 import { HyperVMigrationPlanEntity } from '../src/hyperv-migration/entities/hyperv-migration-plan.entity';
 import { CreateHyperVPlanDto } from '../src/hyperv-migration/dto/create-hyperv-plan.dto';
@@ -278,11 +278,11 @@ describe('HyperVMigrationService', () => {
       expect((plan as any).status).toBe('in-progress');
       expect(mockRepo.save).toHaveBeenCalledWith(plan);
 
-      // queue call
+      // queue call — retries with exponential backoff (see executePlan)
       expect(mockQueue.add).toHaveBeenCalledWith(
         'execute-plan',
         { planId: 'plan-1' },
-        { attempts: 1 },
+        { attempts: 3, backoff: { type: 'exponential', delay: 5000 } },
       );
 
       // return value
@@ -308,6 +308,15 @@ describe('HyperVMigrationService', () => {
     it('does not call queue.add when findOne throws', async () => {
       mockRepo.findOne.mockResolvedValue(null);
       await service.executePlan('bad-id').catch(() => {/* expected */});
+      expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('throws ConflictException and does not enqueue another job when the plan is already in-progress', async () => {
+      const plan = makePlan({ status: 'in-progress' as any });
+      mockRepo.findOne.mockResolvedValue(plan);
+
+      await expect(service.executePlan('plan-1')).rejects.toThrow(ConflictException);
+      expect(mockRepo.save).not.toHaveBeenCalled();
       expect(mockQueue.add).not.toHaveBeenCalled();
     });
   });

@@ -1,9 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { StandaloneMigrationController } from '../src/standalone-migration/standalone-migration.controller';
-import {
-  StandaloneMigrationService,
-  CreateStandalonePlanDto,
-} from '../src/standalone-migration/standalone-migration.service';
+import { StandaloneMigrationService } from '../src/standalone-migration/standalone-migration.service';
+import { CreateStandalonePlanDto } from '../src/standalone-migration/dto/create-standalone-plan.dto';
 import { StandaloneMigrationPlanEntity } from '../src/standalone-migration/entities/standalone-migration-plan.entity';
 
 const mockStandaloneMigrationService = {
@@ -115,7 +113,7 @@ describe('StandaloneMigrationController', () => {
       const updated = makePlan({ status: 'completed' as any });
       mockStandaloneMigrationService.updateStatus.mockResolvedValue(updated);
 
-      const result = await controller.updateStatus('plan-1', 'completed' as any);
+      const result = await controller.updateStatus('plan-1', { status: 'completed' } as any);
 
       expect(mockStandaloneMigrationService.updateStatus).toHaveBeenCalledWith('plan-1', 'completed');
       expect(result).toBe(updated);
@@ -125,7 +123,7 @@ describe('StandaloneMigrationController', () => {
       const updated = makePlan({ status: 'failed' as any });
       mockStandaloneMigrationService.updateStatus.mockResolvedValue(updated);
 
-      const result = await controller.updateStatus('plan-1', 'failed' as any);
+      const result = await controller.updateStatus('plan-1', { status: 'failed' } as any);
       expect(result.status).toBe('failed');
     });
   });

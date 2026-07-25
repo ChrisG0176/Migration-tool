@@ -1,7 +1,9 @@
 import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import { StandaloneMigrationService, CreateStandalonePlanDto } from './standalone-migration.service';
-import type { MigrationPhaseStatus } from '@pwt-ms/types';
+import { Roles } from '@pwt-ms/auth-guard';
+import { StandaloneMigrationService } from './standalone-migration.service';
+import { CreateStandalonePlanDto } from './dto/create-standalone-plan.dto';
+import { UpdatePlanStatusDto } from './dto/update-plan-status.dto';
 
 @ApiTags('standalone-migration')
 @ApiBearerAuth()
@@ -19,6 +21,7 @@ export class StandaloneMigrationController {
   findOne(@Param('id') id: string) { return this.service.findOne(id); }
 
   @Post('plans/:id/execute')
+  @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
   execute(@Param('id') id: string) { return this.service.executePlan(id); }
 
@@ -26,8 +29,9 @@ export class StandaloneMigrationController {
   getJobStatus(@Param('jobId') jobId: string) { return this.service.getJobStatus(jobId); }
 
   @Post('plans/:id/status')
+  @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
-  updateStatus(@Param('id') id: string, @Body('status') status: MigrationPhaseStatus) {
-    return this.service.updateStatus(id, status);
+  updateStatus(@Param('id') id: string, @Body() body: UpdatePlanStatusDto) {
+    return this.service.updateStatus(id, body.status);
   }
 }

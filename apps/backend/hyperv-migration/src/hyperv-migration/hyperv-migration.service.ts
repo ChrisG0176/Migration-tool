@@ -1,5 +1,5 @@
 // ProWinTech Migration Suite — hyperv-migration — service
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -39,6 +39,12 @@ export class HyperVMigrationService {
 
   async executePlan(planId: string): Promise<{ jobId: string }> {
     const plan = await this.findOne(planId);
+    // See standalone-migration.service.ts#executePlan for the rationale: a
+    // duplicate/retried request must not enqueue a second job against a plan
+    // that is already running.
+    if (plan.status === 'in-progress') {
+      throw new ConflictException(`Plan ${planId} is already executing`);
+    }
     plan.status = 'in-progress';
     await this.planRepo.save(plan);
     const job = await this.migrationQueue.add('execute-plan', { planId }, {

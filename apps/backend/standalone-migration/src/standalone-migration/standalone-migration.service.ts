@@ -1,24 +1,12 @@
 // ProWinTech Migration Suite — standalone-migration service
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { StandaloneMigrationPlanEntity } from './entities/standalone-migration-plan.entity';
-import type { MigrationPhaseStatus, TargetServerSpec, NetworkMapping, RollbackStep } from '@pwt-ms/types';
-
-export interface CreateStandalonePlanDto {
-  migrationProjectId: string;
-  sourceServerId: string;
-  targetType: 'physical' | 'vmware' | 'hyperv' | 'azure' | 'aws' | 'gcp' | 'datacenter';
-  targetSpec: TargetServerSpec;
-  rolesToMigrate?: string[];
-  applicationsToMigrate?: string[];
-  estimatedDurationMinutes?: number;
-  bandwidthRequiredMbps?: number;
-  storageRequiredGb?: number;
-  networkMapping?: NetworkMapping[];
-}
+import { CreateStandalonePlanDto } from './dto/create-standalone-plan.dto';
+import type { MigrationPhaseStatus, RollbackStep } from '@pwt-ms/types';
 
 export interface JobStatusResult {
   jobId: string;
@@ -62,6 +50,15 @@ export class StandaloneMigrationService {
 
   async executePlan(planId: string): Promise<{ jobId: string }> {
     const plan = await this.findOne(planId);
+    // Without this check, a double-click, a retried request from a flaky
+    // client, or two browser tabs each calling execute in quick succession
+    // would enqueue two independent jobs against the same plan — both
+    // processor runs would independently perform the (non-idempotent, once
+    // real infrastructure calls are wired in) migration steps and race to
+    // save the final status.
+    if (plan.status === 'in-progress') {
+      throw new ConflictException(`Plan ${planId} is already executing`);
+    }
     plan.status = 'in-progress';
     await this.planRepo.save(plan);
     const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1 });
