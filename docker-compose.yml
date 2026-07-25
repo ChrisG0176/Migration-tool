@@ -77,8 +77,15 @@ services:
       PWT_MS_GATEWAY_PORT: 3100
       NODE_ENV: development
       PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     develop:
       watch:
@@ -95,10 +102,18 @@ services:
     environment:
       PWT_MS_DISCOVERY_PORT: 3101
       PWT_MS_DB_HOST: postgres
-      PWT_MS_REDIS_HOST: redis
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -112,9 +127,20 @@ services:
     environment:
       PWT_MS_TOPOLOGY_PORT: 3102
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   migration:
@@ -126,9 +152,20 @@ services:
     environment:
       PWT_MS_MIGRATION_PORT: 3103
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   dns:
@@ -140,9 +177,20 @@ services:
     environment:
       PWT_MS_DNS_PORT: 3104
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   ad-migration:
@@ -154,9 +202,20 @@ services:
     environment:
       PWT_MS_AD_MIGRATION_PORT: 3105
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   vm-migration:
@@ -168,9 +227,20 @@ services:
     environment:
       PWT_MS_VM_MIGRATION_PORT: 3106
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   cloud-migration:
@@ -182,9 +252,20 @@ services:
     environment:
       PWT_MS_CLOUD_MIGRATION_PORT: 3107
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   install-wizard:
@@ -196,9 +277,20 @@ services:
     environment:
       PWT_MS_INSTALL_WIZARD_PORT: 3108
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   ai-runbook:
@@ -210,10 +302,21 @@ services:
     environment:
       PWT_MS_AI_RUNBOOK_PORT: 3109
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
       PWT_MS_AI_PROVIDER: claude
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   troubleshoot:
@@ -225,10 +328,21 @@ services:
     environment:
       PWT_MS_TROUBLESHOOT_PORT: 3110
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
       PWT_MS_AI_PROVIDER: claude
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   reports:
@@ -240,9 +354,20 @@ services:
     environment:
       PWT_MS_REPORTS_PORT: 3111
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   auth:
@@ -254,13 +379,20 @@ services:
     environment:
       PWT_MS_AUTH_PORT: 3112
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
       PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
       PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
         condition: service_healthy
       keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   # Migration Center services
@@ -273,10 +405,18 @@ services:
     environment:
       PWT_MS_HYPERV_MIGRATION_PORT: 3113
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
       PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -290,10 +430,18 @@ services:
     environment:
       PWT_MS_STANDALONE_MIGRATION_PORT: 3114
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
       PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -307,10 +455,18 @@ services:
     environment:
       PWT_MS_VALIDATION_PORT: 3115
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
       PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -324,10 +480,21 @@ services:
     environment:
       PWT_MS_RISK_ANALYSIS_PORT: 3116
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
       PWT_MS_AI_PROVIDER: claude
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   dependency:
@@ -339,9 +506,20 @@ services:
     environment:
       PWT_MS_DEPENDENCY_PORT: 3117
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   planning:
@@ -353,10 +531,21 @@ services:
     environment:
       PWT_MS_PLANNING_PORT: 3118
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
       PWT_MS_AI_PROVIDER: claude
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
+      PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   migration-center:
@@ -368,10 +557,18 @@ services:
     environment:
       PWT_MS_MIGRATION_CENTER_PORT: 3119
       PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_USER: pwt-migration
+      PWT_MS_DB_PASS: pwt-migration_dev
+      PWT_MS_DB_NAME: pwt-migration
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET: dev-local-internal-auth-secret-not-for-production-use
       PWT_MS_REDIS_URL: redis://redis:6379/0
       NODE_ENV: development
     depends_on:
       postgres:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
       redis:
         condition: service_healthy
