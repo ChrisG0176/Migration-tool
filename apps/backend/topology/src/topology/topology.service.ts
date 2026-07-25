@@ -4,11 +4,18 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TopologySnapshotEntity } from './entities/topology-snapshot.entity';
 import type { CreateSnapshotDto } from './dto/create-snapshot.dto';
+import type { TopologyGraph } from '@pwt-ms/types';
 @Injectable()
 export class TopologyService {
   constructor(@InjectRepository(TopologySnapshotEntity) private readonly repo: Repository<TopologySnapshotEntity>) {}
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async create(dto: CreateSnapshotDto) { return this.repo.save({ ...dto } as any); }
+  async create(dto: CreateSnapshotDto) {
+    // graphData's full shape (TopologyGraph: nodes/edges/metadata) isn't
+    // validated at the DTO boundary — only that it's an object — so this
+    // still needs an explicit cast to the entity's stricter jsonb type.
+    // snapshotType, unlike graphData, is a flat string union and is now
+    // validated via @IsIn() on the DTO, so it no longer needs one.
+    return this.repo.save({ ...dto, graphData: dto.graphData as unknown as TopologyGraph });
+  }
   async findAll(projectId: string) { return this.repo.find({ where: { projectId }, order: { createdAt: 'DESC' } }); }
   async findOne(id: string) {
     const snap = await this.repo.findOne({ where: { id } });

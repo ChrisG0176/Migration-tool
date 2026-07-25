@@ -1,6 +1,7 @@
 import {
   IsString,
   IsNotEmpty,
+  IsIn,
   IsNumber,
   IsOptional,
   ValidateNested,
@@ -18,9 +19,8 @@ export class SourceVmDto {
     description: 'Hypervisor type',
     enum: ['vmware', 'hyperv', 'kvm', 'other'],
   })
-  @IsString()
-  @IsNotEmpty()
-  hypervisor!: string;
+  @IsIn(['vmware', 'hyperv', 'kvm', 'other'])
+  hypervisor!: 'vmware' | 'hyperv' | 'kvm' | 'other';
 
   @ApiProperty({ description: 'Number of vCPUs' })
   @IsNumber()
@@ -45,9 +45,8 @@ export class TargetSpecDto {
     description: 'Target cloud or bare-metal provider',
     enum: ['aws', 'azure', 'gcp', 'bare-metal'],
   })
-  @IsString()
-  @IsNotEmpty()
-  provider!: string;
+  @IsIn(['aws', 'azure', 'gcp', 'bare-metal'])
+  provider!: 'aws' | 'azure' | 'gcp' | 'bare-metal';
 
   @ApiPropertyOptional({ description: 'Target region (e.g. us-east-1)' })
   @IsOptional()

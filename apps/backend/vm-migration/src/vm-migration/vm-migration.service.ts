@@ -18,8 +18,8 @@ export class VmMigrationService {
      
     const entity = this.vmMigrationRepository.create({
       projectId: dto.projectId,
-      sourceVm: dto.sourceVm as any,
-      targetSpec: dto.targetSpec as any,
+      sourceVm: dto.sourceVm,
+      targetSpec: dto.targetSpec,
       estimatedDowntimeMinutes: dto.estimatedDowntimeMinutes,
       notes: dto.notes,
       status: 'planned',
