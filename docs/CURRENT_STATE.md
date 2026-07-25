@@ -69,7 +69,6 @@ Browser/Tauri → Gateway :3100 → Microservices :3101-3119
 | types, auth-guard, logger, metrics, health, throttler, tracing, internal-auth, database | Yes (19/20 services) |
 | discovery-adapters | **Only migration-center** (HyperVAdapter) |
 | ai-adapters | planning, risk-analysis, troubleshoot, ai-runbook |
-| cloudsuite-bridge | ai-runbook only |
 | export-engine | Declared in migration-center; **unused in src** |
 | job-queue, cache | **Not wired** in any backend service |
 | i18n | Frontend only |
@@ -125,7 +124,7 @@ Browser/Tauri → Gateway :3100 → Microservices :3101-3119
 |----|-----|----------|
 | GAP-001 | **Frontend auth lifecycle incomplete** | No `/auth/callback`, no token cookie setter, no Bearer in `api-client.ts` |
 | GAP-002 | **3 orphan Bull queues** (no processors) | `hyperv-migration`, `validation-jobs`, `hyperv-discovery` |
-| GAP-003 | **Discovery scan is stub** | `scan.processor.ts` handleScan — progress only, no adapter calls |
+| GAP-003 | **Discovery scan is stub** | `scan.processor.ts` handleScan — no adapter calls; job now fails honestly (throws) instead of reporting false success |
 | GAP-004 | **Migration service entity registration broken** | 3 entities injected but not in `migration.module.ts` or migrations |
 | GAP-005 | **Prod env var mismatch** | `docker-compose.prod.yml` uses `NEXT_PUBLIC_KC_*`; code reads `NEXT_PUBLIC_KEYCLOAK_*` |
 

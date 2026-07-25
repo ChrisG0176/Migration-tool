@@ -290,13 +290,15 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
             detect --source=/repo --config=/repo/.gitleaks.toml --no-git -v --exit-code=1
-      # --ignore-npm-errors is required: `npm ls` reports missing peer deps
-      # for @nestjs/typeorm@11.0.2, pulled in transitively through
-      # packages/cloudsuite-bridge's cross-repo dependency on the sibling
-      # CloudSuite (non-2.0) repo's workspace - a pre-existing, unrelated
-      # issue (that package also fails `tsc` for the same underlying
-      # reason). Verified locally: with this flag, generation still
-      # succeeds and produces a real, valid CycloneDX 1.6 SBOM.
+      # --ignore-npm-errors is required: `npm ls` reports an invalid/mismatched
+      # eslint version in the resolved tree (a pre-existing, repo-wide
+      # type-aware-linting config issue, unrelated to this flag or to SBOM
+      # generation itself). packages/cloudsuite-bridge, which previously
+      # caused a *different* `npm ls` peer-dep error here via its cross-repo
+      # dependency on the sibling CloudSuite (non-2.0) repo's workspace, has
+      # since been removed from this repository entirely. Verified locally:
+      # with this flag, generation still succeeds and produces a real, valid
+      # CycloneDX 1.6 SBOM.
       - name: Generate SBOM (CycloneDX)
         run: npx --yes @cyclonedx/cyclonedx-npm --output-file sbom.cdx.json --output-format json --ignore-npm-errors
       - name: Upload SBOM
