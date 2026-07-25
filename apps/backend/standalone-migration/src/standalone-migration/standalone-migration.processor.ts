@@ -1,8 +1,9 @@
-import { Processor, Process, OnQueueFailed } from '@nestjs/bull';
+import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bull';
+import { MetricsService } from '@pwt-ms/metrics';
 import { StandaloneMigrationPlanEntity } from './entities/standalone-migration-plan.entity';
 
 export interface ExecuteStandaloneJobData {
@@ -16,10 +17,12 @@ export class StandaloneMigrationProcessor {
   constructor(
     @InjectRepository(StandaloneMigrationPlanEntity)
     private readonly planRepo: Repository<StandaloneMigrationPlanEntity>,
+    private readonly metrics: MetricsService,
   ) {}
 
   @Process('execute-standalone')
   async handleExecute(job: Job<ExecuteStandaloneJobData>): Promise<void> {
+    const startedAt = Date.now();
     const { planId } = job.data;
     this.logger.log(`Starting migration execution for plan ${planId}`);
 
@@ -43,11 +46,13 @@ export class StandaloneMigrationProcessor {
       plan.status = 'completed';
       await this.planRepo.save(plan);
       this.logger.log(`Migration plan ${planId} completed successfully`);
+      this.metrics.observeQueueJob('standalone-migration', 'completed', (Date.now() - startedAt) / 1000);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Migration plan ${planId} failed: ${message}`);
       plan.status = 'failed';
       await this.planRepo.save(plan);
+      this.metrics.observeQueueJob('standalone-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
       throw err;
     }
   }
@@ -70,6 +75,11 @@ export class StandaloneMigrationProcessor {
 
     plan.status = 'failed';
     await this.planRepo.save(plan);
+  }
+
+  @OnQueueStalled()
+  onStalled(job: Job<ExecuteStandaloneJobData>): void {
+    this.logger.warn(`Standalone migration job ${job.id} (planId=${job.data?.planId}) stalled and will be retried by Bull`);
   }
 
   protected async stepPreValidate(plan: StandaloneMigrationPlanEntity): Promise<void> {

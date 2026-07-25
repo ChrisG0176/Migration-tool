@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { MetricsService } from '@pwt-ms/metrics';
 import { ValidationProcessor } from '../src/validation/validation.processor';
 import { MigrationValidationEntity } from '../src/validation/entities/migration-validation.entity';
 
@@ -8,7 +9,12 @@ const mockRepo = {
   save: jest.fn(),
 };
 
+const mockMetrics = {
+  observeQueueJob: jest.fn(),
+};
+
 const makeJob = (validationId: string) => ({
+  id: 'job-1',
   data: { validationId },
   progress: jest.fn().mockResolvedValue(undefined),
 });
@@ -21,6 +27,7 @@ describe('ValidationProcessor', () => {
       providers: [
         ValidationProcessor,
         { provide: getRepositoryToken(MigrationValidationEntity), useValue: mockRepo },
+        { provide: MetricsService, useValue: mockMetrics },
       ],
     }).compile();
     processor = module.get<ValidationProcessor>(ValidationProcessor);
@@ -39,6 +46,7 @@ describe('ValidationProcessor', () => {
     const result = await processor.handleRunCheck(makeJob('val-1') as any);
     expect(result.status).toBe('passed');
     expect(mockRepo.save).toHaveBeenCalled();
+    expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('validation-jobs', 'completed', expect.any(Number), undefined);
   });
 
   it('marks empty description as failed', async () => {
@@ -52,5 +60,26 @@ describe('ValidationProcessor', () => {
 
     const result = await processor.handleRunCheck(makeJob('val-2') as any);
     expect(result.status).toBe('failed');
+    expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('validation-jobs', 'failed', expect.any(Number), 'check_failed');
+  });
+
+  describe('onFailed()', () => {
+    it('records a failed metric and resets a running validation to failed', async () => {
+      mockRepo.findOne.mockResolvedValue({ id: 'val-3', status: 'running' });
+      mockRepo.save.mockImplementation(async (v) => v);
+      const job = makeJob('val-3');
+
+      await processor.onFailed(job as any, new Error('worker crashed'));
+
+      expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('validation-jobs', 'failed', 0, 'Error');
+      expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+  });
+
+  describe('onStalled()', () => {
+    it('logs without throwing', () => {
+      const job = makeJob('val-4');
+      expect(() => processor.onStalled(job as any)).not.toThrow();
+    });
   });
 });

@@ -1,8 +1,9 @@
-import { Processor, Process, OnQueueFailed } from '@nestjs/bull';
+import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bull';
+import { MetricsService } from '@pwt-ms/metrics';
 import { MigrationValidationEntity } from './entities/migration-validation.entity';
 import type { ValidationStatus } from '@pwt-ms/types';
 
@@ -17,6 +18,7 @@ export class ValidationProcessor {
   constructor(
     @InjectRepository(MigrationValidationEntity)
     private readonly validationRepo: Repository<MigrationValidationEntity>,
+    private readonly metrics: MetricsService,
   ) {}
 
   @Process('run-check')
@@ -43,6 +45,12 @@ export class ValidationProcessor {
 
     await job.progress(100);
     this.logger.log(`Validation ${validationId} completed with status=${status}`);
+    this.metrics.observeQueueJob(
+      'validation-jobs',
+      status === 'failed' ? 'failed' : 'completed',
+      durationMs / 1000,
+      status === 'failed' ? 'check_failed' : undefined,
+    );
     return { validationId, status };
   }
 
@@ -50,6 +58,7 @@ export class ValidationProcessor {
   async onFailed(job: Job<RunCheckJobData>, error: Error): Promise<void> {
     const validationId = job.data?.validationId;
     this.logger.error(`Validation job ${job.id} failed: ${error.message}`);
+    this.metrics.observeQueueJob('validation-jobs', 'failed', 0, error.name || 'unknown');
 
     if (!validationId) return;
 
@@ -60,6 +69,11 @@ export class ValidationProcessor {
     validation.result = error.message;
     validation.runAt = new Date();
     await this.validationRepo.save(validation);
+  }
+
+  @OnQueueStalled()
+  onStalled(job: Job<RunCheckJobData>): void {
+    this.logger.warn(`Validation job ${job.id} (validationId=${job.data?.validationId}) stalled and will be retried by Bull`);
   }
 
   private async executeCheck(validation: MigrationValidationEntity): Promise<ValidationStatus> {

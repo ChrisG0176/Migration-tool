@@ -1,8 +1,9 @@
-import { Processor, Process, OnQueueFailed } from '@nestjs/bull';
+import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bull';
+import { MetricsService } from '@pwt-ms/metrics';
 import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.entity';
 
 interface ExecutePlanJobData {
@@ -16,10 +17,12 @@ export class HyperVMigrationProcessor {
   constructor(
     @InjectRepository(HyperVMigrationPlanEntity)
     private readonly planRepo: Repository<HyperVMigrationPlanEntity>,
+    private readonly metrics: MetricsService,
   ) {}
 
   @Process('execute-plan')
   async handleExecute(job: Job<ExecutePlanJobData>): Promise<void> {
+    const startedAt = Date.now();
     const { planId } = job.data;
     const plan = await this.planRepo.findOne({ where: { id: planId } });
     if (!plan) throw new Error(`Hyper-V migration plan ${planId} not found`);
@@ -38,11 +41,13 @@ export class HyperVMigrationProcessor {
       plan.status = 'completed';
       await this.planRepo.save(plan);
       this.logger.log(`Hyper-V migration plan ${planId} completed`);
+      this.metrics.observeQueueJob('hyperv-migration', 'completed', (Date.now() - startedAt) / 1000);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Hyper-V migration plan ${planId} failed: ${message}`);
       plan.status = 'failed';
       await this.planRepo.save(plan);
+      this.metrics.observeQueueJob('hyperv-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
       throw err;
     }
   }
@@ -58,6 +63,11 @@ export class HyperVMigrationProcessor {
 
     plan.status = 'failed';
     await this.planRepo.save(plan);
+  }
+
+  @OnQueueStalled()
+  onStalled(job: Job<ExecutePlanJobData>): void {
+    this.logger.warn(`Hyper-V migration job ${job.id} (planId=${job.data?.planId}) stalled and will be retried by Bull`);
   }
 
   private async stepPreValidate(plan: HyperVMigrationPlanEntity): Promise<void> {

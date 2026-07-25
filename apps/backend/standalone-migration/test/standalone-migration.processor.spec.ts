@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { MetricsService } from '@pwt-ms/metrics';
 import { StandaloneMigrationProcessor } from '../src/standalone-migration/standalone-migration.processor';
 import { StandaloneMigrationPlanEntity } from '../src/standalone-migration/entities/standalone-migration-plan.entity';
 
@@ -34,6 +35,10 @@ const mockRepo = {
   save: jest.fn(),
 };
 
+const mockMetrics = {
+  observeQueueJob: jest.fn(),
+};
+
 describe('StandaloneMigrationProcessor', () => {
   let processor: StandaloneMigrationProcessor;
 
@@ -42,6 +47,7 @@ describe('StandaloneMigrationProcessor', () => {
       providers: [
         StandaloneMigrationProcessor,
         { provide: getRepositoryToken(StandaloneMigrationPlanEntity), useValue: mockRepo },
+        { provide: MetricsService, useValue: mockMetrics },
       ],
     }).compile();
     processor = module.get<StandaloneMigrationProcessor>(StandaloneMigrationProcessor);
@@ -66,6 +72,7 @@ describe('StandaloneMigrationProcessor', () => {
       expect(job.progress).toHaveBeenNthCalledWith(5, 100);
       expect(plan.status).toBe('completed');
       expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+      expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('standalone-migration', 'completed', expect.any(Number));
     });
 
     it('throws without saving when plan is not found', async () => {
@@ -171,6 +178,13 @@ describe('StandaloneMigrationProcessor', () => {
 
       expect(mockRepo.findOne).not.toHaveBeenCalled();
       expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('onStalled()', () => {
+    it('logs without throwing', () => {
+      const job = makeJob({ planId: 'plan-1' });
+      expect(() => processor.onStalled(job as any)).not.toThrow();
     });
   });
 

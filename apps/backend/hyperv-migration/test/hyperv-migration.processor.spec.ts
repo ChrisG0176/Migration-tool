@@ -1,0 +1,138 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { MetricsService } from '@pwt-ms/metrics';
+import { HyperVMigrationProcessor } from '../src/hyperv-migration/hyperv-migration.processor';
+import { HyperVMigrationPlanEntity } from '../src/hyperv-migration/entities/hyperv-migration-plan.entity';
+
+const makePlan = (overrides: Partial<HyperVMigrationPlanEntity> = {}): HyperVMigrationPlanEntity =>
+  ({
+    id: 'plan-1',
+    migrationProjectId: 'proj-1',
+    sourceHostId: 'host-src',
+    targetHostId: 'host-tgt',
+    vmIds: ['vm-1'],
+    method: 'live-migration',
+    estimatedDurationMinutes: 30,
+    storageMapping: [],
+    networkMapping: [],
+    validationChecks: [],
+    rollbackPlan: [],
+    status: 'in-progress',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  } as HyperVMigrationPlanEntity);
+
+const makeJob = (data: { planId: string }) => ({
+  id: 'job-1',
+  data,
+  progress: jest.fn().mockResolvedValue(undefined),
+});
+
+const mockRepo = {
+  findOne: jest.fn(),
+  save: jest.fn(),
+};
+
+const mockMetrics = {
+  observeQueueJob: jest.fn(),
+};
+
+describe('HyperVMigrationProcessor', () => {
+  let processor: HyperVMigrationProcessor;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        HyperVMigrationProcessor,
+        { provide: getRepositoryToken(HyperVMigrationPlanEntity), useValue: mockRepo },
+        { provide: MetricsService, useValue: mockMetrics },
+      ],
+    }).compile();
+    processor = module.get<HyperVMigrationProcessor>(HyperVMigrationProcessor);
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => expect(processor).toBeDefined());
+
+  describe('handleExecute()', () => {
+    it('happy path — emits progress 0→25→75→100 and sets status to completed', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      const job = makeJob({ planId: 'plan-1' });
+
+      await processor.handleExecute(job as any);
+
+      expect(job.progress).toHaveBeenNthCalledWith(1, 0);
+      expect(job.progress).toHaveBeenNthCalledWith(2, 25);
+      expect(job.progress).toHaveBeenNthCalledWith(3, 75);
+      expect(job.progress).toHaveBeenNthCalledWith(4, 100);
+      expect(plan.status).toBe('completed');
+      expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('hyperv-migration', 'completed', expect.any(Number));
+    });
+
+    it('throws without saving when plan is not found', async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      const job = makeJob({ planId: 'missing' });
+
+      await expect(processor.handleExecute(job as any)).rejects.toThrow('Hyper-V migration plan missing not found');
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('sets status to failed, records a failed metric, and rethrows when pre-validation fails (no VMs selected)', async () => {
+      const plan = makePlan({ vmIds: [] });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+
+      await expect(processor.handleExecute(makeJob({ planId: 'plan-1' }) as any))
+        .rejects.toThrow('at least one VM must be selected');
+      expect(plan.status).toBe('failed');
+      expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('hyperv-migration', 'failed', expect.any(Number), 'Error');
+    });
+
+    it('sets status to failed when source/target hosts are missing', async () => {
+      const plan = makePlan({ sourceHostId: '' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+
+      await expect(processor.handleExecute(makeJob({ planId: 'plan-1' }) as any))
+        .rejects.toThrow('source and target hosts are required');
+      expect(plan.status).toBe('failed');
+    });
+  });
+
+  describe('onFailed()', () => {
+    it('resets an in-progress plan to failed', async () => {
+      const plan = makePlan({ status: 'in-progress' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+
+      await processor.onFailed(makeJob({ planId: 'plan-1' }) as any, new Error('worker crashed'));
+
+      expect(plan.status).toBe('failed');
+      expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('does nothing when the plan is already in a terminal state', async () => {
+      const plan = makePlan({ status: 'completed' });
+      mockRepo.findOne.mockResolvedValue(plan);
+
+      await processor.onFailed(makeJob({ planId: 'plan-1' }) as any, new Error('worker crashed'));
+
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the job has no planId', async () => {
+      await processor.onFailed(makeJob({ planId: undefined as unknown as string }) as any, new Error('worker crashed'));
+
+      expect(mockRepo.findOne).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('onStalled()', () => {
+    it('logs without throwing', () => {
+      expect(() => processor.onStalled(makeJob({ planId: 'plan-1' }) as any)).not.toThrow();
+    });
+  });
+});
