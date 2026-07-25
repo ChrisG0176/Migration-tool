@@ -60,11 +60,13 @@ describe('MigrationService', () => {
   let waveRepo: ReturnType<typeof makeWaveRepo>;
   let assetRepo: ReturnType<typeof makeAssetRepo>;
   let checklistRepo: ReturnType<typeof makeChecklistRepo>;
+  let lockRepo: ReturnType<typeof makeLockRepo>;
 
   beforeEach(async () => {
     waveRepo = makeWaveRepo();
     assetRepo = makeAssetRepo();
     checklistRepo = makeChecklistRepo();
+    lockRepo = makeLockRepo();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MigrationService,
@@ -73,7 +75,7 @@ describe('MigrationService', () => {
         { provide: getRepositoryToken(ChecklistItemEntity), useValue: checklistRepo },
         { provide: getRepositoryToken(IdempotencyKeyEntity), useValue: makeIdempotencyRepo() },
         { provide: getRepositoryToken(MigrationProgressEntity), useValue: makeProgressRepo() },
-        { provide: getRepositoryToken(MigrationLockEntity), useValue: makeLockRepo() },
+        { provide: getRepositoryToken(MigrationLockEntity), useValue: lockRepo },
       ],
     }).compile();
     service = module.get<MigrationService>(MigrationService);
@@ -185,6 +187,117 @@ describe('MigrationService', () => {
       const result = await service.getRollbackSteps('wave-1');
       expect(result.steps[0].action).toBe('Step C');
       expect(result.steps[2].action).toBe('Step A');
+    });
+  });
+
+  describe('acquireLock()', () => {
+    it('acquires the lock when no row exists for the resource yet', async () => {
+      lockRepo.findOne.mockResolvedValue(null);
+      lockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+
+      const result = await service.acquireLock('wave-42-cutover', 'engineer-1');
+
+      expect(result).toBe(true);
+      expect(lockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ resource: 'wave-42-cutover', lockedBy: 'engineer-1', status: 'active' }),
+      );
+    });
+
+    it('refuses to acquire when an active, unexpired lock already exists', async () => {
+      lockRepo.findOne.mockResolvedValue({
+        id: 'lock-1',
+        resource: 'wave-42-cutover',
+        lockedBy: 'someone-else',
+        status: 'active',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      const result = await service.acquireLock('wave-42-cutover', 'engineer-1');
+
+      expect(result).toBe(false);
+      expect(lockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('re-acquires (updates in place, not insert) a lock that has expired', async () => {
+      const existing = {
+        id: 'lock-1',
+        resource: 'wave-42-cutover',
+        lockedBy: 'previous-owner',
+        status: 'active',
+        expiresAt: new Date(Date.now() - 60_000), // already expired
+      };
+      lockRepo.findOne.mockResolvedValue(existing);
+      lockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+
+      const result = await service.acquireLock('wave-42-cutover', 'engineer-2');
+
+      expect(result).toBe(true);
+      // Regression test: this must update the SAME row (same id), never
+      // construct a fresh entity — `resource` has a unique DB constraint,
+      // so inserting a second row for it previously threw an unhandled
+      // unique-violation error instead of returning true/false.
+      expect(lockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'lock-1', lockedBy: 'engineer-2', status: 'active' }),
+      );
+    });
+
+    it('re-acquires (updates in place) a lock that was explicitly released', async () => {
+      const existing = {
+        id: 'lock-1',
+        resource: 'wave-42-cutover',
+        lockedBy: 'previous-owner',
+        status: 'released',
+        expiresAt: new Date(Date.now() + 60_000), // not yet expired, but released
+      };
+      lockRepo.findOne.mockResolvedValue(existing);
+      lockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+
+      const result = await service.acquireLock('wave-42-cutover', 'engineer-2');
+
+      expect(result).toBe(true);
+      expect(lockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'lock-1', lockedBy: 'engineer-2', status: 'active' }),
+      );
+    });
+  });
+
+  describe('releaseLock()', () => {
+    it('marks an active lock as released', async () => {
+      const lock = { id: 'lock-1', resource: 'wave-42-cutover', lockedBy: 'engineer-1', status: 'active' };
+      lockRepo.findOne.mockResolvedValue(lock);
+      lockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+
+      const result = await service.releaseLock('wave-42-cutover', 'engineer-1');
+
+      expect(result).toBe(true);
+      expect(lockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'released' }));
+    });
+
+    it('returns false when no matching lock is found', async () => {
+      lockRepo.findOne.mockResolvedValue(null);
+      const result = await service.releaseLock('wave-42-cutover', 'engineer-1');
+      expect(result).toBe(false);
+      expect(lockRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('extendLock()', () => {
+    it('extends an active lock held by the caller', async () => {
+      const lock = { id: 'lock-1', resource: 'wave-42-cutover', lockedBy: 'engineer-1', status: 'active', expiresAt: new Date() };
+      lockRepo.findOne.mockResolvedValue(lock);
+      lockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+
+      const result = await service.extendLock('wave-42-cutover', 'engineer-1', 15);
+
+      expect(result).toBe(true);
+      expect(lockRepo.save).toHaveBeenCalled();
+    });
+
+    it('returns false when the lock is not active', async () => {
+      lockRepo.findOne.mockResolvedValue({ id: 'lock-1', status: 'released' });
+      const result = await service.extendLock('wave-42-cutover', 'engineer-1');
+      expect(result).toBe(false);
+      expect(lockRepo.save).not.toHaveBeenCalled();
     });
   });
 });

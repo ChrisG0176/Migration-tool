@@ -160,20 +160,35 @@ export class MigrationService {
   }
 
   async acquireLock(resource: string, lockedBy: string, ttlMinutes: number = 30): Promise<boolean> {
-    await this.lockRepo.delete({
-      resource,
-      expiresAt: new Date(Date.now()),
-    });
-
+    // `resource` has a unique DB constraint, so once any lock row exists for
+    // it, acquiring the lock again must always UPDATE that same row rather
+    // than INSERT a new one - even after the previous lock expired or was
+    // released. The previous implementation tried to `delete()` stale rows
+    // first using an exact-equality timestamp filter (`expiresAt = now`),
+    // which essentially never matches a real row, so the cleanup was a
+    // no-op; every re-acquisition of a previously-used resource then hit
+    // `save(new MigrationLockEntity())`, which throws an unhandled Postgres
+    // unique-constraint violation instead of returning `true`/`false`.
     const existingLock = await this.lockRepo.findOne({ where: { resource } });
-    if (existingLock && existingLock.expiresAt > new Date() && existingLock.status === 'active') {
+
+    if (existingLock && existingLock.status === 'active' && existingLock.expiresAt > new Date()) {
       return false;
+    }
+
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+
+    if (existingLock) {
+      existingLock.lockedBy = lockedBy;
+      existingLock.expiresAt = expiresAt;
+      existingLock.status = 'active';
+      await this.lockRepo.save(existingLock);
+      return true;
     }
 
     const lock = new MigrationLockEntity();
     lock.resource = resource;
     lock.lockedBy = lockedBy;
-    lock.expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+    lock.expiresAt = expiresAt;
     lock.status = 'active';
     await this.lockRepo.save(lock);
     return true;
