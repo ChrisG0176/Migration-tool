@@ -584,7 +584,15 @@ services:
     depends_on:
       gateway: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:3000/"]
+      # `/` requires auth and 307-redirects to Keycloak's login when
+      # unauthenticated (correct app behavior) - plain `wget -qO` follows
+      # that redirect and then fails to reach a Keycloak URL that isn't
+      # routable from this container at all, reporting a genuinely healthy
+      # app as unhealthy. Accept either a direct 200 or the expected auth
+      # redirect instead of chasing it. This overrides the image's own
+      # HEALTHCHECK (apps/frontend/web/Dockerfile), which has the same fix -
+      # keep both in sync.
+      test: ["CMD-SHELL", "wget -S --max-redirect=0 -O /dev/null http://localhost:3000/ 2>&1 | grep -qE \"HTTP/[0-9.]+ (200|307)\" || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
