@@ -26,6 +26,16 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+# Docker always sets HOSTNAME to the container ID, and Next.js's standalone
+# server.js binds to $HOSTNAME instead of 0.0.0.0 when it's set - so without
+# this override the server only accepts connections on the container's own
+# network-interface IP, never on loopback. That silently breaks this same
+# Dockerfile's own HEALTHCHECK (which connects via localhost from inside the
+# container) even though real traffic from other containers or the published
+# port still reaches it fine - confirmed by running the built image: the app
+# served real 200s over the network the whole time it was reporting
+# "unhealthy".
+ENV HOSTNAME=0.0.0.0
 
 # Next.js standalone output bundles everything needed. In a monorepo, the
 # trace preserves the workspace-relative path (it resolves the tracing root
