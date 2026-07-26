@@ -184,7 +184,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-gateway:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: *common-env
+      <<: [*common-env, *redis-env]
       PWT_MS_GATEWAY_PORT: 3100
     ports: ["3100:3100"]
     networks: [backend, frontend]
@@ -224,7 +224,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-topology:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env]
+      <<: [*common-env, *db-env, *redis-env]
       PWT_MS_TOPOLOGY_PORT: 3102
     networks: [backend]
     depends_on:
@@ -243,7 +243,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-migration:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env]
+      <<: [*common-env, *db-env, *redis-env]
       PWT_MS_MIGRATION_PORT: 3103
     networks: [backend]
     depends_on:
@@ -262,7 +262,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-dns:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env]
+      <<: [*common-env, *db-env, *redis-env]
       PWT_MS_DNS_PORT: 3104
     networks: [backend]
     depends_on:
@@ -281,7 +281,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-ad-migration:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env]
+      <<: [*common-env, *db-env, *redis-env]
       PWT_MS_AD_MIGRATION_PORT: 3105
     networks: [backend]
     depends_on:
@@ -300,7 +300,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-vm-migration:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env]
+      <<: [*common-env, *db-env, *redis-env]
       PWT_MS_VM_MIGRATION_PORT: 3106
     networks: [backend]
     depends_on:
@@ -319,7 +319,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-cloud-migration:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env]
+      <<: [*common-env, *db-env, *redis-env]
       PWT_MS_CLOUD_MIGRATION_PORT: 3107
     networks: [backend]
     depends_on:
@@ -338,7 +338,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-install-wizard:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env]
+      <<: [*common-env, *db-env, *redis-env]
       PWT_MS_INSTALL_WIZARD_PORT: 3108
     networks: [backend]
     depends_on:
@@ -357,7 +357,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-ai-runbook:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env, *ai-env]
+      <<: [*common-env, *db-env, *redis-env, *ai-env]
       PWT_MS_AI_RUNBOOK_PORT: 3109
     networks: [backend]
     depends_on:
@@ -376,7 +376,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-troubleshoot:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env, *ai-env]
+      <<: [*common-env, *db-env, *redis-env, *ai-env]
       PWT_MS_TROUBLESHOOT_PORT: 3110
     networks: [backend]
     depends_on:
@@ -395,7 +395,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-reports:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env]
+      <<: [*common-env, *db-env, *redis-env]
       PWT_MS_REPORTS_PORT: 3111
     networks: [backend]
     depends_on:
@@ -414,7 +414,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-auth:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env]
+      <<: [*common-env, *db-env, *redis-env]
       PWT_MS_AUTH_PORT: 3112
     networks: [backend]
     depends_on:
@@ -494,7 +494,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-risk-analysis:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env, *ai-env]
+      <<: [*common-env, *db-env, *redis-env, *ai-env]
       PWT_MS_RISK_ANALYSIS_PORT: 3116
     networks: [backend]
     depends_on:
@@ -513,7 +513,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-dependency:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env]
+      <<: [*common-env, *db-env, *redis-env]
       PWT_MS_DEPENDENCY_PORT: 3117
     networks: [backend]
     depends_on:
@@ -532,7 +532,7 @@ services:
     image: ghcr.io/prowintech/pwt-migration-planning:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
-      <<: [*common-env, *db-env, *ai-env]
+      <<: [*common-env, *db-env, *redis-env, *ai-env]
       PWT_MS_PLANNING_PORT: 3118
     networks: [backend]
     depends_on:

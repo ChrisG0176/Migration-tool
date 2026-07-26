@@ -53,8 +53,13 @@ RUN chown -R pwt-migration:pwt-migration /app
 USER pwt-migration
 
 EXPOSE 3000
+# `/` requires auth and 307-redirects to Keycloak's login when unauthenticated
+# (correct app behavior) - plain `wget -qO` follows that redirect and then
+# fails to reach a Keycloak URL that isn't even routable from this
+# container, reporting a genuinely healthy app as unhealthy. Accept either a
+# direct 200 or the expected auth redirect instead of chasing it.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-  CMD wget -qO /dev/null http://localhost:3000/ || exit 1
+  CMD wget -S --max-redirect=0 -O /dev/null http://localhost:3000/ 2>&1 | grep -qE "HTTP/[0-9.]+ (200|307)" || exit 1
 
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "apps/frontend/web/server.js"]
