@@ -1,8 +1,31 @@
 # Desktop App — ProWinTech Migration Suite
 
-## Status: Fully Wired — Tauri v2 + Rust
+## Status: Build succeeds and produces real installers; login is not yet functional
 
-The `apps/desktop/` directory contains the complete Tauri v2 desktop wrapper. Rust crate compiles successfully (`cargo check` passes) and the CI desktop job is configured on `windows-latest`.
+The `apps/desktop/` directory contains a Tauri v2 desktop wrapper. As of this writing:
+
+- The full documented build (`npm run build:tauri --workspace=apps/frontend/web` then
+  `npm run build --workspace=apps/desktop`) succeeds end-to-end and produces real,
+  verified `.msi` and NSIS `.exe` installers. Three real build defects were found and fixed to
+  get here (see commits `8cbeb7c`, `f37181e`): four dynamic auth API routes incompatible with
+  static export, next-intl never enabling static rendering (`setRequestLocale`), and
+  `tauri.conf.json`'s `beforeBuildCommand` using an `npm --workspace` invocation that fails
+  from Tauri's own working directory.
+- **Login does not work in the built desktop app.** The four excluded auth routes
+  (`/api/auth/token`, `/refresh`, `/logout`, `/session`) have no server to run against at
+  runtime inside a static bundle. Desktop authentication needs its own native flow (e.g. PKCE
+  with a deep-link redirect, or the credential-vault approach in "Planned" below) - this is
+  real, separate work, not yet started.
+- On at least one development machine, a **fully clean** rebuild (Rust `target/` directory
+  wiped entirely) has twice been blocked by a local Windows application-control policy the
+  first time it compiles a given crate's build-script binary (reproduced on two different
+  crates across two clean attempts - not tied to any specific dependency, not a repository
+  defect). An incremental rebuild - i.e. anything short of wiping `target/` completely -
+  is unaffected and is what produced the installers referenced above. This has not been
+  confirmed either way against the actual `windows-latest` GitHub Actions runner the CI job
+  uses, which starts every run from a clean environment; if CI's own Rust cache
+  (`swatinem/rust-cache`, already configured) persists `target/` between runs the way it's
+  intended to, this would only matter on the very first run after a cache eviction.
 
 ## Prerequisites
 
@@ -59,7 +82,13 @@ apps/desktop/
 - `TAURI_BUILD=1` → `output: 'export'` (static HTML, required by Tauri)
 - unset → `output: 'standalone'` (Docker/server deployment, unchanged)
 
-The `build:tauri` script in `apps/frontend/web/package.json` sets this automatically.
+The `build:tauri` script in `apps/frontend/web/package.json` now runs
+`scripts/build-tauri.mjs` instead of calling `next build` directly. That script temporarily
+renames the four auth API route files (`token`, `refresh`, `logout`, `session`) out of Next's
+file-system router for the duration of the build - they're inherently dynamic (read cookies,
+call Keycloak server-side) and cannot be statically exported - then always restores them
+afterward, success or failure. The Docker/standalone build (`TAURI_BUILD` unset) never runs
+this script and never has its routes touched.
 
 ## CI
 

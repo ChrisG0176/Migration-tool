@@ -20,6 +20,11 @@ x-db-env: &db-env
   PWT_MS_DB_NAME: ${PWT_MS_DB_NAME}
   PWT_MS_DB_USER: ${PWT_MS_DB_USER}
   PWT_MS_DB_PASS: ${PWT_MS_DB_PASS}
+  # Defaults preserve prior behavior (this compose file's own Postgres has
+  # no TLS configured) - only meaningful if PWT_MS_DB_HOST is pointed at an
+  # external, TLS-terminated Postgres instead.
+  PWT_MS_DB_SSL: ${PWT_MS_DB_SSL:-false}
+  PWT_MS_DB_SSL_REJECT_UNAUTHORIZED: ${PWT_MS_DB_SSL_REJECT_UNAUTHORIZED:-true}
 
 x-redis-env: &redis-env
   PWT_MS_REDIS_URL: redis://:${PWT_MS_REDIS_PASSWORD}@redis:6379/0
@@ -630,8 +635,10 @@ services:
     image: grafana/grafana:11.2.0
     restart: unless-stopped
     environment:
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${PWT_MS_GRAFANA_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: ${GF_SERVER_ROOT_URL:-}
     volumes:
       - grafana_data:/var/lib/grafana
     ports: ["3001:3000"]

@@ -18,16 +18,16 @@ Edit `.env.production` and set every `CHANGE_ME_*` value. Critical values:
 | Variable | Required | Notes |
 |---|---|---|
 | `PWT_MS_INTERNAL_AUTH_SECRET` | Yes | `openssl rand -hex 32` |
-| `PWT_MS_DB_PASS` | Yes | Strong password |
+| `PWT_MS_DB_PASS` | Yes | Strong password. Also used as Keycloak's own DB password (see `.env.example` - Keycloak intentionally shares this app's Postgres user, schema-separated, not credential-separated; there is no independent `KC_DB_PASSWORD` to set) |
 | `PWT_MS_REDIS_PASSWORD` | Yes | Strong password |
 | `PWT_MS_KEYCLOAK_ADMIN_PASSWORD` | Yes | Keycloak admin |
-| `KC_DB_PASSWORD` | Yes | Keycloak's DB password |
-| `PWT_MS_OPENAI_API_KEY` | Recommended | AI features (runbook, planning, troubleshoot) |
-| `PWT_MS_ANTHROPIC_API_KEY` | Optional | Fallback AI provider |
+| `PWT_MS_KEYCLOAK_PUBLIC_URL` | Yes | Browser-facing Keycloak URL, e.g. `https://auth.acme.com` |
+| `PWT_MS_KEYCLOAK_INTERNAL_URL` | Yes | Docker-network URL the web container uses for its own server-side token exchange/refresh calls (cannot reach the public URL above from inside the container) - defaults to `http://keycloak:8080`, matching this compose file's own service name |
+| `PWT_MS_AI_API_KEY` | Yes | Required by `ai-runbook`, `troubleshoot`, `risk-analysis`, `planning` - no default. (Not `PWT_MS_OPENAI_API_KEY`/`PWT_MS_ANTHROPIC_API_KEY` - those are unused by any service.) |
 | `PWT_MS_GATEWAY_PUBLIC_URL` | Yes | e.g. `https://api.acme.com` |
-| `NEXT_PUBLIC_GATEWAY_URL` | Yes | Same as above |
+| `PWT_MS_WEB_PUBLIC_URL` | Yes | The web app's own public origin, e.g. `https://app.acme.com` - must exactly match a registered `redirectUri` for the `pwt-migration-web` Keycloak client in `infrastructure/keycloak/realm-export.json`. Required for login to complete at all (the container's `HOSTNAME=0.0.0.0` makes Next.js's own request-derived origin unusable) |
 | `PWT_MS_CORS_ORIGINS` | Yes | Frontend domain, e.g. `https://app.acme.com` |
-| `IMAGE_TAG` | Yes | Docker image tag, e.g. `v1.2.0` |
+| `IMAGE_TAG` | Yes | Docker image tag. CI publishes `sha-<commit>` (and `latest` on the default branch) - there is no semver tagging in this repo's CI, so use `sha-<commit>` for a pinned deploy |
 
 ## 2. Pull images (CI/CD builds and pushes)
 
@@ -36,10 +36,11 @@ docker login ghcr.io
 docker compose -f docker-compose.prod.yml pull
 ```
 
-Or build locally:
+Or build locally (`npm run build:docker` targets the *dev* `docker-compose.yml`, not this
+production one - build against `docker-compose.prod.yml` explicitly):
 
 ```bash
-IMAGE_TAG=local npm run build:docker
+IMAGE_TAG=local docker compose -f docker-compose.prod.yml build
 ```
 
 ## 3. Run database migrations
@@ -73,14 +74,20 @@ docker compose -f docker-compose.prod.yml up -d
 ## 6. Health checks
 
 All services expose:
-- `GET /health` — NestJS Terminus health check
+- `GET /health` — liveness (memory heap/RSS + disk only; does *not* check database/Redis)
+- `GET /readiness` — readiness (database + Redis connectivity; returns 503 if either is down)
 - `GET /metrics` — Prometheus exposition format
 
-The Docker healthcheck for each container polls `/health` every 30 s with a 60 s start period.
+The Docker healthcheck for each container polls `/health` (liveness) every 30 s with a 60 s
+start period. `/readiness` is not polled by the Docker healthcheck itself (Compose only
+supports one check per container) - use it for external load-balancer health checks or
+orchestration-level readiness gating where you need to know the service can actually reach
+its dependencies, not just that the process is alive.
 
 Check gateway:
 ```bash
 curl https://api.acme.com/health
+curl https://api.acme.com/readiness
 ```
 
 ## 7. Reverse proxy (nginx / Caddy)
@@ -216,8 +223,10 @@ pg_dump -U pwt-migration pwt-migration | gzip > pwt-migration-$(date +%Y%m%d).sq
 # MinIO
 mc mirror minio/pwt-migration-artifacts ./backups/minio/
 
-# Keycloak realm
-docker exec keycloak /opt/keycloak/bin/kc.sh export \
+# Keycloak realm (use `compose exec`, not `docker exec` - Compose v2 does not name
+# containers after their bare service name, and `compose exec` resolves it correctly
+# regardless of the actual container name)
+docker compose -f docker-compose.prod.yml exec keycloak /opt/keycloak/bin/kc.sh export \
   --realm pwt-migration --dir /opt/keycloak/data/export
 ```
 
@@ -227,7 +236,7 @@ docker exec keycloak /opt/keycloak/bin/kc.sh export \
 |---|---|
 | 401 on all API calls | Check `PWT_MS_KEYCLOAK_JWKS_URI` is reachable from gateway container |
 | Services fail to connect | Check `PWT_MS_DB_HOST`, `PWT_MS_REDIS_URL`, and internal network |
-| Missing AI responses | Verify `PWT_MS_OPENAI_API_KEY` and `PWT_MS_ANTHROPIC_API_KEY` |
+| Missing AI responses | Verify `PWT_MS_AI_API_KEY` is set (`ai-runbook`/`troubleshoot`/`risk-analysis`/`planning`) |
 | High latency | Check Redis connection for throttler and Prometheus metrics |
 | CORS errors | Ensure `PWT_MS_CORS_ORIGINS` includes the exact frontend origin |
 
