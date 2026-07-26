@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "",
     "devUrl": "http://localhost:3000",
-    "beforeBuildCommand": "npm run build:tauri --workspace=apps/frontend/web",
+    "beforeBuildCommand": "npm run build:tauri --prefix ../frontend/web",
     "frontendDist": "../../frontend/web/out"
   },
   "app": {
