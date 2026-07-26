@@ -54,6 +54,16 @@ describe('HealthController', () => {
     expect(controller).toBeDefined();
   });
 
+  it('skips both configured throttler tiers ("global" and "auth")', () => {
+    // Regression test: the global ThrottlerGuard checks
+    // THROTTLER_SKIP + <tier-name> for every configured named tier - a bare
+    // @SkipThrottle() only sets the "default" key and would silently skip
+    // nothing here, letting Docker's own healthcheck get rate-limited and
+    // fail (confirmed live before this fix).
+    expect(Reflect.getMetadata('THROTTLER:SKIPglobal', HealthController)).toBe(true);
+    expect(Reflect.getMetadata('THROTTLER:SKIPauth', HealthController)).toBe(true);
+  });
+
   describe('liveness()', () => {
     it('checks memory heap, memory RSS, and disk - not database or redis', async () => {
       await controller.liveness();

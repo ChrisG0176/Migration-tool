@@ -30,6 +30,16 @@ describe('MetricsController', () => {
     expect(controller).toBeDefined();
   });
 
+  it('skips both configured throttler tiers ("global" and "auth")', () => {
+    // Regression test: the global ThrottlerGuard checks
+    // THROTTLER_SKIP + <tier-name> for every configured named tier - a bare
+    // @SkipThrottle() only sets the "default" key and would silently skip
+    // nothing here, letting Prometheus's scrape requests get rate-limited
+    // and blocked for 5 minutes (confirmed live before this fix).
+    expect(Reflect.getMetadata('THROTTLER:SKIPglobal', MetricsController)).toBe(true);
+    expect(Reflect.getMetadata('THROTTLER:SKIPauth', MetricsController)).toBe(true);
+  });
+
   it('should call getMetrics() and send the output', async () => {
     const { res, status, header, send } = makeRes();
     await controller.getMetricsEndpoint(res);
