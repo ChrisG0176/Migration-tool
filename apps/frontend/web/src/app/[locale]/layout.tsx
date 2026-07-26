@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
-import { getMessages } from 'next-intl/server';
+import { getMessages, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { routing } from '@/i18n/routing';
 import '@/app/globals.css';
@@ -21,6 +21,17 @@ export default async function RootLayout({ children, params }: Props) {
   if (!routing.locales.includes(locale as 'en' | 'de' | 'fr')) {
     notFound();
   }
+
+  // Tells next-intl the active locale is already known from the (static)
+  // route param, instead of negotiating it at request time via headers.
+  // Required for static rendering (this layout's own generateStaticParams
+  // below) - without it, every page under this layout fails to prerender
+  // under `output: 'export'` with "couldn't be rendered statically because
+  // it used `headers`" (confirmed live via the Tauri desktop build, which
+  // uses static export). Safe in the standalone/dynamic build too - this is
+  // next-intl's own documented API for this exact scenario, not gated
+  // behind any Tauri-specific flag.
+  setRequestLocale(locale);
 
   const messages = await getMessages();
 

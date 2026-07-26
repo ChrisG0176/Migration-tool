@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "build:tauri": "cross-env TAURI_BUILD=1 next build",
+    "build:tauri": "node scripts/build-tauri.mjs",
     "start": "next start",
     "lint": "eslint src",
     "type-check": "tsc --noEmit",
