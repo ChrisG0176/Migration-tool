@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getKeycloakLogoutUrl, getKeycloakUrl } from '@/lib/auth/config';
+import { getAppUrl, getKeycloakLogoutUrl, getKeycloakUrl } from '@/lib/auth/config';
 import { clearAuthCookies } from '@/lib/auth/cookies';
 
 interface LogoutRequestBody {
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   await clearAuthCookies();
 
-  const origin = req.nextUrl.origin;
+  const origin = getAppUrl(req.nextUrl.origin);
   const postLogoutRedirectUri = `${origin}/${locale}/dashboard`;
   const logoutUrl = getKeycloakUrl() ? getKeycloakLogoutUrl(postLogoutRedirectUri) : postLogoutRedirectUri;
 

@@ -4,6 +4,7 @@ import { routing } from './i18n/routing';
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
+  getAppUrl,
   getCallbackUrl,
   getKeycloakClientId,
   getKeycloakRealm,
@@ -59,7 +60,7 @@ export default function middleware(req: NextRequest): NextResponse {
     if (needsLogin && !hasRefresh) {
       if (keycloakUrl) {
         const locale = getLocaleFromPath(pathname);
-        const callbackUri = getCallbackUrl(req.nextUrl.origin, locale);
+        const callbackUri = getCallbackUrl(getAppUrl(req.nextUrl.origin), locale);
         const returnTo = pathname + req.nextUrl.search;
         const state = encodeReturnTo(returnTo);
         return NextResponse.redirect(buildKeycloakLoginUrl(callbackUri, state));

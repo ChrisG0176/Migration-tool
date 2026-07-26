@@ -572,6 +572,7 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      NEXT_PUBLIC_APP_URL: ${PWT_MS_WEB_PUBLIC_URL}
       NEXT_PUBLIC_GATEWAY_URL: ${PWT_MS_GATEWAY_PUBLIC_URL}
       NEXT_PUBLIC_KEYCLOAK_URL: ${PWT_MS_KEYCLOAK_PUBLIC_URL}
       NEXT_PUBLIC_KEYCLOAK_REALM: ${PWT_MS_KEYCLOAK_REALM:-pwt-migration}

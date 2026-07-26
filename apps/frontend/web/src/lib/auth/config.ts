@@ -3,6 +3,27 @@
 export const ACCESS_TOKEN_COOKIE = 'nf_access_token';
 export const REFRESH_TOKEN_COOKIE = 'nf_refresh_token';
 
+/**
+ * The app's own public origin, used to build the OAuth redirect_uri and
+ * post-logout redirect sent to Keycloak. Next.js's standalone server
+ * defaults `experimental.trustHostHeader` to false, so `req.nextUrl.origin`
+ * is derived from the server's own bind hostname/port, not the incoming
+ * Host header. This container runs with HOSTNAME=0.0.0.0 (required so the
+ * standalone server binds to all interfaces instead of Docker's injected
+ * container-ID hostname - see apps/frontend/web/Dockerfile), so
+ * `req.nextUrl.origin` is always "http://0.0.0.0:3000" regardless of the
+ * real client-facing host. Keycloak's `pwt-migration-web` client only
+ * accepts a fixed, pre-registered redirect_uri (realm-export.json:
+ * "https://app.pwt-migration.internal/*" or "http://localhost:3000/*"), so
+ * that value can never be derived correctly from a live request in this
+ * deployment anyway - it has to come from explicit config. Confirmed live:
+ * without this override, every login attempt through the web frontend
+ * built a redirect_uri Keycloak's own allow-list always rejects with a 400.
+ */
+export function getAppUrl(fallbackOrigin: string): string {
+  return process.env['NEXT_PUBLIC_APP_URL'] ?? fallbackOrigin;
+}
+
 export function getKeycloakUrl(): string {
   return (
     process.env['NEXT_PUBLIC_KEYCLOAK_URL'] ??
