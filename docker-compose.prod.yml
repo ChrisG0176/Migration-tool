@@ -580,6 +580,10 @@ services:
       NEXT_PUBLIC_KC_URL: ${PWT_MS_KEYCLOAK_PUBLIC_URL}
       NEXT_PUBLIC_KC_REALM: ${PWT_MS_KEYCLOAK_REALM:-pwt-migration}
       NEXT_PUBLIC_KC_CLIENT_ID: ${PWT_MS_KEYCLOAK_CLIENT_ID:-pwt-migration-web}
+      # Server-only (not NEXT_PUBLIC_) - used for the Next.js server's own
+      # token-exchange/refresh calls to Keycloak, which run inside this
+      # container and cannot reach the browser-facing public URL above.
+      KEYCLOAK_INTERNAL_URL: ${PWT_MS_KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}
     ports: ["3000:3000"]
     networks: [frontend]
     depends_on:

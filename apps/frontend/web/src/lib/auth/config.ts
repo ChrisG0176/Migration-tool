@@ -48,8 +48,26 @@ export function getKeycloakClientId(): string {
   );
 }
 
+/**
+ * Internal, Docker-network-reachable Keycloak base URL, used only for
+ * direct server-to-Keycloak calls (the OAuth token exchange and the
+ * refresh_token grant). NEXT_PUBLIC_KEYCLOAK_URL is the browser-facing
+ * public URL (e.g. https://auth.your-domain.com) and is not reachable
+ * from inside this container - confirmed live: the token exchange failed
+ * with "TypeError: fetch failed ... ECONNREFUSED" trying to reach it
+ * server-side. Every backend service already needs this same split
+ * (PWT_MS_KEYCLOAK_JWKS_URI, an internal URL, vs PWT_MS_KEYCLOAK_ISSUER,
+ * a public-facing value) - the frontend's server-side code never had an
+ * internal URL to use at all. Falls back to the public URL so local dev
+ * (where Keycloak is reachable at the same address either way) keeps
+ * working unconfigured.
+ */
+export function getKeycloakInternalUrl(): string {
+  return process.env['KEYCLOAK_INTERNAL_URL'] ?? getKeycloakUrl();
+}
+
 export function getKeycloakTokenEndpoint(): string {
-  const base = getKeycloakUrl();
+  const base = getKeycloakInternalUrl();
   const realm = getKeycloakRealm();
   return `${base}/realms/${realm}/protocol/openid-connect/token`;
 }
