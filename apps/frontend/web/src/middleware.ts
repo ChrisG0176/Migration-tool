@@ -72,5 +72,13 @@ export default function middleware(req: NextRequest): NextResponse {
 }
 
 export const config = {
-  matcher: ['/((?!_next|_vercel|.*\\..*).*)'],
+  // `/api` must be excluded here, not just handled via the isPublic check
+  // below - isPublic only skips the login-redirect branch, but execution
+  // always falls through to i18nMiddleware(req) afterwards. next-intl's
+  // middleware locale-prefixes any unprefixed path it sees, including API
+  // routes, since it has no notion of "this path is an API route." Every
+  // POST to /api/auth/{token,refresh,logout,session} was getting redirected
+  // to a nonexistent /en/api/auth/... path and 404ing - confirmed live by
+  // completing a real Keycloak login through to the token-exchange step.
+  matcher: ['/((?!api|_next|_vercel|.*\\..*).*)'],
 };
