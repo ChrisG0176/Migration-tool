@@ -9,6 +9,7 @@ out/
 *.env
 !*.env.example
 .turbo/
+Anthropic.txt
 coverage/
 target/
 src-tauri/target/
