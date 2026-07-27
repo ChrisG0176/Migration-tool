@@ -7,6 +7,168 @@
 - 4 vCPU / 16 GB RAM minimum for production
 - PostgreSQL 16 and Redis 7 (can be external managed services)
 
+## Bootstrap Deployment (first-time production setup)
+
+This section walks through going from a freshly generated environment file to a verified,
+running production deployment for the first time. It assumes you're deploying with the
+domain layout `migration.<domain>` (web), `api.<domain>` (gateway), `auth.<domain>`
+(Keycloak), and `grafana.<domain>` (Grafana) - substitute your own throughout.
+
+### 1. First deployment
+
+1. Generate (or receive from whoever bootstrapped it) a `.env.production.bootstrap` file
+   containing real, unique, cryptographically random values for every secret listed in
+   `.env.example`, plus your real public URLs. Never hand-write these values yourself and
+   never commit this file - it's covered by `.gitignore`'s `.env.*` pattern.
+2. Replace the placeholder AI key (`PWT_MS_AI_API_KEY=CHANGE_ME_REAL_API_KEY` or similar) with
+   a real key from your AI provider before first deploy - the four AI-backed services
+   (`ai-runbook`, `troubleshoot`, `risk-analysis`, `planning`) will not work without it.
+3. Confirm your production domain is registered in the Keycloak realm export
+   (`infrastructure/keycloak/realm-export.json`) - the `pwt-migration-web` client's
+   `redirectUris`, `webOrigins`, and `attributes."post.logout.redirect.uris"` must all include
+   your real web origin, or login/logout will fail with a Keycloak-side rejection (not an
+   application bug - this is Keycloak correctly enforcing its own allow-list).
+4. Bring up the stack:
+   ```bash
+   docker compose -f docker-compose.prod.yml --env-file .env.production.bootstrap up -d
+   ```
+5. Run migrations (see §3 below) before anyone tries to log in - Keycloak itself imports its
+   realm automatically on first start via `--import-realm`, but the application's own database
+   schema does not exist until migrations run.
+
+### 2. First Keycloak login
+
+1. Go to `https://auth.<domain>/admin/` and sign in with `PWT_MS_KEYCLOAK_ADMIN_USER`
+   (`admin` by default) and the generated `PWT_MS_KEYCLOAK_ADMIN_PASSWORD` from your bootstrap
+   file.
+2. This bootstrap admin account has full realm-admin power across every realm on this
+   Keycloak instance, not just `pwt-migration` - treat it as highly privileged and do not
+   reuse it as a day-to-day account.
+
+### 3. Change the Keycloak admin password
+
+Do this immediately after confirming the bootstrap password works, before exposing the
+instance to anyone else:
+1. In the Keycloak admin console: **Users → admin → Credentials → Reset password**.
+2. Set a new password *not* derived from or related to the bootstrap value, store it in your
+   real secret manager, and update `PWT_MS_KEYCLOAK_ADMIN_PASSWORD` in whatever `.env.production`
+   file you keep for future `docker compose` invocations that reference it (the running
+   container itself only reads this variable at Keycloak's own first-run bootstrap - changing
+   it afterward doesn't require a restart, but keeping your records in sync avoids confusion
+   later).
+
+### 4. Change the Grafana admin password
+
+1. Go to `https://grafana.<domain>` and sign in with `GF_SECURITY_ADMIN_USER` (`admin` by
+   default) and the generated `PWT_MS_GRAFANA_PASSWORD`.
+2. **Administration → Users → admin → Change password.**
+3. Update your secret manager accordingly. This credential only gates dashboard access - it
+   has no dependency on or effect on the application itself.
+
+### 5. Replace the AI API key
+
+If you deployed with a placeholder value (or need to rotate a real one later):
+1. Update `PWT_MS_AI_API_KEY` in your `.env.production` file with the new key.
+2. Recreate only the four services that consume it:
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --no-deps ai-runbook troubleshoot risk-analysis planning
+   ```
+3. Revoke the old key with your AI provider only after confirming the new one works (see
+   verification below) - revoking first would cause an outage for those four services'
+   AI-backed features until the new key is deployed.
+
+### 6. Rotate DB and Redis passwords
+
+These require a coordinated change, not just an env var update, because the password must
+match on both sides (the database/cache itself, and every service connecting to it)
+simultaneously:
+1. Pick a maintenance window - a live rotation without one risks every DB/Redis-backed
+   service failing to reconnect for however long the two sides are out of sync.
+2. **Postgres**: `ALTER USER "pwt-migration" WITH PASSWORD '<new-password>';` against the
+   running `postgres` container, then update `PWT_MS_DB_PASS` in `.env.production` and
+   redeploy every DB-backed service (`docker compose -f docker-compose.prod.yml up -d` with no
+   `--no-deps` filter recreates all of them).
+3. **Redis**: update the password via `redis-cli` (`CONFIG SET requirepass '<new-password>'`,
+   then `CONFIG REWRITE` if you want it to survive a Redis restart on its own, since Redis's
+   own config file is the source of truth after that point - not the env var), then update
+   `PWT_MS_REDIS_PASSWORD`/`PWT_MS_REDIS_URL` in `.env.production` and redeploy.
+4. Verify every service reconnects (§8/§9 below) before considering the rotation complete.
+
+### 7. Enable HTTPS
+
+This repository's `docker-compose.prod.yml` does not terminate TLS itself - see §7
+"Reverse proxy" below for the nginx/Caddy configuration that must sit in front of `gateway`
+and `web`. Confirm before going live:
+1. A real certificate (Let's Encrypt via your proxy's ACME support, or a certificate from your
+   own CA) is installed for all four hostnames (`migration`, `api`, `auth`, `grafana`).
+2. `curl -I https://migration.<domain>/` returns a valid TLS handshake (no `-k`/`--insecure`
+   needed) and the security headers documented in §6 below.
+3. The session cookies are `Secure`-flagged (confirmed in this repository's own code) and will
+   silently fail to be stored by any real browser without this step - this is not optional.
+
+### 8. Verify login
+
+Confirm the full authentication chain end-to-end through the real public URL (not `curl
+localhost`):
+1. Open `https://migration.<domain>/` in a real browser (or an incognito window, to avoid
+   stale cookies) - it should redirect to `https://auth.<domain>/realms/pwt-migration/...`.
+2. Log in with a real (non-bootstrap-admin) user.
+3. Confirm you land back on the dashboard, authenticated.
+4. Confirm logout (top-right menu) returns you to a logged-out state and a second visit to the
+   dashboard redirects to login again.
+
+### 9. Verify health endpoints
+
+```bash
+curl https://api.<domain>/health       # liveness - memory/disk only
+curl https://api.<domain>/readiness    # readiness - database + Redis connectivity
+curl https://api.<domain>/metrics      # Prometheus exposition format
+```
+`/health` and `/metrics` should return `200` immediately. `/readiness` requires a valid
+Authorization header when reached through the gateway (by design) - a `401` there without one
+is expected, not a failure.
+
+### 10. Verify backups
+
+Confirm the backup commands in §9 "Backup" below actually produce non-empty, restorable
+output against this specific deployment - a backup script that runs without error but backs
+up an empty or wrong database provides no real protection:
+```bash
+pg_dump -U pwt-migration pwt-migration | gzip > /tmp/verify-backup.sql.gz
+gunzip -c /tmp/verify-backup.sql.gz | grep -c "^INSERT INTO\|^COPY"   # should be > 0 once real data exists
+```
+Confirm this runs on whatever actual schedule (cron, a managed backup service, etc.) you intend
+to rely on in production - a command that works when run by hand is not the same as a
+verified, scheduled backup.
+
+### 11. Secret manager integration
+
+`.env.production.bootstrap` (or whatever you rename it to for ongoing use) is a bootstrap
+artifact, not a permanent credential store. Once the deployment is confirmed working, migrate
+every secret into your real secret manager under names like the following (adapt to whatever
+naming convention your provider actually requires):
+
+| Environment variable | Secret manager name |
+|---|---|
+| `PWT_MS_INTERNAL_AUTH_SECRET` | `prowintech-migration-suite/production/internal-auth-secret` |
+| `PWT_MS_DB_PASS` | `prowintech-migration-suite/production/db-password` |
+| `PWT_MS_REDIS_PASSWORD` | `prowintech-migration-suite/production/redis-password` |
+| `PWT_MS_KEYCLOAK_ADMIN_PASSWORD` | `prowintech-migration-suite/production/keycloak-admin-password` |
+| `PWT_MS_AI_API_KEY` | `prowintech-migration-suite/production/ai-api-key` |
+| `PWT_MS_MINIO_PASSWORD` | `prowintech-migration-suite/production/minio-root-password` |
+| `PWT_MS_MINIO_ACCESS_KEY` | `prowintech-migration-suite/production/minio-access-key` |
+| `PWT_MS_MINIO_SECRET_KEY` | `prowintech-migration-suite/production/minio-secret-key` (same value as `minio-root-password` - see `.env.example`) |
+| `PWT_MS_GRAFANA_PASSWORD` | `prowintech-migration-suite/production/grafana-admin-password` |
+
+How the running containers actually pick these up depends entirely on your platform - e.g.
+your orchestrator's native secret-injection (Docker Swarm secrets, Kubernetes `Secret`
+objects), a sidecar that renders them into an env file before `docker compose up` runs, or
+your secret manager's own CLI wrapping the deploy command (`aws secretsmanager ... | docker
+compose ...`, `vault kv get ... | docker compose ...`, etc.). This repository's compose files
+only expect the final result to be ordinary environment variables reachable via
+`--env-file`/`docker compose`'s environment resolution by the time `up` runs - nothing here is
+tied to a specific secret-manager product.
+
 ## 1. Prepare environment file
 
 ```bash
@@ -92,31 +254,34 @@ curl https://api.acme.com/readiness
 
 ## 7. Reverse proxy (nginx / Caddy)
 
-Route external HTTPS to the gateway:
+Ready-to-use configs for all four public hostnames (web, gateway, Keycloak, Grafana) live in
+the repository - use whichever proxy you've actually deployed, not both:
 
-```nginx
-server {
-    listen 443 ssl;
-    server_name api.acme.com;
+- **nginx**: `infrastructure/nginx/conf.d/prowintech.conf`
+- **Caddy**: `infrastructure/caddy/Caddyfile`
 
-    location / {
-        proxy_pass http://gateway:3100;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
+Both proxy to the corresponding service by its Docker Compose service name
+(`web:3000`, `gateway:3100`, `keycloak:8080`, `grafana:3000`) over the internal Docker
+network - none of those ports need to be (or should be) published to the host directly in a
+real deployment. Neither file contains a certificate or private key; see "Enable HTTPS" below
+for how to obtain and wire in real ones. Both were validated with `nginx -t` /
+`caddy validate` against these exact hostnames before being committed.
 
-Frontend (Next.js container) on port 3000:
-```nginx
-server {
-    listen 443 ssl;
-    server_name app.acme.com;
-    location / { proxy_pass http://web:3000; }
-}
-```
+### DNS records
+
+Create these before attempting to obtain a certificate or bring up the proxy - ACME
+(Let's Encrypt) HTTP-01/TLS-ALPN-01 validation and any browser access both require the
+hostname to already resolve to your server's public IP:
+
+| Hostname | Type | Value |
+|---|---|---|
+| `migration.prowintech.de` | A (or AAAA) | your server's public IP |
+| `api.prowintech.de` | A (or AAAA) | your server's public IP |
+| `auth.prowintech.de` | A (or AAAA) | your server's public IP |
+| `grafana.prowintech.de` | A (or AAAA) | your server's public IP |
+
+(Use CNAME records instead if these point at a load balancer's own DNS name rather than a
+bare IP - whichever your infrastructure provider requires.)
 
 ## 8. Upgrading
 
