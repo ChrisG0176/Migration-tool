@@ -472,12 +472,18 @@
       "serviceAccountsEnabled": false,
       "redirectUris": [
         "https://app.pwt-migration.internal/*",
-        "http://localhost:3000/*"
+        "http://localhost:3000/*",
+        "https://migration.prowintech.de/*",
+        "https://migration.prowintech.de/en/auth/callback"
       ],
       "webOrigins": [
         "https://app.pwt-migration.internal",
-        "http://localhost:3000"
+        "http://localhost:3000",
+        "https://migration.prowintech.de"
       ],
+      "attributes": {
+        "post.logout.redirect.uris": "https://migration.prowintech.de/*"
+      },
       "defaultClientScopes": ["web-origins", "profile", "roles", "email"],
       "optionalClientScopes": ["address", "phone", "offline_access", "pwt-migration-roles"],
       "protocolMappers": [
