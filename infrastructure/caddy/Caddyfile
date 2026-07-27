@@ -1,0 +1,42 @@
+# ProWinTech Migration Suite — production reverse proxy (Caddy alternative)
+#
+# Equivalent to infrastructure/nginx/conf.d/prowintech.conf - use whichever
+# proxy you've actually deployed, not both. Caddy obtains and renews
+# publicly-trusted certificates via ACME automatically for the domains
+# listed below; it needs outbound internet access and ports 80/443
+# reachable from the internet (for the ACME HTTP-01/TLS-ALPN-01 challenge)
+# to do so. No certificate or private key material is checked in here or
+# needed in this file - that's the point of using Caddy.
+#
+# Every reverse_proxy target stays on the internal Docker network
+# (docker-compose.prod.yml service names), same as the nginx config.
+#
+# For local development, Caddy's `tls internal` directive (commented
+# below on each block) issues a locally-trusted certificate from its own
+# internal CA instead of a real ACME one - no manual cert generation
+# needed, but it still won't be trusted by a browser unless you install
+# Caddy's local root CA on that machine (`caddy trust`, run once).
+
+migration.prowintech.de {
+	# tls internal
+	reverse_proxy web:3000
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+}
+
+api.prowintech.de {
+	# tls internal
+	reverse_proxy gateway:3100
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+}
+
+auth.prowintech.de {
+	# tls internal
+	reverse_proxy keycloak:8080
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+}
+
+grafana.prowintech.de {
+	# tls internal
+	reverse_proxy grafana:3000
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+}
