@@ -97,18 +97,27 @@ export class StandaloneMigrationProcessor {
     }
   }
 
+  // No snapshot / transfer / post-validation backend (WinRM, SSH, disk
+  // streaming) is implemented yet. These steps previously only logged a debug
+  // line, so handleExecute marked the plan "completed" without snapshotting or
+  // moving anything. They now throw, so the plan ends "failed" with an honest
+  // reason (same approach as discovery's scan.processor.ts). Replace each
+  // throw with a real implementation; do not reintroduce a no-op.
   protected async stepSnapshot(plan: StandaloneMigrationPlanEntity): Promise<void> {
-    // In production: invoke WinRM/SSH to create a pre-migration snapshot on the source server
-    this.logger.debug(`[${plan.id}] Snapshot initiated for source ${plan.sourceServerId}`);
+    throw new Error(
+      `Pre-migration snapshot is not implemented; no snapshot was taken of source ${plan.sourceServerId} and no data was migrated (plan ${plan.id}).`,
+    );
   }
 
   protected async stepTransfer(plan: StandaloneMigrationPlanEntity): Promise<void> {
-    // In production: stream the workload from sourceServerId to the targetSpec destination
-    this.logger.debug(`[${plan.id}] Transfer: ${plan.sourceServerId} → ${plan.targetType} (${plan.targetSpec?.diskGb ?? '?'} GB)`);
+    throw new Error(
+      `Workload transfer is not implemented; nothing was transferred from ${plan.sourceServerId} to ${plan.targetType} (plan ${plan.id}).`,
+    );
   }
 
   protected async stepPostValidate(plan: StandaloneMigrationPlanEntity): Promise<void> {
-    // In production: verify the target is reachable and migrated services are running
-    this.logger.debug(`[${plan.id}] Post-validation on target ${plan.targetType}`);
+    throw new Error(
+      `Post-migration validation is not implemented; target ${plan.targetType} was not checked (plan ${plan.id}).`,
+    );
   }
 }

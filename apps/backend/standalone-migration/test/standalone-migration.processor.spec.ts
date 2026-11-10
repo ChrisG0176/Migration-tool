@@ -54,13 +54,46 @@ describe('StandaloneMigrationProcessor', () => {
     jest.clearAllMocks();
   });
 
+  // Stands in for real step implementations so the orchestration (progress,
+  // status, metrics, per-step failure handling) stays covered.
+  const mockAllStepsSucceed = () => {
+    jest.spyOn(processor as any, 'stepSnapshot').mockResolvedValue(undefined);
+    jest.spyOn(processor as any, 'stepTransfer').mockResolvedValue(undefined);
+    jest.spyOn(processor as any, 'stepPostValidate').mockResolvedValue(undefined);
+  };
+
   it('should be defined', () => expect(processor).toBeDefined());
 
   describe('handleExecute()', () => {
-    it('happy path — emits progress 0→25→50→75→100 and sets status to completed', async () => {
+    it('never reports completed while snapshot/transfer are unimplemented — fails honestly after pre-validation', async () => {
       const plan = makePlan();
       mockRepo.findOne.mockResolvedValue(plan);
       mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      const job = makeJob({ planId: 'plan-1' });
+
+      await expect(processor.handleExecute(job as any)).rejects.toThrow('snapshot is not implemented');
+
+      expect(job.progress).toHaveBeenNthCalledWith(1, 0);
+      expect(job.progress).toHaveBeenNthCalledWith(2, 25);
+      expect(job.progress).not.toHaveBeenCalledWith(100);
+      expect(plan.status).toBe('failed');
+      expect(mockRepo.save).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+      expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('standalone-migration', 'failed', expect.any(Number), 'Error');
+    });
+
+    it.each([
+      ['stepSnapshot', 'snapshot is not implemented'],
+      ['stepTransfer', 'transfer is not implemented'],
+      ['stepPostValidate', 'validation is not implemented'],
+    ])('%s is unimplemented and throws rather than succeeding silently', async (step, message) => {
+      await expect((processor as any)[step](makePlan())).rejects.toThrow(message);
+    });
+
+    it('when every step succeeds — emits progress 0→25→50→75→100 and sets status to completed', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      mockAllStepsSucceed();
       const job = makeJob({ planId: 'plan-1' });
 
       await processor.handleExecute(job as any);
@@ -110,6 +143,7 @@ describe('StandaloneMigrationProcessor', () => {
       const plan = makePlan();
       mockRepo.findOne.mockResolvedValue(plan);
       mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      mockAllStepsSucceed();
       jest.spyOn(processor as any, 'stepTransfer').mockRejectedValue(new Error('Transfer failed: connection reset'));
 
       await expect(processor.handleExecute(makeJob({ planId: 'plan-1' }) as any))
@@ -121,6 +155,7 @@ describe('StandaloneMigrationProcessor', () => {
       const plan = makePlan();
       mockRepo.findOne.mockResolvedValue(plan);
       mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      mockAllStepsSucceed();
       jest.spyOn(processor as any, 'stepPostValidate').mockRejectedValue(new Error('Post-validation failed: service not responding'));
 
       await expect(processor.handleExecute(makeJob({ planId: 'plan-1' }) as any))
@@ -128,10 +163,11 @@ describe('StandaloneMigrationProcessor', () => {
       expect(plan.status).toBe('failed');
     });
 
-    it('saves only once (completed) on happy path', async () => {
+    it('saves only once (completed) when every step succeeds', async () => {
       const plan = makePlan();
       mockRepo.findOne.mockResolvedValue(plan);
       mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      mockAllStepsSucceed();
 
       await processor.handleExecute(makeJob({ planId: 'plan-1' }) as any);
 

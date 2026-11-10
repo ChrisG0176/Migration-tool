@@ -34,20 +34,25 @@ describe('ValidationProcessor', () => {
     jest.clearAllMocks();
   });
 
-  it('marks connectivity checks as passed', async () => {
-    mockRepo.findOne.mockResolvedValue({
-      id: 'val-1',
-      validationType: 'connectivity',
-      description: 'Ping target host',
-      status: 'running',
-    });
-    mockRepo.save.mockImplementation(async (v) => v);
+  it.each(['connectivity', 'dns', 'service-health', 'storage', 'network', 'hyperv-state', 'custom-warn-check'])(
+    'never reports "%s" as passed without a real probe — marks it skipped with a not-performed reason',
+    async (validationType) => {
+      mockRepo.findOne.mockResolvedValue({
+        id: 'val-1',
+        validationType,
+        description: 'Ping target host',
+        status: 'running',
+      });
+      mockRepo.save.mockImplementation(async (v) => v);
 
-    const result = await processor.handleRunCheck(makeJob('val-1') as any);
-    expect(result.status).toBe('passed');
-    expect(mockRepo.save).toHaveBeenCalled();
-    expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('validation-jobs', 'completed', expect.any(Number), undefined);
-  });
+      const result = await processor.handleRunCheck(makeJob('val-1') as any);
+      expect(result.status).toBe('skipped');
+      expect(mockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'skipped', result: expect.stringContaining('Not performed') }),
+      );
+      expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('validation-jobs', 'completed', expect.any(Number), undefined);
+    },
+  );
 
   it('marks empty description as failed', async () => {
     mockRepo.findOne.mockResolvedValue({

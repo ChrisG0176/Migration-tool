@@ -56,10 +56,32 @@ describe('HyperVMigrationProcessor', () => {
   it('should be defined', () => expect(processor).toBeDefined());
 
   describe('handleExecute()', () => {
-    it('happy path — emits progress 0→25→75→100 and sets status to completed', async () => {
+    it('never reports completed while execution is unimplemented — fails honestly after pre-validation', async () => {
       const plan = makePlan();
       mockRepo.findOne.mockResolvedValue(plan);
       mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      const job = makeJob({ planId: 'plan-1' });
+
+      await expect(processor.handleExecute(job as any)).rejects.toThrow('migration execution is not implemented; no VMs were migrated');
+
+      expect(job.progress).toHaveBeenNthCalledWith(1, 0);
+      expect(job.progress).toHaveBeenNthCalledWith(2, 25);
+      expect(job.progress).not.toHaveBeenCalledWith(100);
+      expect(plan.status).toBe('failed');
+      expect(mockRepo.save).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+      expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('hyperv-migration', 'failed', expect.any(Number), 'Error');
+    });
+
+    it('post-validation is unimplemented and fails rather than passing silently', async () => {
+      await expect((processor as any).stepPostValidate(makePlan())).rejects.toThrow('post-migration validation is not implemented');
+    });
+
+    it('when every step succeeds — emits progress 0→25→75→100 and sets status to completed', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      jest.spyOn(processor as any, 'stepExecuteMigration').mockResolvedValue(undefined);
+      jest.spyOn(processor as any, 'stepPostValidate').mockResolvedValue(undefined);
       const job = makeJob({ planId: 'plan-1' });
 
       await processor.handleExecute(job as any);

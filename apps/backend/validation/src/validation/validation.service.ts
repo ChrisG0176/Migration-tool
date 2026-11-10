@@ -82,7 +82,7 @@ export class ValidationService {
   }
 
   async getSummary(migrationProjectId: string): Promise<{
-    total: number; passed: number; failed: number; pending: number; running: number; warning: number;
+    total: number; passed: number; failed: number; pending: number; running: number; warning: number; skipped: number;
   }> {
     const all = await this.getAll(migrationProjectId);
     return {
@@ -92,6 +92,7 @@ export class ValidationService {
       pending: all.filter((v) => v.status === 'pending').length,
       running: all.filter((v) => v.status === 'running').length,
       warning: all.filter((v) => v.status === 'warning').length,
+      skipped: all.filter((v) => v.status === 'skipped').length,
     };
   }
 }

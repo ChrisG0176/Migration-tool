@@ -80,12 +80,22 @@ export class HyperVMigrationProcessor {
     this.logger.debug(`[${plan.id}] Pre-validation passed for ${plan.vmIds.length} VM(s)`);
   }
 
+  // No Hyper-V execution backend (WinRM / Hyper-V WMI / PowerShell Direct) is
+  // implemented yet. These steps previously only logged a debug line, so
+  // handleExecute marked the plan "completed" without moving a single VM —
+  // telling operators a migration succeeded when nothing happened. They now
+  // throw, so the plan ends "failed" with an honest reason (same approach as
+  // discovery's scan.processor.ts). Replace each throw with a real
+  // implementation; do not reintroduce a no-op.
   private async stepExecuteMigration(plan: HyperVMigrationPlanEntity): Promise<void> {
-    // Production: invoke Hyper-V migration APIs / WinRM per plan.method
-    this.logger.debug(`[${plan.id}] Executing ${plan.method} migration for VMs: ${plan.vmIds.join(', ')}`);
+    throw new Error(
+      `Hyper-V '${plan.method}' migration execution is not implemented; no VMs were migrated (plan ${plan.id}).`,
+    );
   }
 
   private async stepPostValidate(plan: HyperVMigrationPlanEntity): Promise<void> {
-    this.logger.debug(`[${plan.id}] Post-validation on target host ${plan.targetHostId}`);
+    throw new Error(
+      `Hyper-V post-migration validation is not implemented; target host ${plan.targetHostId} was not checked.`,
+    );
   }
 }

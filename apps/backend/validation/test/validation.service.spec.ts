@@ -82,11 +82,13 @@ describe('ValidationService', () => {
         mockEntity({ id: 'vc-4', status: 'pending' }),
         mockEntity({ id: 'vc-5', status: 'pending' }),
         mockEntity({ id: 'vc-6', status: 'running' }),
+        mockEntity({ id: 'vc-7', status: 'skipped' }),
       ];
       (mockRepo.find as jest.Mock).mockResolvedValueOnce(checks);
 
       const summary = await service.getSummary('proj-1');
-      expect(summary.total).toBe(6);
+      expect(summary.total).toBe(7);
+      expect(summary.skipped).toBe(1);
       expect(summary.passed).toBe(2);
       expect(summary.failed).toBe(1);
       expect(summary.pending).toBe(2);

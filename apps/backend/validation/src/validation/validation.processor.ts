@@ -36,9 +36,7 @@ export class ValidationProcessor {
     const durationMs = Date.now() - started;
 
     validation.status = status;
-    validation.result = status === 'passed'
-      ? `Check passed: ${validation.description}`
-      : `Check failed: ${validation.description}`;
+    validation.result = this.describeResult(validation, status);
     validation.runAt = new Date();
     validation.durationMs = durationMs;
     await this.validationRepo.save(validation);
@@ -81,20 +79,22 @@ export class ValidationProcessor {
       return 'failed';
     }
 
-    // Deterministic pass for structural checks; extend with real probes per validationType.
-    const passingTypes = new Set([
-      'connectivity',
-      'dns',
-      'service-health',
-      'storage',
-      'network',
-      'hyperv-state',
-    ]);
+    // No real probe (ping, DNS lookup, service health, storage, Hyper-V state)
+    // is implemented for any validation type yet. This previously returned
+    // 'passed' for every type without probing anything, so the UI showed green
+    // checks for validations that never ran. Until a probe exists for a type,
+    // report it honestly as 'skipped' (not performed) — never 'passed'.
+    return 'skipped';
+  }
 
-    if (passingTypes.has(validation.validationType)) {
-      return 'passed';
+  private describeResult(validation: MigrationValidationEntity, status: ValidationStatus): string {
+    switch (status) {
+      case 'passed':
+        return `Check passed: ${validation.description}`;
+      case 'skipped':
+        return `Not performed: no automated probe is implemented for validation type '${validation.validationType}'. Verify manually.`;
+      default:
+        return `Check failed: ${validation.description}`;
     }
-
-    return validation.validationType.includes('warn') ? 'warning' : 'passed';
   }
 }
