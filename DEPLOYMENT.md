@@ -44,6 +44,22 @@ domain layout `migration.<domain>` (web), `api.<domain>` (gateway), `auth.<domai
 2. This bootstrap admin account has full realm-admin power across every realm on this
    Keycloak instance, not just `pwt-migration` - treat it as highly privileged and do not
    reuse it as a day-to-day account.
+3. The `pwt-migration` realm starts with **no application users** - the realm export
+   deliberately contains none. Create the first application admin (random one-time password,
+   printed once, must be changed at first login):
+   ```bash
+   KC_URL=https://auth.<domain> KC_ADMIN_PASSWORD='<PWT_MS_KEYCLOAK_ADMIN_PASSWORD>' \
+     bash scripts/keycloak-prod-users.sh create-user you@your-company.com admin
+   ```
+   Roles are `admin`, `engineer` and `viewer`.
+4. **Deployments created before seed users were removed from the realm export still contain
+   them**, with the passwords published in `README.md` (`--import-realm` never modifies a realm
+   that already exists). Check and remove them - after creating your own admin:
+   ```bash
+   KC_URL=https://auth.<domain> KC_ADMIN_PASSWORD='...' bash scripts/keycloak-prod-users.sh check
+   KC_URL=https://auth.<domain> KC_ADMIN_PASSWORD='...' bash scripts/keycloak-prod-users.sh remove-seed-users
+   ```
+   `check` exits non-zero while any seed user exists, so it can also run as a post-deploy gate.
 
 ### 3. Change the Keycloak admin password
 
@@ -220,12 +236,17 @@ npm run migration:run -w @pwt-ms/discovery
 
 ## 4. Bootstrap Keycloak
 
-Keycloak imports the realm automatically via the `--import-realm` flag when the container starts. The realm-export at `infrastructure/keycloak/realm-export.json` includes protocol mappers and seed users.
+Keycloak imports the realm automatically via the `--import-realm` flag when the container starts. The realm-export at `infrastructure/keycloak/realm-export.json` contains the realm settings, roles, clients and protocol mappers - and deliberately **no users**.
 
-Verify and print a test token:
+Create application users and verify no development seed users exist (see
+[Bootstrap Deployment §2](#2-first-keycloak-login)):
 ```bash
-bash scripts/keycloak-bootstrap.sh
+KC_URL=https://auth.<domain> KC_ADMIN_PASSWORD='...' bash scripts/keycloak-prod-users.sh create-user you@your-company.com admin
+KC_URL=https://auth.<domain> KC_ADMIN_PASSWORD='...' bash scripts/keycloak-prod-users.sh check
 ```
+
+Do **not** run `scripts/keycloak-bootstrap.sh` here: it is for local development, creates
+accounts with publicly known passwords, and refuses to run against a non-local host.
 
 ## 5. Start production stack
 

@@ -3,6 +3,8 @@
  * Covers auth flows, all major service endpoints, error handling, and pagination.
  * Run with: jest --config jest.e2e.config.js
  * Requires all services running (docker-compose up or local).
+ * Requires the local seed users: run `npm run keycloak:bootstrap` first (they are
+ * no longer part of the realm export).
  */
 import axios, { AxiosInstance } from 'axios';
 

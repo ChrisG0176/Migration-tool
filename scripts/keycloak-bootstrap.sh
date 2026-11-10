@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
-# Keycloak bootstrap: wait for Keycloak to be ready, verify realm import, and
-# print a test token for local development.
+# Keycloak bootstrap (LOCAL DEVELOPMENT ONLY): wait for Keycloak to be ready,
+# verify realm import, create the development seed users, and print a test
+# token.
+#
+# The seed users (admin/engineer/viewer @pwt-migration.local, with the
+# well-known passwords printed below) are deliberately NOT part of
+# infrastructure/keycloak/realm-export.json: production imports that file too,
+# and shipping accounts with publicly documented passwords to production gave
+# every deployment a known admin login. They are created here instead, and this
+# script refuses to run against anything but a local Keycloak.
+#
+# For production user management see scripts/keycloak-prod-users.sh.
 #
 # Usage:
 #   ./scripts/keycloak-bootstrap.sh
@@ -19,6 +29,17 @@ KC_ADMIN="${KC_ADMIN:-admin}"
 KC_ADMIN_PASSWORD="${KC_ADMIN_PASSWORD:-admin}"
 KC_REALM="${KC_REALM:-pwt-migration}"
 KC_BASE="http://${KC_HOST}:${KC_PORT}"
+
+# ── safety guard: never create seed users outside local development ───────────
+case "$KC_HOST" in
+  localhost|127.0.0.1|::1|keycloak|host.docker.internal) ;;
+  *)
+    echo "[keycloak-bootstrap] ERROR: KC_HOST='${KC_HOST}' is not a local development host." >&2
+    echo "[keycloak-bootstrap] This script creates accounts with publicly known passwords and must" >&2
+    echo "[keycloak-bootstrap] never run against production. Use scripts/keycloak-prod-users.sh there." >&2
+    exit 1
+    ;;
+esac
 
 # ── helpers ────────────────────────────────────────────────────────────────────
 log()  { echo "[keycloak-bootstrap] $*"; }
@@ -77,6 +98,49 @@ curl -sf \
   | grep -o '"name":"[^"]*"' | cut -d'"' -f4 | while read -r role; do
     echo "  - ${role}"
   done
+
+# ── Create development seed users (idempotent) ────────────────────────────────
+# email|password|realm role|first name|last name
+SEED_USERS=(
+  "admin@pwt-migration.local|Admin@ProWinTech1|admin|ProWinTech|Admin"
+  "engineer@pwt-migration.local|Engineer@ProWinTech1|engineer|Migration|Engineer"
+  "viewer@pwt-migration.local|Viewer@ProWinTech1|viewer|ProWinTech|Viewer"
+)
+
+create_seed_user() {
+  local email="$1" password="$2" role="$3" first="$4" last="$5"
+  local existing user_id role_json
+
+  existing=$(curl -sf -H "Authorization: Bearer ${ADMIN_TOKEN}" \
+    "${KC_BASE}/admin/realms/${KC_REALM}/users?username=${email}&exact=true")
+  if echo "$existing" | grep -q '"id"'; then
+    log "  = ${email} already exists"
+    return 0
+  fi
+
+  # Keycloak returns the new user's id only in the Location header.
+  user_id=$(curl -sf -D - -o /dev/null \
+    -H "Authorization: Bearer ${ADMIN_TOKEN}" -H "Content-Type: application/json" \
+    -d "{\"username\":\"${email}\",\"email\":\"${email}\",\"firstName\":\"${first}\",\"lastName\":\"${last}\",\"enabled\":true,\"emailVerified\":true,\"credentials\":[{\"type\":\"password\",\"value\":\"${password}\",\"temporary\":false}]}" \
+    "${KC_BASE}/admin/realms/${KC_REALM}/users" \
+    | tr -d '\r' | grep -i '^location:' | sed 's|.*/||')
+  [ -n "$user_id" ] || fail "Could not create seed user ${email}"
+
+  role_json=$(curl -sf -H "Authorization: Bearer ${ADMIN_TOKEN}" \
+    "${KC_BASE}/admin/realms/${KC_REALM}/roles/${role}") || fail "Realm role '${role}' not found"
+  curl -sf -o /dev/null \
+    -H "Authorization: Bearer ${ADMIN_TOKEN}" -H "Content-Type: application/json" \
+    -d "[${role_json}]" \
+    "${KC_BASE}/admin/realms/${KC_REALM}/users/${user_id}/role-mappings/realm" \
+    || fail "Could not assign role '${role}' to ${email}"
+  log "  + created ${email} [role: ${role}]"
+}
+
+log "Ensuring development seed users exist..."
+for entry in "${SEED_USERS[@]}"; do
+  IFS='|' read -r email password role first last <<< "$entry"
+  create_seed_user "$email" "$password" "$role" "$first" "$last"
+done
 
 # ── Print users ────────────────────────────────────────────────────────────────
 log "Users:"

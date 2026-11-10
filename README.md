@@ -42,7 +42,8 @@ docker compose -f infrastructure/docker-compose.services.yml up -d
 ### 3. Bootstrap Keycloak
 ```bash
 npm run keycloak:bootstrap
-# Creates realm, seed users: admin@pwt-migration.local / Admin@ProWinTech1
+# Verifies the realm import and creates the local seed users
+# (admin@pwt-migration.local / Admin@ProWinTech1). Local development only.
 ```
 
 ### 4. Install dependencies and build
@@ -95,7 +96,7 @@ prowintech-migration-suite/
 ├── infrastructure/
 │   ├── docker-compose.services.yml   # Dev infrastructure (PG, Redis, KC, MinIO, OTEL)
 │   ├── docker-compose.prod.yml       # Production full-stack
-│   └── keycloak/realm-export.json   # Realm with protocol mappers + seed users
+│   └── keycloak/realm-export.json   # Realm, roles, clients, protocol mappers (no users)
 ├── test/
 │   ├── e2e/              # End-to-end API tests (jest)
 │   └── integration/      # PostgreSQL/Redis integration tests (jest)
@@ -117,9 +118,14 @@ prowintech-migration-suite/
 | `npm run test:integration` | Integration tests (requires PostgreSQL 16 + Redis 7) |
 | `npm run test:e2e` | E2E API tests (requires all services running) |
 | `npm run migrate:all` | Run TypeORM migrations on all services |
-| `npm run keycloak:bootstrap` | Bootstrap Keycloak realm and seed users |
+| `npm run keycloak:bootstrap` | Verify the Keycloak realm and create local seed users (refuses non-local hosts) |
 
-## Seed users
+## Seed users (local development only)
+
+Created by `npm run keycloak:bootstrap`, which only runs against a local Keycloak. They are
+**not** in the realm export, so production never gets them. For production users, and to remove
+seed users from deployments created before this change, see `scripts/keycloak-prod-users.sh` and
+[DEPLOYMENT.md](DEPLOYMENT.md#2-first-keycloak-login).
 
 | Email | Password | Roles |
 |---|---|---|

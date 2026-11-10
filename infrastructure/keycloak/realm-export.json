@@ -553,47 +553,5 @@
         }
       ]
     }
-  ],
-
-  "users": [
-    {
-      "username": "admin@pwt-migration.local",
-      "email": "admin@pwt-migration.local",
-      "firstName": "ProWinTech",
-      "lastName": "Admin",
-      "enabled": true,
-      "emailVerified": true,
-      "credentials": [
-        { "type": "password", "value": "Admin@ProWinTech1", "temporary": false }
-      ],
-      "realmRoles": ["admin"],
-      "requiredActions": []
-    },
-    {
-      "username": "engineer@pwt-migration.local",
-      "email": "engineer@pwt-migration.local",
-      "firstName": "Migration",
-      "lastName": "Engineer",
-      "enabled": true,
-      "emailVerified": true,
-      "credentials": [
-        { "type": "password", "value": "Engineer@ProWinTech1", "temporary": false }
-      ],
-      "realmRoles": ["engineer"],
-      "requiredActions": []
-    },
-    {
-      "username": "viewer@pwt-migration.local",
-      "email": "viewer@pwt-migration.local",
-      "firstName": "ProWinTech",
-      "lastName": "Viewer",
-      "enabled": true,
-      "emailVerified": true,
-      "credentials": [
-        { "type": "password", "value": "Viewer@ProWinTech1", "temporary": false }
-      ],
-      "realmRoles": ["viewer"],
-      "requiredActions": []
-    }
   ]
 }
