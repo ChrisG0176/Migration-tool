@@ -10,6 +10,8 @@ import { HyperVVMEntity } from './hyperv-inventory/entities/hyperv-vm.entity';
 import { HyperVClusterEntity } from './hyperv-inventory/entities/hyperv-cluster.entity';
 import { StandaloneServerEntity } from './standalone-inventory/entities/standalone-server.entity';
 import { ActivityLogEntity } from './migration-project/entities/activity-log.entity';
+import { ManagedCredentialEntity } from './credentials/entities/managed-credential.entity';
+import { AuditEventEntity } from './audit/entities/audit-event.entity';
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
@@ -18,7 +20,7 @@ export const AppDataSource = new DataSource({
   database: process.env.PWT_MS_DB_NAME ?? 'pwt-migration',
   username: process.env.PWT_MS_DB_USER ?? 'pwt-migration',
   password: process.env.PWT_MS_DB_PASS ?? '',
-  entities: [MigrationProjectEntity, MigrationPhaseEntity, MigrationTaskEntity, MigrationCheckpointEntity, MigrationRollbackEntity, HyperVHostEntity, HyperVVMEntity, HyperVClusterEntity, StandaloneServerEntity, ActivityLogEntity],
+  entities: [MigrationProjectEntity, MigrationPhaseEntity, MigrationTaskEntity, MigrationCheckpointEntity, MigrationRollbackEntity, HyperVHostEntity, HyperVVMEntity, HyperVClusterEntity, StandaloneServerEntity, ActivityLogEntity, ManagedCredentialEntity, AuditEventEntity],
   migrations: ['src/migrations/**/*.ts'],
   migrationsTableName: 'typeorm_migrations_migration_center',
   synchronize: false,

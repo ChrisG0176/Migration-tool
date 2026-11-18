@@ -1,3 +1,5 @@
+// packages/logger pulls uuid (incomplete local install); only the DI token is needed here (via @pwt-ms/audit).
+jest.mock('@pwt-ms/logger', () => ({ NfLoggerService: class NfLoggerService {} }));
 jest.mock('@pwt-ms/discovery-adapters', () => ({
   HyperVAdapter: jest.fn(() => ({ inventory: jest.fn() })),
 }));
@@ -29,7 +31,7 @@ describe('HyperVInventoryController', () => {
   it('should be defined', () => expect(controller).toBeDefined());
 
   it('discover() enqueues discovery and returns jobId', async () => {
-    const dto = { host: '10.0.0.1', migrationProjectId: 'proj-1', username: 'admin', password: 'secret' } as any;
+    const dto = { host: '10.0.0.1', migrationProjectId: 'proj-1', credentialId: '0b6f6d3c-4f39-4a7e-9a55-2f4d8f0c1a11' } as any;
     mockService.enqueueDiscovery.mockResolvedValue({ jobId: 'job-42' });
     const result = await controller.discover(dto);
     expect(result).toEqual({ jobId: 'job-42' });
@@ -37,7 +39,7 @@ describe('HyperVInventoryController', () => {
   });
 
   it('discoverSync() discovers synchronously and returns result', async () => {
-    const dto = { host: '10.0.0.2', migrationProjectId: 'proj-1', username: 'admin', password: 'secret' } as any;
+    const dto = { host: '10.0.0.2', migrationProjectId: 'proj-1', credentialId: '0b6f6d3c-4f39-4a7e-9a55-2f4d8f0c1a11' } as any;
     const result = { host: { hostname: 'win-host-1' }, vmsCount: 5, clustersCount: 1 };
     mockService.discoverAndPersist.mockResolvedValue(result);
     expect(await controller.discoverSync(dto)).toBe(result);

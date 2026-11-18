@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Param, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Roles } from '@pwt-ms/auth-guard';
 import { DependencyService } from './dependency.service';
 import { BuildGraphDto } from './dto/build-graph.dto';
 
@@ -10,6 +11,7 @@ export class DependencyController {
   constructor(private readonly service: DependencyService) {}
 
   @Post(':migrationProjectId/build')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Build dependency graph from nodes and edges' })
   buildGraph(
     @Param('migrationProjectId') migrationProjectId: string,

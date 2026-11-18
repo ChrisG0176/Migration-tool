@@ -1,5 +1,15 @@
 # CURRENT_STATE — ProWinTech Migration Suite
 
+> **Superseded (2026-11-12).** This is a dated snapshot from 2026-07-11. The current state is in
+> [docs/implementation/IMPLEMENTATION_STATUS.md](implementation/IMPLEMENTATION_STATUS.md). Known corrections to the claims below:
+> - **GAP-002 / orphan queues:** `hyperv-migration`, `validation-jobs` and `hyperv-discovery` now have processors with
+>   `@OnQueueFailed` handlers (GAP-009). The migration processors fail honestly with "not implemented" and validation returns `skipped` (`ecd04fd`).
+> - **GAP-006 / HMAC:** enforced on `@InternalRoute()` routes since M0-02. The gateway signs every proxied request; ordinary routes rely on the user JWT.
+> - **GAP-016 / `@Roles`:** applied to every mutating endpoint of the in-scope services since M0-07.
+> - **GAP-017 / WebSocket auth:** sockets authenticate with the JWT and are disconnected when it expires.
+> - **GAP-001 / frontend auth:** an auth callback exists and the API client sends the Bearer token.
+> - **Gateway routing:** `/proxy/:service/*` used to drop the service segment, so proxied calls returned 404. Fixed in M0-01 (ADR-010).
+
 **Generated:** 2026-07-11  
 **Repository:** `D:\Development\Projects\ProWinTech\Migration Suite`  
 **Method:** Evidence-based inspection (code, configs, tests). Documentation treated as unverified unless corroborated.

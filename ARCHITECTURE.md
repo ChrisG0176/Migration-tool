@@ -52,9 +52,13 @@ Browser / Tauri
 - `ValidationPipe({ whitelist, transform, forbidNonWhitelisted, stopAtFirstError: false })`
 
 ### Internal (service-to-service)
-- HMAC `X-Internal-Auth` header via `@pwt-ms/internal-auth`
-- Services bind only to the Docker bridge network; not exposed externally
-- Requests without a valid HMAC header are rejected with 401
+- The gateway signs every request it proxies with an HMAC (`x-nf-signature`, `x-nf-timestamp`, `x-nf-nonce` and `x-nf-service` headers, via `@pwt-ms/internal-auth`). It strips any client-supplied `x-nf-*` headers first.
+- HMAC verification is **enforced only on routes decorated with `@InternalRoute()`**. Those routes are mounted under `internal/...`, require a valid signature from a service other than the gateway (with a timestamp window and nonce replay protection), and skip the user JWT. The gateway answers `/proxy/<svc>/internal/*` with 404, so they are unreachable from outside. All other routes are protected by the user JWT, which each service validates itself (global `JwtAuthGuard` + `RolesGuard`). See [docs/service-to-service-auth.md](docs/service-to-service-auth.md).
+- Services call each other only through `InternalServiceClient` (ADR-003 in `docs/implementation/ARCHITECTURE_DECISIONS.md`), never by reading each other's tables.
+- Services bind only to the Docker bridge network; only the gateway, the web app and Grafana publish ports.
+
+### Gateway routing
+`/proxy/<service>/<rest>` is forwarded to `http://<service>:<port>/<service>/<rest>`. In other words, the service segment is kept and every service route starts with the service name. Single-controller services mount `@Controller('<service>')`. `migration-center` uses `app.setGlobalPrefix('migration-center')` instead, excluding `health`, `readiness` and `metrics`. Public paths (`/proxy/<svc>/health`, `/proxy/<svc>/metrics`) must match exactly and are forwarded unprefixed.
 
 ## Data model
 
@@ -96,8 +100,9 @@ identity provider's subject ID (`VARCHAR`).
 2. Keycloak issues JWT with realm_access.roles claim
 3. Browser includes Bearer token in every API request to gateway
 4. Gateway validates signature via JWKS endpoint (cached 5 min)
-5. Gateway passes X-User-Id / X-User-Roles headers to upstream
-6. Upstream services trust these headers (internal network only)
+5. Gateway adds x-nf-user-* headers and an HMAC signature, and forwards the Bearer token
+6. Each upstream service validates the JWT again itself (global JwtAuthGuard + RolesGuard).
+   The x-nf-user-* headers are informational and are never used for authorization.
 ```
 
 ## Observability

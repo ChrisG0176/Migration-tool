@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Roles } from '@pwt-ms/auth-guard';
 import { HyperVInventoryService } from './hyperv-inventory.service';
 import { DiscoverHyperVDto } from './dto/discover-hyperv.dto';
 
@@ -10,12 +11,14 @@ export class HyperVInventoryController {
   constructor(private readonly service: HyperVInventoryService) {}
 
   @Post('discover')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Trigger Hyper-V host discovery via WinRM' })
   discover(@Body() dto: DiscoverHyperVDto) {
     return this.service.enqueueDiscovery(dto);
   }
 
   @Post('discover/sync')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Synchronously discover a Hyper-V host (blocking)' })
   discoverSync(@Body() dto: DiscoverHyperVDto) {
     return this.service.discoverAndPersist(dto);

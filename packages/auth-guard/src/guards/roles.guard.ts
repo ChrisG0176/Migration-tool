@@ -1,6 +1,6 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ROLES_KEY } from '../constants';
+import { INTERNAL_AUTH_VERIFIED, INTERNAL_ROUTE_KEY, ROLES_KEY } from '../constants';
 import type { JwtPayload } from '../interfaces/jwt-payload.interface';
 
 @Injectable()
@@ -8,6 +8,20 @@ export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    // Internal service-to-service routes carry no user, so roles are not
+    // evaluated - but only once the request has been HMAC-verified
+    // (JwtAuthGuard / InternalAuthGuard set the non-forgeable Symbol marker).
+    // Without the marker the request is rejected (fail closed).
+    const isInternal = this.reflector.getAllAndOverride<boolean>(INTERNAL_ROUTE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isInternal === true) {
+      const req = context.switchToHttp().getRequest<Record<symbol, unknown>>();
+      if (req[INTERNAL_AUTH_VERIFIED] === true) return true;
+      throw new UnauthorizedException('Internal service authentication failed');
+    }
+
     const requiredRoles = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
       context.getHandler(),
       context.getClass(),

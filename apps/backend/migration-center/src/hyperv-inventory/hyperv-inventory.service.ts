@@ -1,5 +1,5 @@
 // ProWinTech Migration Suite — migration-center — Hyper-V inventory service
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -10,6 +10,19 @@ import { HyperVClusterEntity } from './entities/hyperv-cluster.entity';
 import { DiscoverHyperVDto } from './dto/discover-hyperv.dto';
 import { HyperVAdapter } from '@pwt-ms/discovery-adapters';
 import type { HyperVCredentials } from '@pwt-ms/discovery-adapters';
+import { CredentialsService } from '../credentials/credentials.service';
+
+/** Shape of the Bull job payload: ids and connection options only, never a secret (M0-05). */
+export type HyperVDiscoveryJobData = Pick<
+  DiscoverHyperVDto,
+  'migrationProjectId' | 'host' | 'credentialId' | 'winrmPort' | 'winrmScheme' | 'ignoreSslErrors'
+>;
+
+/** Bull v3 retention: completed jobs kept 24 h / max 1000, failed jobs 7 days (age in seconds). */
+export const HYPERV_DISCOVERY_JOB_RETENTION = {
+  removeOnComplete: { age: 24 * 3600, count: 1000 },
+  removeOnFail: { age: 7 * 24 * 3600 },
+} as const;
 
 @Injectable()
 export class HyperVInventoryService {
@@ -21,31 +34,64 @@ export class HyperVInventoryService {
     @InjectRepository(HyperVVMEntity) private readonly vmRepo: Repository<HyperVVMEntity>,
     @InjectRepository(HyperVClusterEntity) private readonly clusterRepo: Repository<HyperVClusterEntity>,
     @InjectQueue('hyperv-discovery') private readonly discoveryQueue: Queue,
+    private readonly credentials: CredentialsService,
   ) {}
 
   async enqueueDiscovery(dto: DiscoverHyperVDto): Promise<{ jobId: string }> {
-    const job = await this.discoveryQueue.add('discover-host', dto, { attempts: 2, backoff: 5000 });
+    // Fail fast on an unknown or wrong-kind credential (metadata only, no decryption).
+    const credential = await this.credentials.get(dto.credentialId);
+    if (credential.kind !== 'winrm') {
+      throw new BadRequestException(`Credential ${dto.credentialId} has kind ${credential.kind}; Hyper-V discovery needs winrm`);
+    }
+    // Explicit allow-list: the job payload in Redis carries the credential id, never a secret.
+    const data: HyperVDiscoveryJobData = {
+      migrationProjectId: dto.migrationProjectId,
+      host: dto.host,
+      credentialId: dto.credentialId,
+      winrmPort: dto.winrmPort,
+      winrmScheme: dto.winrmScheme,
+      ignoreSslErrors: dto.ignoreSslErrors,
+    };
+    const job = await this.discoveryQueue.add('discover-host', data, {
+      attempts: 2,
+      backoff: 5000,
+      ...HYPERV_DISCOVERY_JOB_RETENTION,
+    });
     this.logger.log(`Hyper-V discovery queued for ${dto.host}, jobId=${job.id}`);
     return { jobId: String(job.id) };
   }
 
-  async discoverAndPersist(dto: DiscoverHyperVDto): Promise<{
+  async discoverAndPersist(dto: HyperVDiscoveryJobData): Promise<{
     host: HyperVHostEntity;
     vmsCount: number;
     clustersCount: number;
   }> {
     this.logger.log(`Starting Hyper-V discovery for ${dto.host}`);
 
+    // Resolve the credential in-process right before connecting (audited as
+    // credential.resolve); the secret only lives for the duration of the WinRM call.
+    const credential = await this.credentials.resolveSecret(
+      dto.credentialId,
+      { actorId: 'system:migration-center', purpose: 'hyperv-discovery' },
+      ['winrm'],
+    );
     const creds: HyperVCredentials = {
-      username: dto.username,
-      password: dto.password,
-      domain: dto.domain,
+      username: credential.username,
+      password: credential.secret,
+      domain: credential.domain ?? undefined,
       winrmPort: dto.winrmPort,
       winrmScheme: dto.winrmScheme,
       verifyCert: dto.ignoreSslErrors !== undefined ? !dto.ignoreSslErrors : undefined,
     };
 
-    const result = await this.adapter.inventory(dto.host, creds);
+    let result: Awaited<ReturnType<HyperVAdapter['inventory']>>;
+    try {
+      result = await this.adapter.inventory(dto.host, creds);
+    } finally {
+      // Drop references to the plaintext (JS strings cannot be wiped in place).
+      creds.password = '';
+      credential.secret = '';
+    }
     if (!result.success || !result.data) {
       throw new Error(`Hyper-V discovery failed for ${dto.host}: ${result.error}`);
     }

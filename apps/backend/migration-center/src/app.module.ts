@@ -9,9 +9,13 @@ import { LoggerModule } from '@pwt-ms/logger';
 import { MetricsModule } from '@pwt-ms/metrics';
 import { NfThrottlerModule } from '@pwt-ms/throttler';
 import { InternalAuthModule } from '@pwt-ms/internal-auth';
+import { AuditModule } from '@pwt-ms/audit';
 import { MigrationProjectModule } from './migration-project/migration-project.module';
 import { HyperVInventoryModule } from './hyperv-inventory/hyperv-inventory.module';
 import { StandaloneInventoryModule } from './standalone-inventory/standalone-inventory.module';
+import { CredentialsModule } from './credentials/credentials.module';
+import { AuditEventsModule } from './audit/audit-events.module';
+import { RepositoryAuditSink } from './audit/repository-audit.sink';
 import { MigrationProjectEntity } from './migration-project/entities/migration-project.entity';
 import { MigrationPhaseEntity } from './migration-project/entities/migration-phase.entity';
 import { MigrationTaskEntity } from './migration-project/entities/migration-task.entity';
@@ -22,6 +26,8 @@ import { HyperVVMEntity } from './hyperv-inventory/entities/hyperv-vm.entity';
 import { HyperVClusterEntity } from './hyperv-inventory/entities/hyperv-cluster.entity';
 import { StandaloneServerEntity } from './standalone-inventory/entities/standalone-server.entity';
 import { ActivityLogEntity } from './migration-project/entities/activity-log.entity';
+import { ManagedCredentialEntity } from './credentials/entities/managed-credential.entity';
+import { AuditEventEntity } from './audit/entities/audit-event.entity';
 
 const EnvSchema = z.object({
   PWT_MS_DB_HOST: z.string(), PWT_MS_DB_PORT: z.coerce.number().default(5432),
@@ -54,6 +60,7 @@ const EnvSchema = z.object({
           MigrationCheckpointEntity, MigrationRollbackEntity,
           HyperVHostEntity, HyperVVMEntity, HyperVClusterEntity,
           StandaloneServerEntity, ActivityLogEntity,
+          ManagedCredentialEntity, AuditEventEntity,
         ],
         synchronize: false,
         ssl: cs.get('PWT_MS_DB_SSL') === 'true' ? { rejectUnauthorized: cs.get('PWT_MS_DB_SSL_REJECT_UNAUTHORIZED') !== 'false' } : false,
@@ -69,6 +76,15 @@ const EnvSchema = z.object({
     }),
     InternalAuthModule,
     NfThrottlerModule,
+    // M0-06: audit trail = LoggerSink (Loki) + RepositoryAuditSink (audit_events table).
+    AuditModule.forRootAsync({
+      service: 'migration-center',
+      imports: [AuditEventsModule],
+      inject: [RepositoryAuditSink],
+      useFactory: (repositorySink: RepositoryAuditSink) => [repositorySink],
+    }),
+    AuditEventsModule,
+    CredentialsModule,
     MigrationProjectModule, HyperVInventoryModule, StandaloneInventoryModule,
   ],
 })

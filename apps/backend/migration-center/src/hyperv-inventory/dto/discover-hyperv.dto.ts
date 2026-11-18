@@ -1,5 +1,13 @@
-import { IsString, IsOptional, IsNumber, IsBoolean } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsBoolean, IsUUID } from 'class-validator';
 
+/**
+ * Hyper-V discovery request (M0-05 / ADR-004).
+ *
+ * Carries a `credentialId` (managed credential of kind `winrm`) instead of
+ * username/password/domain. The secret is resolved in-process by CredentialsService
+ * right before the WinRM connection, so neither the request log nor the Bull job
+ * payload in Redis ever contains it.
+ */
 export class DiscoverHyperVDto {
   @IsString()
   migrationProjectId!: string;
@@ -7,15 +15,8 @@ export class DiscoverHyperVDto {
   @IsString()
   host!: string;
 
-  @IsString()
-  username!: string;
-
-  @IsString()
-  password!: string;
-
-  @IsOptional()
-  @IsString()
-  domain?: string;
+  @IsUUID()
+  credentialId!: string;
 
   @IsOptional()
   @IsNumber()

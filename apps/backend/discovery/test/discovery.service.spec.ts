@@ -49,8 +49,20 @@ describe('DiscoveryService', () => {
       queue.add.mockResolvedValue(mockJob);
       const dto = { projectId: 'proj-1', method: 'snmp' as const, target: '192.168.1.0/24' };
       const result = await service.enqueueScan(dto);
-      expect(queue.add).toHaveBeenCalledWith('scan', dto, { attempts: 3, backoff: 5000 });
+      expect(queue.add).toHaveBeenCalledWith('scan', dto, { attempts: 3, backoff: 5000, removeOnComplete: { age: 86400, count: 1000 }, removeOnFail: { age: 604800 } });
       expect(result.jobId).toBe('job-123');
+    });
+
+    it('M0-05: rejects inline credentials and never puts them in the job payload', async () => {
+      const dto = { projectId: 'proj-1', method: 'snmp' as const, target: '192.168.1.0/24', credentials: { password: 'hunter2' } };
+      await expect(service.enqueueScan(dto)).rejects.toThrow('Inline credentials are not accepted');
+      expect(queue.add).not.toHaveBeenCalled();
+    });
+
+    it('M0-05: the scan job payload has only projectId/method/target', async () => {
+      queue.add.mockResolvedValue({ id: 'j' });
+      await service.enqueueScan({ projectId: 'p', method: 'snmp' as const, target: '10.0.0.1', extra: 'x' } as any);
+      expect(Object.keys(queue.add.mock.calls[0][1]).sort()).toEqual(['method', 'projectId', 'target']);
     });
   });
 
@@ -76,7 +88,7 @@ describe('DiscoveryService', () => {
       queue.add.mockResolvedValue(mockJob);
       const file = { buffer: Buffer.from('csv,data'), mimetype: 'text/csv' } as Express.Multer.File;
       const result = await service.importFile(file, 'proj-1');
-      expect(queue.add).toHaveBeenCalledWith('import', expect.objectContaining({ mimetype: 'text/csv', projectId: 'proj-1' }), { attempts: 2 });
+      expect(queue.add).toHaveBeenCalledWith('import', expect.objectContaining({ mimetype: 'text/csv', projectId: 'proj-1' }), { attempts: 2, removeOnComplete: { age: 86400, count: 1000 }, removeOnFail: { age: 604800 } });
       expect(result).toEqual({ jobId: 'job-import-1' });
     });
 

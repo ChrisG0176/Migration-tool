@@ -1,14 +1,17 @@
 import {
   CanActivate,
   ExecutionContext,
+  Inject,
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { IS_PUBLIC_KEY } from '../constants';
+import { INTERNAL_REQUEST_VERIFIER, INTERNAL_ROUTE_KEY, IS_PUBLIC_KEY } from '../constants';
 import { JwksService } from '../services/jwks.service';
 import type { JwtPayload } from '../interfaces/jwt-payload.interface';
+import type { InternalRequestVerifier } from '../interfaces/internal-request-verifier.interface';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -17,9 +20,33 @@ export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly jwks: JwksService,
     private readonly reflector: Reflector,
+    @Optional()
+    @Inject(INTERNAL_REQUEST_VERIFIER)
+    private readonly internalVerifier?: InternalRequestVerifier,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    // Internal service-to-service routes (@InternalRoute from
+    // @pwt-ms/internal-auth): the HMAC signature REPLACES the user JWT. The
+    // skip is only granted after the HMAC is verified here, so marking a route
+    // internal can never make it unauthenticated. Checked before @Public so
+    // that @Public cannot weaken an internal route. Fails closed when the
+    // service does not provide the verifier (InternalAuthModule not imported).
+    const isInternal = this.reflector.getAllAndOverride<boolean>(INTERNAL_ROUTE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isInternal === true) {
+      if (!this.internalVerifier) {
+        this.logger.error('Internal route hit but no internal request verifier is registered (import InternalAuthModule)');
+        throw new UnauthorizedException('Internal service authentication failed');
+      }
+      const request = context.switchToHttp().getRequest<object>();
+      const valid = await this.internalVerifier.verifyIncomingRequest(request);
+      if (!valid) throw new UnauthorizedException('Internal service authentication failed');
+      return true;
+    }
+
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),

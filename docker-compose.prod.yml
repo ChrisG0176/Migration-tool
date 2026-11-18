@@ -191,6 +191,7 @@ services:
     environment:
       <<: [*common-env, *redis-env]
       PWT_MS_GATEWAY_PORT: 3100
+      PWT_MS_SERVICE_NAME: gateway
     ports: ["3100:3100"]
     networks: [backend, frontend]
     depends_on:
@@ -211,6 +212,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_DISCOVERY_PORT: 3101
+      PWT_MS_SERVICE_NAME: discovery
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -231,6 +233,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_TOPOLOGY_PORT: 3102
+      PWT_MS_SERVICE_NAME: topology
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -250,6 +253,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_MIGRATION_PORT: 3103
+      PWT_MS_SERVICE_NAME: migration
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -269,6 +273,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_DNS_PORT: 3104
+      PWT_MS_SERVICE_NAME: dns
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -288,6 +293,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_AD_MIGRATION_PORT: 3105
+      PWT_MS_SERVICE_NAME: ad-migration
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -307,6 +313,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_VM_MIGRATION_PORT: 3106
+      PWT_MS_SERVICE_NAME: vm-migration
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -326,6 +333,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_CLOUD_MIGRATION_PORT: 3107
+      PWT_MS_SERVICE_NAME: cloud-migration
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -345,6 +353,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_INSTALL_WIZARD_PORT: 3108
+      PWT_MS_SERVICE_NAME: install-wizard
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -364,6 +373,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env, *ai-env]
       PWT_MS_AI_RUNBOOK_PORT: 3109
+      PWT_MS_SERVICE_NAME: ai-runbook
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -383,6 +393,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env, *ai-env]
       PWT_MS_TROUBLESHOOT_PORT: 3110
+      PWT_MS_SERVICE_NAME: troubleshoot
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -402,6 +413,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_REPORTS_PORT: 3111
+      PWT_MS_SERVICE_NAME: reports
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -421,6 +433,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_AUTH_PORT: 3112
+      PWT_MS_SERVICE_NAME: auth
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -441,6 +454,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_HYPERV_MIGRATION_PORT: 3113
+      PWT_MS_SERVICE_NAME: hyperv-migration
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -461,6 +475,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_STANDALONE_MIGRATION_PORT: 3114
+      PWT_MS_SERVICE_NAME: standalone-migration
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -481,6 +496,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_VALIDATION_PORT: 3115
+      PWT_MS_SERVICE_NAME: validation
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -501,6 +517,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env, *ai-env]
       PWT_MS_RISK_ANALYSIS_PORT: 3116
+      PWT_MS_SERVICE_NAME: risk-analysis
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -520,6 +537,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_DEPENDENCY_PORT: 3117
+      PWT_MS_SERVICE_NAME: dependency
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -539,6 +557,7 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env, *ai-env]
       PWT_MS_PLANNING_PORT: 3118
+      PWT_MS_SERVICE_NAME: planning
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }
@@ -558,6 +577,10 @@ services:
     environment:
       <<: [*common-env, *db-env, *redis-env]
       PWT_MS_MIGRATION_CENTER_PORT: 3119
+      PWT_MS_SERVICE_NAME: migration-center
+      PWT_MS_CREDENTIAL_MASTER_KEY: ${PWT_MS_CREDENTIAL_MASTER_KEY:?PWT_MS_CREDENTIAL_MASTER_KEY must be set (openssl rand -base64 32)}
+      PWT_MS_CREDENTIAL_MASTER_KEY_ID: ${PWT_MS_CREDENTIAL_MASTER_KEY_ID:-v1}
+      PWT_MS_CREDENTIAL_MASTER_KEYS: ${PWT_MS_CREDENTIAL_MASTER_KEYS:-}
     networks: [backend]
     depends_on:
       postgres: { condition: service_healthy }

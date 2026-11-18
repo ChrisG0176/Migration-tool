@@ -4,13 +4,11 @@ import { InternalAuthGuard } from '../internal-auth.guard';
 import { InternalAuthService } from '../internal-auth.service';
 import { IS_INTERNAL_ROUTE_KEY } from '../internal-auth.constants';
 
-function makeContext(isInternal: boolean, headers: Record<string, string> = {}, body = {}) {
+function makeContext(req: object) {
   return {
     getHandler: () => ({ name: 'testHandler' }),
     getClass: () => ({ name: 'TestController' }),
-    switchToHttp: () => ({
-      getRequest: () => ({ method: 'GET', path: '/test', headers, body }),
-    }),
+    switchToHttp: () => ({ getRequest: () => req }),
   } as unknown as ExecutionContext;
 }
 
@@ -21,7 +19,7 @@ describe('InternalAuthGuard', () => {
 
   beforeEach(() => {
     reflector = { getAllAndOverride: jest.fn() } as unknown as Reflector;
-    internalAuth = { verifyRequest: jest.fn() } as unknown as InternalAuthService;
+    internalAuth = { verifyIncomingRequest: jest.fn() } as unknown as InternalAuthService;
     guard = new InternalAuthGuard(internalAuth, reflector);
   });
 
@@ -31,50 +29,33 @@ describe('InternalAuthGuard', () => {
 
   it('should allow non-internal routes without checking headers', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValue(false);
-    const ctx = makeContext(false);
-    expect(await guard.canActivate(ctx)).toBe(true);
-    expect(internalAuth.verifyRequest).not.toHaveBeenCalled();
+    expect(await guard.canActivate(makeContext({ method: 'GET', headers: {} }))).toBe(true);
+    expect(internalAuth.verifyIncomingRequest).not.toHaveBeenCalled();
   });
 
   it('should allow internal routes with valid HMAC signature', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValue(true);
-    (internalAuth.verifyRequest as jest.Mock).mockResolvedValue(true);
-    const ctx = makeContext(true);
-    expect(await guard.canActivate(ctx)).toBe(true);
+    (internalAuth.verifyIncomingRequest as jest.Mock).mockResolvedValue(true);
+    expect(await guard.canActivate(makeContext({ method: 'GET', headers: {} }))).toBe(true);
   });
 
   it('should throw UnauthorizedException for invalid signature', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValue(true);
-    (internalAuth.verifyRequest as jest.Mock).mockResolvedValue(false);
-    const ctx = makeContext(true);
-    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
+    (internalAuth.verifyIncomingRequest as jest.Mock).mockResolvedValue(false);
+    await expect(guard.canActivate(makeContext({ method: 'GET', headers: {} }))).rejects.toThrow(UnauthorizedException);
   });
 
-  it('should pass method, path, and body to verifyRequest', async () => {
+  it('should pass the whole request object to verifyIncomingRequest', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValue(true);
-    (internalAuth.verifyRequest as jest.Mock).mockResolvedValue(true);
-    const headers = { 'x-nf-signature': 'abc' };
-    const body = { key: 'value' };
-    const ctx = {
-      getHandler: () => ({ name: 'h' }),
-      getClass: () => ({ name: 'C' }),
-      switchToHttp: () => ({
-        getRequest: () => ({ method: 'POST', path: '/api/data', headers, body }),
-      }),
-    } as unknown as ExecutionContext;
-    await guard.canActivate(ctx);
-    expect(internalAuth.verifyRequest).toHaveBeenCalledWith(
-      'POST',
-      '/api/data',
-      JSON.stringify(body),
-      headers,
-    );
+    (internalAuth.verifyIncomingRequest as jest.Mock).mockResolvedValue(true);
+    const req = { method: 'POST', originalUrl: '/api/data?x=1', headers: { 'x-nf-signature': 'abc' }, body: { key: 'value' } };
+    await guard.canActivate(makeContext(req));
+    expect(internalAuth.verifyIncomingRequest).toHaveBeenCalledWith(req);
   });
 
   it('should check IS_INTERNAL_ROUTE_KEY metadata on handler and class', async () => {
     (reflector.getAllAndOverride as jest.Mock).mockReturnValue(false);
-    const ctx = makeContext(false);
-    await guard.canActivate(ctx);
+    await guard.canActivate(makeContext({ method: 'GET', headers: {} }));
     expect(reflector.getAllAndOverride).toHaveBeenCalledWith(
       IS_INTERNAL_ROUTE_KEY,
       expect.arrayContaining([expect.any(Object)]),

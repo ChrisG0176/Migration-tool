@@ -8,7 +8,11 @@ import {
   INTERNAL_HEADER_SERVICE,
   INTERNAL_HEADER_NONCE,
   SIGNATURE_MAX_AGE_MS,
+  INTERNAL_AUTH_VERIFIED,
+  INTERNAL_AUTH_CALLER,
+  GATEWAY_SERVICE_NAME,
 } from './internal-auth.constants';
+import { canonicalBody } from './internal-auth.canonical';
 
 export interface InternalAuthHeaders {
   [INTERNAL_HEADER_SIGNATURE]: string;
@@ -17,10 +21,25 @@ export interface InternalAuthHeaders {
   [INTERNAL_HEADER_NONCE]: string;
 }
 
+/** Minimal shape of an incoming HTTP request (Express request compatible). */
+export interface InternalHttpRequest {
+  method: string;
+  /** Express: full request target incl. query string, before any routing. */
+  originalUrl?: string;
+  url?: string;
+  headers: Record<string, string | string[] | undefined>;
+  body?: unknown;
+}
+
+/** Upper bound for the in-process nonce cache (fallback when Redis is unavailable). */
+const LOCAL_NONCE_CACHE_MAX = 10_000;
+
 @Injectable()
 export class InternalAuthService {
   private readonly logger = new Logger(InternalAuthService.name);
   private readonly secret: string;
+  /** nonce -> expiry (epoch ms). Used when Redis is not configured or unreachable. */
+  private readonly localNonces = new Map<string, number>();
 
   constructor(private readonly config: ConfigService) {
     this.secret = this.config.getOrThrow<string>('PWT_MS_INTERNAL_AUTH_SECRET');
@@ -45,6 +64,56 @@ export class InternalAuthService {
     };
   }
 
+  /**
+   * Verifies an incoming request against the HMAC scheme, using the canonical
+   * path (`originalUrl`, i.e. path + query) and the canonical body.
+   *
+   * - Idempotent per request: once verified, the request carries a
+   *   non-enumerable Symbol marker and later calls return `true` without
+   *   consuming the nonce again (JwtAuthGuard, RolesGuard and
+   *   InternalAuthGuard may all run for the same internal route).
+   * - Requests signed by the gateway are rejected: internal routes are never
+   *   reachable through the public proxy (ADR-003).
+   */
+  async verifyIncomingRequest(req: InternalHttpRequest): Promise<boolean> {
+    if (InternalAuthService.isVerified(req)) return true;
+
+    const caller = this.getHeader(req.headers, INTERNAL_HEADER_SERVICE);
+    const path = req.originalUrl ?? req.url ?? '';
+    const pathname = path.split('?')[0];
+
+    if (caller === GATEWAY_SERVICE_NAME) {
+      this.logger.warn(`Internal route rejected: gateway-signed request ${req.method} ${pathname}`);
+      return false;
+    }
+
+    const valid = await this.verifyRequest(req.method, path, canonicalBody(req.body), req.headers);
+    if (!valid) {
+      // Never log signature, nonce, query string or body.
+      this.logger.warn(
+        `Internal route rejected: missing/invalid/expired/replayed signature ${req.method} ${pathname} caller=${caller ?? '-'}`,
+      );
+      return false;
+    }
+
+    Object.defineProperty(req, INTERNAL_AUTH_VERIFIED, { value: true, enumerable: false });
+    Object.defineProperty(req, INTERNAL_AUTH_CALLER, { value: caller, enumerable: false });
+    return true;
+  }
+
+  /** True once `verifyIncomingRequest` has accepted this request object. */
+  static isVerified(req: unknown): boolean {
+    return typeof req === 'object' && req !== null
+      && (req as Record<symbol, unknown>)[INTERNAL_AUTH_VERIFIED] === true;
+  }
+
+  /** The verified calling service of an internal request (for audit), else undefined. */
+  static getCaller(req: unknown): string | undefined {
+    if (!InternalAuthService.isVerified(req)) return undefined;
+    const caller = (req as Record<symbol, unknown>)[INTERNAL_AUTH_CALLER];
+    return typeof caller === 'string' ? caller : undefined;
+  }
+
   async verifyRequest(
     method: string,
     path: string,
@@ -58,7 +127,8 @@ export class InternalAuthService {
 
     if (!signature || !timestamp || !service || !nonce) return false;
 
-    // Reject requests older than SIGNATURE_MAX_AGE_MS
+    // Reject malformed, future-dated and older-than-SIGNATURE_MAX_AGE_MS timestamps
+    if (!/^\d{1,16}$/.test(timestamp)) return false;
     const requestAge = Date.now() - Number(timestamp);
     if (isNaN(requestAge) || requestAge < 0 || requestAge > SIGNATURE_MAX_AGE_MS) return false;
 
@@ -82,13 +152,14 @@ export class InternalAuthService {
     return this.consumeNonceOnce(nonce);
   }
 
-  // Fails open (allows the request through) if Redis itself is unreachable -
-  // the HMAC signature and timestamp checks above already happened and
-  // passed; a Redis outage should degrade this specific replay-window
-  // protection, not take down all service-to-service traffic.
+  // Uses Redis (shared across replicas) when PWT_MS_REDIS_URL is configured.
+  // If Redis is not configured or unreachable, falls back to an in-process
+  // nonce cache: replays to the same instance are still rejected, replays to
+  // a different replica within the window are not (degraded, logged). The
+  // HMAC signature and timestamp checks above always apply.
   private async consumeNonceOnce(nonce: string): Promise<boolean> {
     const redisUrl = this.config.get<string>('PWT_MS_REDIS_URL');
-    if (!redisUrl) return true;
+    if (!redisUrl) return this.consumeLocalNonce(nonce);
 
     const client = new Redis(redisUrl, {
       lazyConnect: true,
@@ -109,11 +180,30 @@ export class InternalAuthService {
       return result === 'OK';
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      this.logger.warn(`Nonce replay check skipped - Redis unavailable: ${message}`);
-      return true;
+      this.logger.warn(`Nonce replay check degraded to in-process cache - Redis unavailable: ${message}`);
+      return this.consumeLocalNonce(nonce);
     } finally {
       client.disconnect();
     }
+  }
+
+  private consumeLocalNonce(nonce: string): boolean {
+    const now = Date.now();
+    const expiry = this.localNonces.get(nonce);
+    if (expiry !== undefined && expiry > now) return false;
+
+    if (this.localNonces.size >= LOCAL_NONCE_CACHE_MAX) {
+      this.localNonces.forEach((exp, key) => {
+        if (exp <= now) this.localNonces.delete(key);
+      });
+      // Still full: evict the oldest insertions (Map preserves insertion order).
+      while (this.localNonces.size >= LOCAL_NONCE_CACHE_MAX) {
+        const oldest = this.localNonces.keys().next().value as string;
+        this.localNonces.delete(oldest);
+      }
+    }
+    this.localNonces.set(nonce, now + SIGNATURE_MAX_AGE_MS);
+    return true;
   }
 
   private buildPayload(

@@ -75,6 +75,7 @@ services:
       - '3100:3100'
     environment:
       PWT_MS_GATEWAY_PORT: 3100
+      PWT_MS_SERVICE_NAME: gateway
       NODE_ENV: development
       PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
       PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
@@ -101,6 +102,7 @@ services:
       - '3101:3101'
     environment:
       PWT_MS_DISCOVERY_PORT: 3101
+      PWT_MS_SERVICE_NAME: discovery
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -126,6 +128,7 @@ services:
       - '3102:3102'
     environment:
       PWT_MS_TOPOLOGY_PORT: 3102
+      PWT_MS_SERVICE_NAME: topology
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -151,6 +154,7 @@ services:
       - '3103:3103'
     environment:
       PWT_MS_MIGRATION_PORT: 3103
+      PWT_MS_SERVICE_NAME: migration
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -176,6 +180,7 @@ services:
       - '3104:3104'
     environment:
       PWT_MS_DNS_PORT: 3104
+      PWT_MS_SERVICE_NAME: dns
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -201,6 +206,7 @@ services:
       - '3105:3105'
     environment:
       PWT_MS_AD_MIGRATION_PORT: 3105
+      PWT_MS_SERVICE_NAME: ad-migration
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -226,6 +232,7 @@ services:
       - '3106:3106'
     environment:
       PWT_MS_VM_MIGRATION_PORT: 3106
+      PWT_MS_SERVICE_NAME: vm-migration
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -251,6 +258,7 @@ services:
       - '3107:3107'
     environment:
       PWT_MS_CLOUD_MIGRATION_PORT: 3107
+      PWT_MS_SERVICE_NAME: cloud-migration
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -276,6 +284,7 @@ services:
       - '3108:3108'
     environment:
       PWT_MS_INSTALL_WIZARD_PORT: 3108
+      PWT_MS_SERVICE_NAME: install-wizard
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -301,6 +310,7 @@ services:
       - '3109:3109'
     environment:
       PWT_MS_AI_RUNBOOK_PORT: 3109
+      PWT_MS_SERVICE_NAME: ai-runbook
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -327,6 +337,7 @@ services:
       - '3110:3110'
     environment:
       PWT_MS_TROUBLESHOOT_PORT: 3110
+      PWT_MS_SERVICE_NAME: troubleshoot
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -353,6 +364,7 @@ services:
       - '3111:3111'
     environment:
       PWT_MS_REPORTS_PORT: 3111
+      PWT_MS_SERVICE_NAME: reports
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -378,6 +390,7 @@ services:
       - '3112:3112'
     environment:
       PWT_MS_AUTH_PORT: 3112
+      PWT_MS_SERVICE_NAME: auth
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -404,6 +417,7 @@ services:
       - '3113:3113'
     environment:
       PWT_MS_HYPERV_MIGRATION_PORT: 3113
+      PWT_MS_SERVICE_NAME: hyperv-migration
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -429,6 +443,7 @@ services:
       - '3114:3114'
     environment:
       PWT_MS_STANDALONE_MIGRATION_PORT: 3114
+      PWT_MS_SERVICE_NAME: standalone-migration
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -454,6 +469,7 @@ services:
       - '3115:3115'
     environment:
       PWT_MS_VALIDATION_PORT: 3115
+      PWT_MS_SERVICE_NAME: validation
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -479,6 +495,7 @@ services:
       - '3116:3116'
     environment:
       PWT_MS_RISK_ANALYSIS_PORT: 3116
+      PWT_MS_SERVICE_NAME: risk-analysis
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -505,6 +522,7 @@ services:
       - '3117:3117'
     environment:
       PWT_MS_DEPENDENCY_PORT: 3117
+      PWT_MS_SERVICE_NAME: dependency
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -530,6 +548,7 @@ services:
       - '3118:3118'
     environment:
       PWT_MS_PLANNING_PORT: 3118
+      PWT_MS_SERVICE_NAME: planning
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
@@ -556,6 +575,9 @@ services:
       - '3119:3119'
     environment:
       PWT_MS_MIGRATION_CENTER_PORT: 3119
+      PWT_MS_SERVICE_NAME: migration-center
+      # Development-only key (random, public in this repo). Never reuse it anywhere else.
+      PWT_MS_CREDENTIAL_MASTER_KEY: 2Hdjz4IgXhrLGQq/tRoDpQY3ZjvE6DLpV7Bi915GL4g=
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev

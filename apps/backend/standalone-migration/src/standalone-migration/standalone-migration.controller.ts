@@ -12,6 +12,7 @@ export class StandaloneMigrationController {
   constructor(private readonly service: StandaloneMigrationService) {}
 
   @Post('plans')
+  @Roles('admin', 'engineer')
   createPlan(@Body() dto: CreateStandalonePlanDto) { return this.service.createPlan(dto); }
 
   @Get('plans')

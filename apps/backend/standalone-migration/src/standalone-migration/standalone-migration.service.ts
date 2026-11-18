@@ -8,6 +8,12 @@ import { StandaloneMigrationPlanEntity } from './entities/standalone-migration-p
 import { CreateStandalonePlanDto } from './dto/create-standalone-plan.dto';
 import type { MigrationPhaseStatus, RollbackStep } from '@pwt-ms/types';
 
+/** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
+export const JOB_RETENTION = {
+  removeOnComplete: { age: 24 * 3600, count: 1000 },
+  removeOnFail: { age: 7 * 24 * 3600 },
+} as const;
+
 export interface JobStatusResult {
   jobId: string;
   status: string;
@@ -61,7 +67,7 @@ export class StandaloneMigrationService {
     }
     plan.status = 'in-progress';
     await this.planRepo.save(plan);
-    const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1 });
+    const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1, ...JOB_RETENTION });
     return { jobId: String(job.id) };
   }
 

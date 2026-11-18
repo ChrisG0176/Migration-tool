@@ -167,6 +167,7 @@ naming convention your provider actually requires):
 | Environment variable | Secret manager name |
 |---|---|
 | `PWT_MS_INTERNAL_AUTH_SECRET` | `prowintech-migration-suite/production/internal-auth-secret` |
+| `PWT_MS_CREDENTIAL_MASTER_KEY` | `prowintech-migration-suite/production/credential-master-key` |
 | `PWT_MS_DB_PASS` | `prowintech-migration-suite/production/db-password` |
 | `PWT_MS_REDIS_PASSWORD` | `prowintech-migration-suite/production/redis-password` |
 | `PWT_MS_KEYCLOAK_ADMIN_PASSWORD` | `prowintech-migration-suite/production/keycloak-admin-password` |
@@ -196,6 +197,7 @@ Edit `.env.production` and set every `CHANGE_ME_*` value. Critical values:
 | Variable | Required | Notes |
 |---|---|---|
 | `PWT_MS_INTERNAL_AUTH_SECRET` | Yes | `openssl rand -hex 32` |
+| `PWT_MS_CREDENTIAL_MASTER_KEY` | Yes (services that store host credentials) | `openssl rand -base64 32` - must decode to exactly 32 bytes or the service refuses to start. Encrypts stored WinRM/SSH credentials (ADR-004); losing it makes them unrecoverable, so keep it in the secret manager. Rotation: set the new key with `PWT_MS_CREDENTIAL_MASTER_KEY_ID=v2` and keep the old one in `PWT_MS_CREDENTIAL_MASTER_KEYS=v1:<old key>` until re-encryption is done |
 | `PWT_MS_DB_PASS` | Yes | Strong password. Also used as Keycloak's own DB password (see `.env.example` - Keycloak intentionally shares this app's Postgres user, schema-separated, not credential-separated; there is no independent `KC_DB_PASSWORD` to set) |
 | `PWT_MS_REDIS_PASSWORD` | Yes | Strong password |
 | `PWT_MS_KEYCLOAK_ADMIN_PASSWORD` | Yes | Keycloak admin |

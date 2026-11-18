@@ -7,6 +7,12 @@ import { Queue } from 'bull';
 import { MigrationValidationEntity } from './entities/migration-validation.entity';
 import type { ValidationStatus } from '@pwt-ms/types';
 
+/** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
+export const JOB_RETENTION = {
+  removeOnComplete: { age: 24 * 3600, count: 1000 },
+  removeOnFail: { age: 7 * 24 * 3600 },
+} as const;
+
 @Injectable()
 export class ValidationService {
   private readonly logger = new Logger(ValidationService.name);
@@ -36,7 +42,7 @@ export class ValidationService {
     const validation = await this.findOne(id);
     validation.status = 'running';
     await this.validationRepo.save(validation);
-    const job = await this.queue.add('run-check', { validationId: id }, { attempts: 2, backoff: 3000 });
+    const job = await this.queue.add('run-check', { validationId: id }, { attempts: 2, backoff: 3000, ...JOB_RETENTION });
     return { jobId: String(job.id) };
   }
 
@@ -44,7 +50,7 @@ export class ValidationService {
     const validations = await this.getAll(migrationProjectId);
     const pending = validations.filter((v) => v.status === 'pending');
     const jobs = await Promise.all(
-      pending.map((v) => this.queue.add('run-check', { validationId: v.id }, { attempts: 2, backoff: 3000 })),
+      pending.map((v) => this.queue.add('run-check', { validationId: v.id }, { attempts: 2, backoff: 3000, ...JOB_RETENTION })),
     );
     await this.validationRepo.update(
       pending.map((v) => v.id),

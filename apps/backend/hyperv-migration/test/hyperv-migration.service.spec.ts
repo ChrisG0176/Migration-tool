@@ -282,7 +282,7 @@ describe('HyperVMigrationService', () => {
       expect(mockQueue.add).toHaveBeenCalledWith(
         'execute-plan',
         { planId: 'plan-1' },
-        { attempts: 3, backoff: { type: 'exponential', delay: 5000 } },
+        { attempts: 3, backoff: { type: 'exponential', delay: 5000 }, removeOnComplete: { age: 86400, count: 1000 }, removeOnFail: { age: 604800 } },
       );
 
       // return value

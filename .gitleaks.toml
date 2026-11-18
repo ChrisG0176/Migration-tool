@@ -15,4 +15,8 @@ paths = [
 # never real secrets, always ends in "-placeholder-32chars" by convention.
 regexes = [
   '''ci-[a-z-]+-secret-placeholder-32chars''',
+  # Development-only credential-vault master key in docker-compose.yml (local dev
+  # stack only, intentionally public). Production requires its own key via
+  # PWT_MS_CREDENTIAL_MASTER_KEY (docker-compose.prod.yml fails without it).
+  '''2Hdjz4IgXhrLGQq/tRoDpQY3ZjvE6DLpV7Bi915GL4g=''',
 ]

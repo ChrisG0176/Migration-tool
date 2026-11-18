@@ -11,6 +11,7 @@ export class HyperVMigrationController {
   constructor(private readonly service: HyperVMigrationService) {}
 
   @Post('plans')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Create a Hyper-V migration plan' })
   createPlan(@Body() dto: CreateHyperVPlanDto) {
     return this.service.createPlan(dto);

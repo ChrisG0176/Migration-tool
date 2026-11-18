@@ -45,7 +45,9 @@
     "@pwt-ms/throttler": "*",
     "@pwt-ms/internal-auth": "*",
     "@pwt-ms/tracing": "*",
-    "@pwt-ms/discovery-adapters": "*"
+    "@pwt-ms/discovery-adapters": "*",
+    "@pwt-ms/credential-vault": "*",
+    "@pwt-ms/audit": "*"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.0.0",
@@ -91,6 +93,7 @@
     ],
     "coverageDirectory": "./coverage",
     "testEnvironment": "node",
+    "setupFilesAfterEnv": ["<rootDir>/../../../test/setup/no-real-hosts.ts"],
     "coverageThreshold": {
       "global": {
         "branches": 80,

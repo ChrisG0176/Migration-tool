@@ -1,0 +1,223 @@
+/**
+ * Read-only command classifier used by the fake hosts (ADR-009 §1, §5, §6).
+ *
+ * A host in `source` role must only ever see read-only commands. The classifiers below are
+ * conservative: when in doubt they report a violation, because a false positive costs a
+ * test author one `extraReadOnly` entry while a false negative could hide a destructive
+ * command against a customer's source machine.
+ *
+ * These are test-harness checks, not a production sandbox. The production allow-list lives in
+ * the migration engine's safe script runner (M4); these classifiers make sure tests catch
+ * code that would send a write command to a source host.
+ */
+
+export interface CommandClassification {
+  readOnly: boolean;
+  /** Human-readable reasons, one per offending command/token. Empty when readOnly. */
+  violations: string[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// PowerShell
+// ---------------------------------------------------------------------------------------------
+
+/** Verbs whose cmdlets are read-only (task contract: Get/Compare/Test/ConvertTo/Select/Where/ForEach/Measure). */
+const PS_READ_ONLY_VERBS = new Set([
+  'get', 'compare', 'test', 'convertto', 'convertfrom', 'select', 'where', 'foreach', 'measure', 'sort', 'group',
+]);
+
+/** Individual cmdlets outside the read-only verbs that do not change state. */
+const PS_READ_ONLY_CMDLETS = new Set([
+  'write-output', 'write-host', 'write-verbose', 'write-warning', 'write-error', 'write-debug', 'write-information',
+  'write-progress', 'out-string', 'out-null', 'join-path', 'split-path', 'resolve-path', 'confirm-securebootuefi',
+]);
+
+/** Verbs that are explicitly destructive or configuration-changing. Reported with a clearer reason. */
+const PS_DESTRUCTIVE_VERBS = new Set([
+  'remove', 'stop', 'restart', 'set', 'new', 'move', 'export', 'import', 'format', 'clear',
+  'suspend', 'checkpoint', 'rename', 'disable', 'enable', 'dismount', 'mount', 'uninstall', 'install',
+  'initialize', 'resize', 'reset', 'restore', 'invoke', 'start', 'add', 'update', 'copy', 'out',
+]);
+
+/**
+ * Approved PowerShell verbs (Get-Verb). Only Verb-Noun tokens whose verb is in this list are treated
+ * as cmdlet invocations, so strings like 'en-US' or 'x-ms-header' are not false positives.
+ */
+const PS_APPROVED_VERBS = new Set([
+  'add', 'approve', 'assert', 'backup', 'block', 'build', 'checkpoint', 'clear', 'close', 'compare', 'complete',
+  'compress', 'confirm', 'connect', 'convert', 'convertfrom', 'convertto', 'copy', 'debug', 'deny', 'deploy',
+  'disable', 'disconnect', 'dismount', 'edit', 'enable', 'enter', 'exit', 'expand', 'export', 'find', 'format',
+  'get', 'grant', 'group', 'hide', 'import', 'initialize', 'install', 'invoke', 'join', 'limit', 'lock', 'measure',
+  'merge', 'mount', 'move', 'new', 'open', 'optimize', 'out', 'ping', 'pop', 'protect', 'publish', 'push', 'read',
+  'receive', 'redo', 'register', 'remove', 'rename', 'repair', 'request', 'reset', 'resize', 'resolve', 'restart',
+  'restore', 'resume', 'revoke', 'save', 'search', 'select', 'send', 'set', 'show', 'skip', 'split', 'start',
+  'step', 'stop', 'submit', 'suspend', 'switch', 'sync', 'tee', 'test', 'trace', 'unblock', 'undo', 'uninstall',
+  'unlock', 'unprotect', 'unpublish', 'unregister', 'update', 'use', 'wait', 'watch', 'where', 'foreach', 'sort',
+  'write',
+]);
+
+/** Aliases and native executables that change state, matched in command position. */
+const PS_DANGEROUS_COMMANDS = [
+  'rm', 'del', 'erase', 'rd', 'rmdir', 'ri', 'rni', 'ren', 'mv', 'move', 'mi', 'cp', 'copy', 'cpi', 'kill',
+  'spps', 'sasv', 'spsv', 'iex', 'icm', 'shutdown', 'shutdown.exe', 'format', 'format.com', 'diskpart',
+  'bcdedit', 'vssadmin', 'cipher', 'takeown', 'icacls', 'mountvol', 'manage-bde', 'wbadmin', 'sc', 'sc.exe',
+  'net', 'netsh', 'reg', 'wmic', 'schtasks', 'sfc', 'dism', 'chkdsk', 'defrag', 'bootrec', 'sp', 'si', 'ni',
+  'clc', 'cli', 'clp', 'clv', 'epcsv', 'ipcsv', 'ipmo', 'sv', 'set', 'tee',
+];
+
+/** .NET static/instance calls that write or terminate. */
+const PS_DANGEROUS_DOTNET = [
+  /::\s*(Delete|Move|Copy|Replace|Encrypt|Decrypt|SetAttributes|SetLastWriteTime|Create\w*|Write\w*|Append\w*|Open(Write)?|Kill|Exit|FailFast|Shutdown|Restart)\s*\(/i,
+  /\.(Delete|Kill|Stop|Shutdown|Reboot|Terminate|Dismount|Format|RequestStateChange|DestroySystem|SetPowerState|InvokeMethod)\s*\(/i,
+  /\bInvoke-(Expression|Command|WmiMethod|CimMethod|Item|RestMethod|WebRequest)\b/i,
+];
+
+function stripPsComments(script: string): string {
+  return script.replace(/<#[\s\S]*?#>/g, ' ').replace(/(^|\s)#[^\n]*/g, '$1');
+}
+
+/** Removes the contents of single-quoted strings (never expanded by PowerShell). */
+function stripSingleQuoted(script: string): string {
+  return script.replace(/'(?:[^']|'')*'/g, "''");
+}
+
+export function classifyPowerShell(script: string, extraReadOnly: string[] = []): CommandClassification {
+  const violations: string[] = [];
+  const extra = new Set(extraReadOnly.map((c) => c.toLowerCase()));
+  const code = stripSingleQuoted(stripPsComments(script));
+
+  const cmdletRe = /(?<![\w$.:\\/-])([a-z]+)-([a-z][a-z0-9]*)\b/gi;
+  for (const m of code.matchAll(cmdletRe)) {
+    const verb = m[1].toLowerCase();
+    if (!PS_APPROVED_VERBS.has(verb)) continue;
+    const cmdlet = `${m[1]}-${m[2]}`;
+    const lc = cmdlet.toLowerCase();
+    if (PS_READ_ONLY_VERBS.has(verb) || PS_READ_ONLY_CMDLETS.has(lc) || extra.has(lc)) continue;
+    violations.push(
+      PS_DESTRUCTIVE_VERBS.has(verb)
+        ? `destructive cmdlet '${cmdlet}'`
+        : `cmdlet '${cmdlet}' is not on the read-only allow-list`,
+    );
+  }
+
+  const aliasRe = new RegExp(
+    `(?:^|[;|&({\\n])\\s*(?:&\\s*)?(${PS_DANGEROUS_COMMANDS.map((c) => c.replace('.', '\\.')).join('|')})(?=\\s|$|;)(?!\\s*=)`,
+    'gim',
+  );
+  for (const m of code.matchAll(aliasRe)) {
+    if (extra.has(m[1].toLowerCase())) continue;
+    violations.push(`state-changing alias/executable '${m[1]}'`);
+  }
+
+  for (const re of PS_DANGEROUS_DOTNET) {
+    const m = re.exec(code);
+    if (m && !violations.some((v) => v.includes(m[0]))) violations.push(`state-changing call '${m[0].trim()}'`);
+  }
+
+  // Redirection: check with double-quoted string contents masked ('>' inside "..." is text).
+  const noStrings = code.replace(/"(?:`.|[^"`])*"/g, '""').replace(/-(gt|ge|lt|le)\b/gi, '');
+  for (const m of noStrings.matchAll(/[0-9*]?>>?\s*(\S+)/g)) {
+    const target = m[1];
+    if (/^(\$null|&\d|&$)/i.test(target)) continue;
+    violations.push(`output redirection to '${target}'`);
+  }
+
+  return { readOnly: violations.length === 0, violations: dedupe(violations) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// POSIX shell (SSH)
+// ---------------------------------------------------------------------------------------------
+
+interface ShellRule {
+  re: RegExp;
+  reason: string;
+}
+
+/** Each rule is applied to a single simple command (after splitting on ; && || | newline and $( ) / backticks). */
+const SHELL_RULES: ShellRule[] = [
+  { re: /^(rm|rmdir|unlink|shred|wipefs|blkdiscard|truncate)\b/, reason: 'deletes or wipes data' },
+  { re: /^dd\b.*\bof=/, reason: "dd with of= writes to a file or device" },
+  { re: /^mkfs(\.\w+)?\b|^mke2fs\b|^mkswap\b|^mkdosfs\b/, reason: 'creates a filesystem' },
+  { re: /^(shutdown|reboot|poweroff|halt|telinit)\b/, reason: 'powers off or reboots the host' },
+  { re: /^init\s+[06]\b/, reason: 'powers off or reboots the host' },
+  { re: /^systemctl\b.*\b(stop|disable|mask|kill|restart|try-restart|reload-or-restart|poweroff|reboot|halt|isolate|rescue|emergency|kexec|suspend|hibernate|set-default|edit|daemon-reload|start|enable|reset-failed)\b/, reason: 'changes service or system state' },
+  { re: /^service\s+\S+\s+(stop|restart|start|reload|force-reload)\b/, reason: 'changes service state' },
+  { re: /^(kill|pkill|killall|skill)\b/, reason: 'terminates processes' },
+  { re: /^(fdisk|sfdisk|gdisk|sgdisk|cfdisk|parted)\b(?!.*(\s-l\b|\s--list\b|\sprint\b|\s-d\b|\s--dump\b|\s-p\b|\s--print\b))/, reason: 'edits the partition table' },
+  { re: /^(lv|vg|pv)(create|remove|reduce|extend|resize|change|rename|convert|merge|split|import|export|move)\b/, reason: 'changes LVM configuration' },
+  { re: /^mdadm\b.*(--create|--stop|--remove|--fail|--zero-superblock|--grow|--add|-[CSrfa]\b)/, reason: 'changes software RAID' },
+  { re: /^(mv|cp|install|ln|chmod|chown|chgrp|chattr|setfacl|touch|mkdir|rsync|tar\s+(-\w*x|--extract|x))\b/, reason: 'writes to the filesystem' },
+  { re: /^(umount|swapoff|swapon|losetup|cryptsetup|zpool|zfs\s+(destroy|create|set|rollback))\b/, reason: 'changes storage state' },
+  { re: /^mount\s+\S/, reason: 'mounts a filesystem' },
+  { re: /^(useradd|userdel|usermod|groupadd|groupdel|passwd|chpasswd|visudo)\b/, reason: 'changes accounts' },
+  { re: /^sed\b.*\s-(i|-in-place)\b/, reason: 'edits a file in place' },
+  { re: /^tee\b/, reason: 'writes to a file' },
+  { re: /^(apt|apt-get|yum|dnf|zypper|rpm|dpkg|snap|pip|npm)\b.*\b(install|remove|purge|erase|upgrade|update|autoremove|-i\b|-e\b|-U\b)/, reason: 'changes installed packages' },
+  { re: /^crontab\s+-(r|e)\b|^crontab\s+\S+$/, reason: 'changes scheduled jobs' },
+  { re: /^(iptables|ip6tables|nft|firewall-cmd|ufw)\b(?!.*\s(-L|-S|--list|list|status|--state)\b)/, reason: 'changes the firewall' },
+  { re: /^ip\s+(-\S+\s+)*(link|addr|address|route|neigh|rule)\s+(set|add|del|delete|flush|change|replace)\b/, reason: 'changes network configuration' },
+  { re: /^(ifdown|ifup|nmcli\s+.*\b(down|up|delete|modify|add)\b)/, reason: 'changes network configuration' },
+  { re: /^sysctl\b.*(\s-w\b|=)/, reason: 'changes kernel parameters' },
+  { re: /^(modprobe\s+-r|rmmod|insmod)\b/, reason: 'changes kernel modules' },
+  { re: /^hostname\s+[^-\s]/, reason: 'changes the hostname' },
+  { re: /^hostnamectl\s+set/, reason: 'changes the hostname' },
+  { re: /^(timedatectl|localectl)\s+set/, reason: 'changes system settings' },
+  { re: /^hdparm\b.*(--security|--trim|-z\b|--write|--fwdownload)/, reason: 'writes to a disk' },
+  { re: /^(grub2?-install|grub2?-mkconfig|update-grub|efibootmgr\s+.*-[cBbo]\b|dracut|mkinitrd|update-initramfs)/, reason: 'changes boot configuration' },
+  { re: /^(eval|exec|source|\.)\s/, reason: 'executes dynamic code (cannot be verified)' },
+  { re: /^(bash|sh|zsh|dash|python\d?|perl|ruby)\s+-c\b/, reason: 'executes dynamic code (cannot be verified)' },
+];
+
+const SUDO_PREFIX = /^(sudo|doas)(\s+-[a-zA-Z]+(\s+\S+)?)*\s+/;
+const ENV_PREFIX = /^(\w+=\S*\s+)+/;
+
+/** Replaces the content of quoted strings so operators inside quotes are not parsed. */
+function maskQuotes(cmd: string): string {
+  return cmd.replace(/'[^']*'/g, "''").replace(/"(?:\\.|[^"\\])*"/g, '""');
+}
+
+export function splitShellCommands(command: string): string[] {
+  const masked = maskQuotes(command)
+    .replace(/\$\(/g, ';')
+    .replace(/`/g, ';')
+    .replace(/\)/g, ';');
+  return masked
+    .split(/\|\||&&|[;|\n&]/)
+    .map((c) => c.trim())
+    .filter((c) => c.length > 0 && c !== '{' && c !== '}' && c !== '(');
+}
+
+export function classifyShell(command: string, extraReadOnly: string[] = []): CommandClassification {
+  const violations: string[] = [];
+  const allowed = extraReadOnly.map((c) => c.trim());
+
+  const masked = maskQuotes(command);
+  // File redirection: anything other than >/dev/null, 2>&1, >&2.
+  for (const m of masked.matchAll(/(\d?)>>?\s*(&\d|\S+)/g)) {
+    const target = m[2];
+    if (target.startsWith('&') || target === '/dev/null') continue;
+    violations.push(`redirects output to '${target}'`);
+  }
+
+  for (const raw of splitShellCommands(command)) {
+    let simple = raw.replace(SUDO_PREFIX, '').replace(ENV_PREFIX, '').trim();
+    simple = simple.replace(/^(command|nice|ionice|timeout\s+\S+|nohup|stdbuf\s+\S+)\s+/, '');
+    if (allowed.some((a) => simple === a || simple.startsWith(a + ' '))) continue;
+    for (const rule of SHELL_RULES) {
+      if (rule.re.test(simple)) {
+        violations.push(`'${simple.split(/\s+/).slice(0, 3).join(' ')}' ${rule.reason}`);
+        break;
+      }
+    }
+  }
+
+  // /proc and /sys writes via echo are already caught by redirection; sysrq is called out explicitly.
+  if (/sysrq-trigger/.test(command) && !violations.length) violations.push('touches /proc/sysrq-trigger');
+
+  return { readOnly: violations.length === 0, violations: dedupe(violations) };
+}
+
+function dedupe(list: string[]): string[] {
+  return [...new Set(list)];
+}

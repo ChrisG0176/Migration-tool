@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Param, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Roles } from '@pwt-ms/auth-guard';
 import { RiskAnalysisService } from './risk-analysis.service';
 import { MigrationRiskAnalysisDto } from './dto/migration-risk-analysis.dto';
 
@@ -10,6 +11,7 @@ export class RiskAnalysisController {
   constructor(private readonly service: RiskAnalysisService) {}
 
   @Post(':migrationProjectId/analyze')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Run AI-powered risk analysis for a migration project' })
   analyze(
     @Param('migrationProjectId') migrationProjectId: string,

@@ -1,3 +1,5 @@
+// packages/logger pulls uuid (incomplete local install); only the DI token is needed here (via @pwt-ms/audit).
+jest.mock('@pwt-ms/logger', () => ({ NfLoggerService: class NfLoggerService {} }));
 jest.mock('@pwt-ms/discovery-adapters', () => {
   const mockInv = jest.fn();
   const MockAdapter = jest.fn(() => ({ inventory: mockInv }));
@@ -12,6 +14,13 @@ import { HyperVInventoryService } from '../src/hyperv-inventory/hyperv-inventory
 import { HyperVHostEntity } from '../src/hyperv-inventory/entities/hyperv-host.entity';
 import { HyperVVMEntity } from '../src/hyperv-inventory/entities/hyperv-vm.entity';
 import { HyperVClusterEntity } from '../src/hyperv-inventory/entities/hyperv-cluster.entity';
+import { CredentialsService } from '../src/credentials/credentials.service';
+
+const CRED_ID = '0b6f6d3c-4f39-4a7e-9a55-2f4d8f0c1a11';
+const makeCredentials = () => ({
+  get: jest.fn(),
+  resolveSecret: jest.fn(),
+});
 
 const { HyperVAdapter } = jest.requireMock('@pwt-ms/discovery-adapters');
 const mockInventory: jest.Mock = (HyperVAdapter as any).__mockInventory;
@@ -110,8 +119,10 @@ describe('HyperVInventoryService', () => {
   let hostRepo: ReturnType<typeof makeRepo>;
   let vmRepo: ReturnType<typeof makeRepo>;
   let clusterRepo: ReturnType<typeof makeRepo>;
+  let credentials: ReturnType<typeof makeCredentials>;
 
   beforeEach(async () => {
+    credentials = makeCredentials();
     hostRepo = makeRepo();
     vmRepo = makeRepo();
     clusterRepo = makeRepo();
@@ -131,20 +142,61 @@ describe('HyperVInventoryService', () => {
         { provide: getRepositoryToken(HyperVVMEntity), useValue: vmRepo },
         { provide: getRepositoryToken(HyperVClusterEntity), useValue: clusterRepo },
         { provide: getQueueToken('hyperv-discovery'), useValue: mockQueue },
+        { provide: CredentialsService, useValue: credentials },
       ],
     }).compile();
 
     service = module.get<HyperVInventoryService>(HyperVInventoryService);
     jest.clearAllMocks();
     mockQueue.add.mockResolvedValue({ id: 'job-1' });
+    credentials.get.mockResolvedValue({ id: CRED_ID, kind: 'winrm', username: 'admin' });
+    credentials.resolveSecret.mockImplementation(async () => ({
+      id: CRED_ID, kind: 'winrm', username: 'admin', domain: 'CORP', secret: 'S3cr3t!',
+    }));
   });
 
   describe('enqueueDiscovery()', () => {
-    it('adds a job to the queue and returns jobId', async () => {
-      const dto = { host: '10.0.0.1', migrationProjectId: 'proj-1', username: 'admin', password: 'secret' } as any;
-      const result = await service.enqueueDiscovery(dto);
-      expect(mockQueue.add).toHaveBeenCalledWith('discover-host', dto, { attempts: 2, backoff: 5000 });
+    const DTO = { host: '10.0.0.1', migrationProjectId: 'proj-1', credentialId: CRED_ID, winrmPort: 5986, winrmScheme: 'https' as const };
+
+    it('adds a job with the credentialId, retention limits, and returns jobId', async () => {
+      const result = await service.enqueueDiscovery(DTO);
+      expect(credentials.get).toHaveBeenCalledWith(CRED_ID);
+      expect(credentials.resolveSecret).not.toHaveBeenCalled();
+      expect(mockQueue.add).toHaveBeenCalledWith(
+        'discover-host',
+        { ...DTO, ignoreSslErrors: undefined },
+        {
+          attempts: 2,
+          backoff: 5000,
+          removeOnComplete: { age: 86400, count: 1000 },
+          removeOnFail: { age: 604800 },
+        },
+      );
       expect(result).toEqual({ jobId: 'job-1' });
+    });
+
+    it('M0-05: the queued job payload contains no password/secret keys or values', async () => {
+      // Even if a caller smuggles legacy fields past validation, they are not copied into the job.
+      await service.enqueueDiscovery({ ...DTO, username: 'admin', password: 'hunter2', secret: 'x' } as any);
+      const payload = mockQueue.add.mock.calls[0][1] as Record<string, unknown>;
+      const keys = Object.keys(payload).map((k) => k.toLowerCase());
+      for (const forbidden of ['password', 'secret', 'passphrase', 'username', 'domain', 'privatekey']) {
+        expect(keys.some((k) => k.includes(forbidden))).toBe(false);
+      }
+      expect(JSON.stringify(payload)).not.toContain('hunter2');
+      expect(payload['credentialId']).toBe(CRED_ID);
+    });
+
+    it('rejects a credential of the wrong kind before queueing', async () => {
+      credentials.get.mockResolvedValue({ id: CRED_ID, kind: 'ssh-key', username: 'root' });
+      await expect(service.enqueueDiscovery(DTO)).rejects.toThrow('needs winrm');
+      expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('propagates an unknown credential (404) without queueing', async () => {
+      credentials.get.mockRejectedValue(new Error('Credential not found'));
+      await expect(service.enqueueDiscovery(DTO)).rejects.toThrow('not found');
+      expect(mockQueue.add).not.toHaveBeenCalled();
     });
   });
 
@@ -152,9 +204,38 @@ describe('HyperVInventoryService', () => {
     const BASE_DTO = {
       host: '10.0.0.1',
       migrationProjectId: 'proj-1',
-      username: 'admin',
-      password: 'secret',
+      credentialId: CRED_ID,
     } as any;
+
+    it('resolves the winrm credential in-process right before connecting', async () => {
+      hostRepo.findOne.mockResolvedValue(null);
+      hostRepo.save.mockResolvedValue({ ...SAMPLE_HOST, id: 'host-new', migrationProjectId: 'proj-1' });
+      vmRepo.delete.mockResolvedValue({});
+      vmRepo.save.mockResolvedValue([]);
+      let credsSeenByAdapter: Record<string, unknown> | undefined;
+      mockInventory.mockImplementation(async (_host: string, creds: Record<string, unknown>) => {
+        credsSeenByAdapter = { ...creds };
+        return { success: true, data: { host: SAMPLE_HOST, vms: [], clusters: [] } };
+      });
+
+      await service.discoverAndPersist(BASE_DTO);
+
+      expect(credentials.resolveSecret).toHaveBeenCalledWith(
+        CRED_ID,
+        { actorId: 'system:migration-center', purpose: 'hyperv-discovery' },
+        ['winrm'],
+      );
+      expect(credsSeenByAdapter).toEqual(expect.objectContaining({ username: 'admin', password: 'S3cr3t!', domain: 'CORP' }));
+      // The adapter's creds object is cleared after the call.
+      const passedCreds = mockInventory.mock.calls[0][1] as Record<string, unknown>;
+      expect(passedCreds['password']).toBe('');
+    });
+
+    it('does not connect when the credential cannot be resolved', async () => {
+      credentials.resolveSecret.mockRejectedValue(new Error('Credential could not be resolved'));
+      await expect(service.discoverAndPersist(BASE_DTO)).rejects.toThrow('Credential could not be resolved');
+      expect(mockInventory).not.toHaveBeenCalled();
+    });
 
     it('creates new host entity when none exists', async () => {
       hostRepo.findOne.mockResolvedValue(null);

@@ -1,0 +1,3 @@
+export const AUDIT_SINKS = Symbol('PWT_MS_AUDIT_SINKS');
+export const AUDIT_OPTIONS = Symbol('PWT_MS_AUDIT_OPTIONS');
+export const AUDIT_FAILURE_LOGGER = Symbol('PWT_MS_AUDIT_FAILURE_LOGGER');

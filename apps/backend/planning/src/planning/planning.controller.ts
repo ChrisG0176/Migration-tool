@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Param, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Roles } from '@pwt-ms/auth-guard';
 import { PlanningService } from './planning.service';
 import { GenerateRecommendationDto } from './dto/generate-recommendation.dto';
 import { CreatePlanDto } from './dto/create-plan.dto';
@@ -11,6 +12,7 @@ export class PlanningController {
   constructor(private readonly service: PlanningService) {}
 
   @Post(':migrationProjectId/generate')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Generate an AI recommendation (runbook, summary, checklist, etc.)' })
   generate(
     @Param('migrationProjectId') migrationProjectId: string,
@@ -30,6 +32,7 @@ export class PlanningController {
   ) { return this.service.getLatestRecommendation(migrationProjectId, type); }
 
   @Post(':migrationProjectId/plans')
+  @Roles('admin', 'engineer')
   createPlan(
     @Param('migrationProjectId') migrationProjectId: string,
     @Body() data: CreatePlanDto,

@@ -1,0 +1,67 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
+import { CredentialsService } from './credentials.service';
+import { CreateCredentialDto } from './dto/create-credential.dto';
+import type { CredentialMetadata } from './credentials.types';
+
+/**
+ * Public credential API (`/migration-center/credentials`, ADR-004).
+ * Every response is metadata only; the secret is write-only.
+ */
+@ApiTags('credentials')
+@ApiBearerAuth()
+@Controller('credentials')
+export class CredentialsController {
+  constructor(private readonly service: CredentialsService) {}
+
+  @Post()
+  @Roles('admin')
+  @ApiOperation({ summary: 'Store a credential (secret is write-only, encrypted at rest); returns metadata' })
+  create(
+    @Body() dto: CreateCredentialDto,
+    @CurrentUser() user: JwtPayload,
+    @Headers('x-request-id') requestId?: string,
+  ): Promise<CredentialMetadata> {
+    return this.service.create(dto, user, requestId);
+  }
+
+  @Get()
+  @Roles('admin', 'engineer')
+  @ApiOperation({ summary: 'List credentials (metadata only)' })
+  @ApiQuery({ name: 'migrationProjectId', required: false })
+  list(@Query('migrationProjectId', new ParseUUIDPipe({ optional: true })) migrationProjectId?: string): Promise<CredentialMetadata[]> {
+    return this.service.list(migrationProjectId);
+  }
+
+  @Get(':id')
+  @Roles('admin', 'engineer')
+  @ApiOperation({ summary: 'Get one credential (metadata only)' })
+  get(@Param('id', ParseUUIDPipe) id: string): Promise<CredentialMetadata> {
+    return this.service.get(id);
+  }
+
+  @Delete(':id')
+  @Roles('admin')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete a credential (409 while referenced)' })
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtPayload,
+    @Headers('x-request-id') requestId?: string,
+  ): Promise<void> {
+    return this.service.remove(id, user, requestId);
+  }
+}

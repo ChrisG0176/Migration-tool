@@ -20,6 +20,7 @@ export class MigrationProjectController {
   constructor(private readonly service: MigrationProjectService) {}
 
   @Post()
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Create a new migration project' })
   create(@Body() dto: CreateMigrationProjectDto) {
     return this.service.create(dto);

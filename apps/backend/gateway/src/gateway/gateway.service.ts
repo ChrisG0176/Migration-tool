@@ -4,19 +4,24 @@ import { ConfigService } from '@nestjs/config';
 import { Request, Response } from 'express';
 import * as jwt from 'jsonwebtoken';
 import jwksClient, { type JwksClient } from 'jwks-rsa';
-import { InternalAuthService } from '@pwt-ms/internal-auth';
+import { InternalAuthService, canonicalBody } from '@pwt-ms/internal-auth';
+import { resolveProxyRoute, rawQueryString } from './proxy-route';
 
-const SERVICE_PORTS: Record<string, number> = {
-  discovery: 3101, topology: 3102, migration: 3103, dns: 3104,
-  'ad-migration': 3105, 'vm-migration': 3106, 'cloud-migration': 3107,
-  'install-wizard': 3108, 'ai-runbook': 3109, troubleshoot: 3110,
-  reports: 3111, auth: 3112,
-  'hyperv-migration': 3113, 'standalone-migration': 3114,
-  validation: 3115, 'risk-analysis': 3116,
-  dependency: 3117, planning: 3118, 'migration-center': 3119,
-};
+/**
+ * Request headers never forwarded from the client:
+ * - `x-nf-*`: identity/signature headers are set by the gateway only
+ *   (prevents spoofing x-nf-user-roles on public paths or x-nf-signature).
+ * - hop-by-hop / length headers: the body is re-serialised by axios, so the
+ *   client's content-length / transfer-encoding no longer apply.
+ */
+const STRIPPED_REQUEST_HEADERS = new Set(['content-length', 'transfer-encoding', 'connection', 'keep-alive', 'upgrade']);
 
-const PUBLIC_PROXY_PATHS = ['/health', '/metrics'];
+function sanitizeClientHeaders(headers: Request['headers']): void {
+  for (const key of Object.keys(headers)) {
+    const k = key.toLowerCase();
+    if (k.startsWith('x-nf-') || STRIPPED_REQUEST_HEADERS.has(k)) delete headers[key];
+  }
+}
 
 @Injectable()
 export class GatewayService {
@@ -79,16 +84,18 @@ export class GatewayService {
   }
 
   async proxyRequest(service: string, req: Request, res: Response): Promise<void> {
-    const port = SERVICE_PORTS[service];
-    if (!port) {
-      res.status(404).json({ error: 'Unknown service: ' + service });
+    // ADR-010: /proxy/<service>/<rest> is forwarded as /<service>/<rest>;
+    // /proxy/<service>/internal/* is never forwarded (ADR-003).
+    const route = resolveProxyRoute(service, req.path);
+    if (!route.ok) {
+      res.status(route.status).json({ error: route.error });
       return;
     }
+    const { port, forwardPath, isPublic } = route;
 
-    const servicePath = req.path.replace('/proxy/' + service, '') || '/';
-    const isPublicPath = PUBLIC_PROXY_PATHS.some((p) => servicePath.startsWith(p));
+    sanitizeClientHeaders(req.headers);
 
-    if (!isPublicPath) {
+    if (!isPublic) {
       const authHeader = req.headers.authorization;
       if (!authHeader?.startsWith('Bearer ')) {
         res.status(401).json({ error: 'Missing Authorization header' });
@@ -114,11 +121,19 @@ export class GatewayService {
     // runs in its own container, so `localhost` only ever reaches gateway
     // itself, never another service - confirmed via a live docker compose
     // run, where every proxied request 502'd.
-    const targetUrl = `http://${service}:${port}${servicePath}`;
-    this.logger.log(`Proxy ${req.method} → ${service}:${port}${servicePath}`);
+    // The query string is passed through verbatim (not re-serialised from
+    // req.query) so the HMAC below signs exactly the request target sent.
+    const query = rawQueryString(req.originalUrl);
+    const targetUrl = `http://${service}:${port}${forwardPath}${query}`;
+    // Never log the query string (may carry tokens/filters).
+    this.logger.log(`Proxy ${req.method} → ${service}:${port}${forwardPath}`);
 
-    const bodyStr = req.body ? JSON.stringify(req.body) : '';
-    const internalHeaders = this.internalAuth.signRequest(req.method, servicePath, bodyStr, 'gateway');
+    const internalHeaders = this.internalAuth.signRequest(
+      req.method,
+      forwardPath + query,
+      canonicalBody(req.body),
+      'gateway',
+    );
 
     try {
       const response = await this.http.axiosRef.request({
@@ -126,7 +141,6 @@ export class GatewayService {
         url: targetUrl,
         data: req.body,
         headers: { ...req.headers, ...internalHeaders, host: `${service}:${port}` },
-        params: req.query,
         responseType: 'stream',
         timeout: 30000,
       });

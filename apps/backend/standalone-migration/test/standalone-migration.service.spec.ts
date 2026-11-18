@@ -320,7 +320,7 @@ describe('StandaloneMigrationService', () => {
       expect(mockQueue.add).toHaveBeenCalledWith(
         'execute-standalone',
         { planId: 'plan-1' },
-        { attempts: 1 },
+        { attempts: 1, removeOnComplete: { age: 86400, count: 1000 }, removeOnFail: { age: 604800 } },
       );
       expect(result).toEqual({ jobId: 'job-42' });
     });

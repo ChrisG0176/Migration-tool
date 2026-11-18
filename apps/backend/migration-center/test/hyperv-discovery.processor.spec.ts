@@ -1,3 +1,5 @@
+// packages/logger pulls uuid (incomplete local install); only the DI token is needed here (via @pwt-ms/audit).
+jest.mock('@pwt-ms/logger', () => ({ NfLoggerService: class NfLoggerService {} }));
 jest.mock('@pwt-ms/discovery-adapters', () => ({
   HyperVAdapter: jest.fn(() => ({ inventory: jest.fn() })),
 }));

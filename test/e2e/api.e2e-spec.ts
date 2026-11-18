@@ -7,12 +7,16 @@
  * no longer part of the realm export).
  */
 import axios, { AxiosInstance } from 'axios';
+import { SERVICE_ROUTES, ROUTE_NOT_REACHED, UPSTREAM_UNREACHABLE } from './helpers/service-routes';
 
 const BASE = process.env.SERVICE_HOST || 'localhost';
 const GATEWAY = `http://${BASE}:3100`;
 const KC_URL = process.env.KC_URL || 'http://localhost:8080';
 const REALM = process.env.KC_REALM || 'pwt-migration';
 const CLIENT_ID = process.env.KC_CLIENT_ID || 'pwt-migration-web';
+// Local seed user from `npm run keycloak:bootstrap`; override in CI/staging via env.
+const ADMIN_USER = process.env.E2E_ADMIN_USER || 'admin@pwt-migration.local';
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || 'Admin@ProWinTech1';
 
 const http = axios.create({ timeout: 10000, validateStatus: () => true });
 
@@ -59,9 +63,45 @@ describe('Auth — unauthenticated requests are rejected', () => {
   });
 });
 
+// ---- ADR-010: one real route per in-scope service through the gateway ----
+// Gateway forwards /proxy/<service>/<rest> as /<service>/<rest>; migration-center has the
+// global prefix 'migration-center'. Routes are derived from the controllers (see
+// helpers/service-routes.ts). 404 means the path mapping is broken; 502/503/504 means the
+// gateway could not reach the service, so the mapping was not exercised either.
+describe('ADR-010 — gateway reaches one real route per service', () => {
+  let token: string | null = null;
+
+  beforeAll(async () => {
+    token = await getToken(ADMIN_USER, ADMIN_PASSWORD);
+  });
+
+  it.each(SERVICE_ROUTES.map((r) => [r.service, r.gatewayPath, r] as const))(
+    '%s: GET %s without token is rejected by the gateway, not 404',
+    async (_service, gatewayPath) => {
+      const res = await http.get(`${GATEWAY}${gatewayPath}`);
+      expect(ROUTE_NOT_REACHED).not.toContain(res.status);
+      expect([401, 403]).toContain(res.status);
+    },
+  );
+
+  it.each(SERVICE_ROUTES.map((r) => [r.service, r.gatewayPath, r] as const))(
+    '%s: GET %s with an admin token reaches the controller',
+    async (_service, gatewayPath, route) => {
+      if (!token) {
+        throw new Error(`No admin token from ${KC_URL} - run \`npm run keycloak:bootstrap\` or set E2E_ADMIN_USER/E2E_ADMIN_PASSWORD`);
+      }
+      const res = await authed(token).get(`${GATEWAY}${gatewayPath}`);
+      const detail = `${route.service} ${route.upstreamPath} (${route.source}) -> HTTP ${res.status}`;
+      expect({ detail, notFound: ROUTE_NOT_REACHED.includes(res.status) }).toEqual({ detail, notFound: false });
+      expect({ detail, unreachable: UPSTREAM_UNREACHABLE.includes(res.status) }).toEqual({ detail, unreachable: false });
+      expect({ detail, unauthorized: res.status === 401 }).toEqual({ detail, unauthorized: false });
+    },
+  );
+});
+
 describe('Auth — token issuance and validation', () => {
   it('obtains a valid token for admin user', async () => {
-    const token = await getToken('admin@pwt-migration.local', 'Admin@ProWinTech1');
+    const token = await getToken(ADMIN_USER, ADMIN_PASSWORD);
     expect(token).toBeTruthy();
   });
 
@@ -80,7 +120,7 @@ describe('Discovery — authenticated CRUD', () => {
   let assetId: string;
 
   beforeAll(async () => {
-    token = await getToken('admin@pwt-migration.local', 'Admin@ProWinTech1') ?? '';
+    token = await getToken(ADMIN_USER, ADMIN_PASSWORD) ?? '';
   });
 
   it('GET /discovery/assets returns array', async () => {
@@ -103,7 +143,7 @@ describe('Topology — snapshot lifecycle', () => {
   const projectId = 'e2e-topology-proj';
 
   beforeAll(async () => {
-    token = await getToken('admin@pwt-migration.local', 'Admin@ProWinTech1') ?? '';
+    token = await getToken(ADMIN_USER, ADMIN_PASSWORD) ?? '';
   });
 
   it('POST /topology/snapshots creates snapshot', async () => {
@@ -133,7 +173,7 @@ describe('VM Migration — job lifecycle', () => {
   const projectId = 'e2e-vm-proj';
 
   beforeAll(async () => {
-    token = await getToken('admin@pwt-migration.local', 'Admin@ProWinTech1') ?? '';
+    token = await getToken(ADMIN_USER, ADMIN_PASSWORD) ?? '';
   });
 
   it('POST /vm-migration/jobs creates a job', async () => {
@@ -171,7 +211,7 @@ describe('Cloud Migration — plan lifecycle', () => {
   const projectId = 'e2e-cloud-proj';
 
   beforeAll(async () => {
-    token = await getToken('admin@pwt-migration.local', 'Admin@ProWinTech1') ?? '';
+    token = await getToken(ADMIN_USER, ADMIN_PASSWORD) ?? '';
   });
 
   it('POST /cloud-migration/plans creates plan', async () => {
@@ -201,7 +241,7 @@ describe('AD Migration — job lifecycle', () => {
   const projectId = 'e2e-ad-proj';
 
   beforeAll(async () => {
-    token = await getToken('admin@pwt-migration.local', 'Admin@ProWinTech1') ?? '';
+    token = await getToken(ADMIN_USER, ADMIN_PASSWORD) ?? '';
   });
 
   it('POST /ad-migration/jobs creates job', async () => {
@@ -225,7 +265,7 @@ describe('Troubleshoot — session lifecycle', () => {
   const projectId = 'e2e-troubleshoot-proj';
 
   beforeAll(async () => {
-    token = await getToken('admin@pwt-migration.local', 'Admin@ProWinTech1') ?? '';
+    token = await getToken(ADMIN_USER, ADMIN_PASSWORD) ?? '';
   });
 
   it('POST /troubleshoot/sessions creates session', async () => {
@@ -260,7 +300,7 @@ describe('Risk Analysis', () => {
   const projectId = 'e2e-risk-proj';
 
   beforeAll(async () => {
-    token = await getToken('admin@pwt-migration.local', 'Admin@ProWinTech1') ?? '';
+    token = await getToken(ADMIN_USER, ADMIN_PASSWORD) ?? '';
   });
 
   it('POST /risk-analysis/:id/analyze triggers analysis', async () => {
@@ -274,7 +314,7 @@ describe('Planning', () => {
   const projectId = 'e2e-planning-proj';
 
   beforeAll(async () => {
-    token = await getToken('admin@pwt-migration.local', 'Admin@ProWinTech1') ?? '';
+    token = await getToken(ADMIN_USER, ADMIN_PASSWORD) ?? '';
   });
 
   it('GET /planning/:id/plans returns array', async () => {
@@ -288,7 +328,7 @@ describe('Error handling — 404 and bad input', () => {
   let token: string;
 
   beforeAll(async () => {
-    token = await getToken('admin@pwt-migration.local', 'Admin@ProWinTech1') ?? '';
+    token = await getToken(ADMIN_USER, ADMIN_PASSWORD) ?? '';
   });
 
   it('GET non-existent resource returns 404', async () => {

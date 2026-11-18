@@ -176,7 +176,7 @@ describe('GatewayService', () => {
     });
 
     it('should handle null sub/email/realm_access in payload and null body', async () => {
-      // req.path exactly equals /proxy/topology — after replace() returns '' → || '/' covers that branch
+      // req.path exactly equals /proxy/topology — forwarded as /topology (ADR-010)
       // payload.sub/email/realm_access all null → covers ?? '' and ?.roles ?? [] branches
       // body: null → covers req.body ? ... : '' branch
       const req = {
@@ -204,8 +204,9 @@ describe('GatewayService', () => {
 
       await service.proxyRequest('topology', req, resMock as any);
 
+      // ADR-010: the service segment is kept (/proxy/topology -> /topology)
       expect(mockAxiosRef.request).toHaveBeenCalledWith(
-        expect.objectContaining({ url: 'http://topology:3102/' }),
+        expect.objectContaining({ url: 'http://topology:3102/topology' }),
       );
       expect(req.headers['x-nf-user-id']).toBe('');
       expect(req.headers['x-nf-user-email']).toBe('');

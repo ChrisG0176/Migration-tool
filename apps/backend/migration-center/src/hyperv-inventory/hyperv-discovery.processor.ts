@@ -2,8 +2,7 @@ import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull'
 import { Logger } from '@nestjs/common';
 import { Job } from 'bull';
 import { MetricsService } from '@pwt-ms/metrics';
-import { HyperVInventoryService } from './hyperv-inventory.service';
-import { DiscoverHyperVDto } from './dto/discover-hyperv.dto';
+import { HyperVInventoryService, type HyperVDiscoveryJobData } from './hyperv-inventory.service';
 
 @Processor('hyperv-discovery')
 export class HyperVDiscoveryProcessor {
@@ -15,7 +14,7 @@ export class HyperVDiscoveryProcessor {
   ) {}
 
   @Process('discover-host')
-  async handleDiscover(job: Job<DiscoverHyperVDto>): Promise<{
+  async handleDiscover(job: Job<HyperVDiscoveryJobData>): Promise<{
     host: { id: string; hostname: string };
     vmsCount: number;
     clustersCount: number;
@@ -36,7 +35,7 @@ export class HyperVDiscoveryProcessor {
   }
 
   @OnQueueFailed()
-  onFailed(job: Job<DiscoverHyperVDto>, error: Error): void {
+  onFailed(job: Job<HyperVDiscoveryJobData>, error: Error): void {
     this.logger.error(
       `Hyper-V discovery job ${job.id} failed for host ${job.data?.host}: ${error.message}`,
     );
@@ -44,7 +43,7 @@ export class HyperVDiscoveryProcessor {
   }
 
   @OnQueueStalled()
-  onStalled(job: Job<DiscoverHyperVDto>): void {
+  onStalled(job: Job<HyperVDiscoveryJobData>): void {
     this.logger.warn(
       `Hyper-V discovery job ${job.id} for host ${job.data?.host} stalled and will be retried by Bull`,
     );

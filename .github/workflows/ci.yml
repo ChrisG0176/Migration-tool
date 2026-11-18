@@ -58,7 +58,10 @@ jobs:
         run: npm ci
       - name: Build packages
         run: npx turbo build --filter=./packages/*
+      - name: Check real-host guard is wired into Jest configs (ADR-009, M0-08)
+        run: node test/setup/check-guard-wiring.js
       - name: Run unit tests with coverage
+        # Unit tests run with test/setup/no-real-hosts.ts: any non-loopback connection fails the test.
         run: npx turbo run test:cov
         env:
           CI: true

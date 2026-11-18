@@ -10,6 +10,13 @@ import { NfLoggerService, AllExceptionsFilter } from '@pwt-ms/logger';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  // ADR-010: every route of a service starts with the service name, because
+  // the gateway forwards /proxy/<service>/<rest> as /<service>/<rest>.
+  // migration-center hosts several controllers, so they get a global prefix.
+  // health/readiness (packages/health) and metrics (packages/metrics) stay
+  // unprefixed: Docker healthchecks call http://localhost:3119/health and
+  // Prometheus scrapes migration-center:3119/metrics directly.
+  app.setGlobalPrefix('migration-center', { exclude: ['health', 'readiness', 'metrics'] });
   const logger = app.get(NfLoggerService);
   app.useLogger(logger);
   app.useGlobalFilters(new AllExceptionsFilter(logger));

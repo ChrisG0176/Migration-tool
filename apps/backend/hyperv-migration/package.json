@@ -89,6 +89,7 @@
     ],
     "coverageDirectory": "./coverage",
     "testEnvironment": "node",
+    "setupFilesAfterEnv": ["<rootDir>/../../../test/setup/no-real-hosts.ts"],
     "coverageThreshold": {
       "global": {
         "branches": 80,

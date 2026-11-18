@@ -11,6 +11,7 @@ export class StandaloneInventoryController {
   constructor(private readonly service: StandaloneInventoryService) {}
 
   @Post()
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Add or update a standalone server in the inventory' })
   upsert(
     @Query('migrationProjectId') migrationProjectId: string,
@@ -41,7 +42,7 @@ export class StandaloneInventoryController {
   }
 
   @Delete(':id')
-  @Roles('admin', 'engineer')
+  @Roles('admin')
   @ApiOperation({ summary: 'Remove a standalone server from inventory' })
   deleteServer(@Param('id') id: string) {
     return this.service.deleteServer(id);

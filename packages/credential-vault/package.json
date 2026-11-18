@@ -1,0 +1,30 @@
+{
+  "name": "@pwt-ms/credential-vault",
+  "version": "1.0.0",
+  "description": "AES-256-GCM envelope encryption with versioned master keys for ProWinTech Migration Suite credentials (ADR-004)",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "test": "jest",
+    "test:cov": "jest --coverage"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "@types/node": "^20.0.0",
+    "jest": "^29.0.0",
+    "ts-jest": "^29.0.0",
+    "@types/jest": "^29.5.0"
+  },
+  "jest": {
+    "moduleFileExtensions": ["js", "json", "ts"],
+    "roots": ["<rootDir>/src"],
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": { "^.+\\.(t|j)s$": ["ts-jest", { "tsconfig": { "moduleResolution": "node" } }] },
+    "collectCoverageFrom": ["src/**/*.(t|j)s", "!src/__tests__/**", "!src/index.ts"],
+    "coverageDirectory": "./coverage",
+    "testEnvironment": "node",
+    "coverageThreshold": { "global": { "statements": 90, "branches": 85, "functions": 90, "lines": 90 } }
+  }
+}

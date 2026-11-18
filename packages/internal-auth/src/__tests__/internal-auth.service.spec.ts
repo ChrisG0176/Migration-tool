@@ -8,6 +8,7 @@ import {
   INTERNAL_HEADER_SERVICE,
   INTERNAL_HEADER_NONCE,
   SIGNATURE_MAX_AGE_MS,
+  INTERNAL_AUTH_VERIFIED,
 } from '../internal-auth.constants';
 
 const TEST_SECRET = 'test-secret-32-chars-minimum-len';
@@ -153,11 +154,38 @@ describe('InternalAuthService', () => {
       expect(await service.verifyRequest('GET', '/test', '', headers as unknown as Record<string, string>)).toBe(false);
     });
 
-    it('fails open (allows the request) if PWT_MS_REDIS_URL is set but unreachable', async () => {
+    it('degrades to the in-process nonce cache (still accepts first use) if PWT_MS_REDIS_URL is set but unreachable', async () => {
       mockConfig.get.mockReturnValueOnce('redis://localhost:6399/0'); // unreachable on purpose
       const headers = service.signRequest('GET', '/api/test', '', 'gateway');
       const result = await service.verifyRequest('GET', '/api/test', '', headers as unknown as Record<string, string>);
       expect(result).toBe(true);
+    });
+
+    it('replay protection without Redis: the same signed request is rejected the second time', async () => {
+      const headers = service.signRequest('POST', '/svc/internal/x', '{"a":1}', 'planning');
+      const h = headers as unknown as Record<string, string>;
+      expect(await service.verifyRequest('POST', '/svc/internal/x', '{"a":1}', h)).toBe(true);
+      expect(await service.verifyRequest('POST', '/svc/internal/x', '{"a":1}', h)).toBe(false);
+    });
+
+    it('replay protection: a replay after Redis became unreachable is still rejected by the in-process cache', async () => {
+      const headers = service.signRequest('GET', '/svc/internal/y', '', 'planning');
+      const h = headers as unknown as Record<string, string>;
+      mockConfig.get.mockReturnValueOnce('redis://localhost:6399/0');
+      expect(await service.verifyRequest('GET', '/svc/internal/y', '', h)).toBe(true);
+      mockConfig.get.mockReturnValueOnce('redis://localhost:6399/0');
+      expect(await service.verifyRequest('GET', '/svc/internal/y', '', h)).toBe(false);
+    });
+
+    it('rejects a timestamp that is not a plain integer', async () => {
+      const headers = service.signRequest('GET', '/test', '', 'svc');
+      headers[INTERNAL_HEADER_TIMESTAMP] = `${Date.now()}.5`;
+      expect(await service.verifyRequest('GET', '/test', '', headers as unknown as Record<string, string>)).toBe(false);
+    });
+
+    it('rejects when query string differs from the signed one (path includes query)', async () => {
+      const headers = service.signRequest('GET', '/svc/internal/x?id=1', '', 'svc');
+      expect(await service.verifyRequest('GET', '/svc/internal/x?id=2', '', headers as unknown as Record<string, string>)).toBe(false);
     });
 
     describe('nonce replay rejection (mocked Redis)', () => {
@@ -200,5 +228,58 @@ describe('InternalAuthService', () => {
       });
     });
   });
-});
+  describe('verifyIncomingRequest()', () => {
+    function signedReq(method: string, originalUrl: string, body: unknown, caller = 'planning') {
+      const signedBody = body === undefined || (typeof body === 'object' && body !== null && !Array.isArray(body) && Object.keys(body).length === 0)
+        ? ''
+        : JSON.stringify(body);
+      const headers = service.signRequest(method, originalUrl, signedBody, caller) as unknown as Record<string, string>;
+      return { method, originalUrl, headers, body };
+    }
 
+    it('accepts a signed request, marks it verified (non-enumerable) and exposes the caller', async () => {
+      const req = signedReq('POST', '/migration-center/internal/x?y=1', { a: 1 });
+      expect(await service.verifyIncomingRequest(req)).toBe(true);
+      expect(InternalAuthService.isVerified(req)).toBe(true);
+      expect(InternalAuthService.getCaller(req)).toBe('planning');
+      expect(Object.keys(req)).not.toContain(String(INTERNAL_AUTH_VERIFIED));
+      expect(JSON.stringify(req)).not.toContain('verified');
+    });
+
+    it('is idempotent per request: second call returns true without consuming the nonce again', async () => {
+      const req = signedReq('GET', '/svc/internal/a', {});
+      expect(await service.verifyIncomingRequest(req)).toBe(true);
+      const spy = jest.spyOn(service, 'verifyRequest');
+      expect(await service.verifyIncomingRequest(req)).toBe(true);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('treats Express GET body {} the same as an empty signed body', async () => {
+      const headers = service.signRequest('GET', '/svc/internal/a', '', 'planning') as unknown as Record<string, string>;
+      expect(await service.verifyIncomingRequest({ method: 'GET', originalUrl: '/svc/internal/a', headers, body: {} })).toBe(true);
+    });
+
+    it('rejects a gateway-signed request even when the signature is valid', async () => {
+      const req = signedReq('GET', '/svc/internal/a', {}, 'gateway');
+      expect(await service.verifyIncomingRequest(req)).toBe(false);
+      expect(InternalAuthService.isVerified(req)).toBe(false);
+    });
+
+    it('rejects an unsigned request', async () => {
+      const req = { method: 'GET', originalUrl: '/svc/internal/a', headers: {}, body: {} };
+      expect(await service.verifyIncomingRequest(req)).toBe(false);
+      expect(InternalAuthService.getCaller(req)).toBeUndefined();
+    });
+
+    it('rejects a tampered body', async () => {
+      const req = signedReq('POST', '/svc/internal/a', { amount: 1 });
+      req.body = { amount: 2 };
+      expect(await service.verifyIncomingRequest(req)).toBe(false);
+    });
+
+    it('falls back to req.url when originalUrl is absent', async () => {
+      const headers = service.signRequest('GET', '/svc/internal/a', '', 'planning') as unknown as Record<string, string>;
+      expect(await service.verifyIncomingRequest({ method: 'GET', url: '/svc/internal/a', headers })).toBe(true);
+    });
+  });
+});

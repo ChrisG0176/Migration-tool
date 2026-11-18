@@ -7,6 +7,12 @@ import { Queue } from 'bull';
 import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.entity';
 import { CreateHyperVPlanDto } from './dto/create-hyperv-plan.dto';
 
+/** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
+export const JOB_RETENTION = {
+  removeOnComplete: { age: 24 * 3600, count: 1000 },
+  removeOnFail: { age: 7 * 24 * 3600 },
+} as const;
+
 @Injectable()
 export class HyperVMigrationService {
   private readonly logger = new Logger(HyperVMigrationService.name);
@@ -50,6 +56,7 @@ export class HyperVMigrationService {
     const job = await this.migrationQueue.add('execute-plan', { planId }, {
       attempts: 3,
       backoff: { type: 'exponential', delay: 5000 },
+      ...JOB_RETENTION,
     });
     this.logger.log(`Hyper-V migration plan ${planId} queued for execution, jobId=${job.id}`);
     return { jobId: String(job.id) };
