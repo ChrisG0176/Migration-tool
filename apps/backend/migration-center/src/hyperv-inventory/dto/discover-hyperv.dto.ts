@@ -1,30 +1,34 @@
-import { IsString, IsOptional, IsNumber, IsBoolean, IsUUID } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, IsUUID, IsIn, IsInt, Min, Max, MaxLength, Matches } from 'class-validator';
+import { HOST_ADDRESS_PATTERN, WINRM_SCHEMES, type WinRmScheme } from './host.dto';
 
 /**
- * Hyper-V discovery request (M0-05 / ADR-004).
+ * @deprecated Legacy request of `POST /hyperv-inventory/discover` and `/discover/sync` (kept for
+ * one release, IMPLEMENTATION_PLAN §4a). Use `POST /hosts` + `POST /hosts/:id/discover`.
  *
- * Carries a `credentialId` (managed credential of kind `winrm`) instead of
- * username/password/domain. The secret is resolved in-process by CredentialsService
- * right before the WinRM connection, so neither the request log nor the Bull job
- * payload in Redis ever contains it.
+ * Carries a `credentialId` (managed credential of kind `winrm`), never a secret (M0-05). The
+ * wrapper registers the host if needed (role `source`) and then discovers it.
  */
 export class DiscoverHyperVDto {
-  @IsString()
+  @IsUUID()
   migrationProjectId!: string;
 
   @IsString()
+  @MaxLength(255)
+  @Matches(HOST_ADDRESS_PATTERN, { message: 'host must be a host name or IP address (no scheme, port or path)' })
   host!: string;
 
   @IsUUID()
   credentialId!: string;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
   winrmPort?: number;
 
   @IsOptional()
-  @IsString()
-  winrmScheme?: 'http' | 'https';
+  @IsIn(WINRM_SCHEMES as unknown as string[])
+  winrmScheme?: WinRmScheme;
 
   @IsOptional()
   @IsBoolean()

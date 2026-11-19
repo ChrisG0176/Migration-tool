@@ -1,10 +1,12 @@
 // packages/logger pulls uuid (incomplete local install); only the DI token is needed here (via @pwt-ms/audit).
 jest.mock('@pwt-ms/logger', () => ({ NfLoggerService: class NfLoggerService {} }));
-// M0-07 / ADR-011: RBAC metadata on every mutating handler of HyperVInventoryController.
-// viewer = read-only; engineer = create/update/discover/plan/run/execute; admin = engineer + delete/approve/cutover.
+// M0-07 / ADR-011 / M1-06: RBAC metadata on every mutating handler of HyperVInventoryController.
+// viewer = read-only; engineer = register/update/test/discover; admin = engineer + delete.
 // RolesGuard grants access if the user has ANY listed role, so 'admin' is listed explicitly.
+// Matrix mirrored in docs/implementation/PRODUCTION_READINESS.md.
 jest.mock('@pwt-ms/discovery-adapters', () => ({
-  HyperVAdapter: jest.fn(() => ({ inventory: jest.fn() })),
+  ...jest.requireActual('@pwt-ms/discovery-adapters/dist/errors'),
+  ...jest.requireActual('@pwt-ms/discovery-adapters/dist/adapters/hyperv.adapter'),
 }));
 
 import 'reflect-metadata';
@@ -22,11 +24,16 @@ const MUTATING = new Set<RequestMethod>([
 ]);
 
 const EXPECTED_ROLES: Record<string, string[]> = {
+  registerHost: ['admin', 'engineer'],
+  updateHost: ['admin', 'engineer'],
+  deleteHost: ['admin'],
+  testConnection: ['admin', 'engineer'],
+  discoverHost: ['admin', 'engineer'],
   discover: ['admin', 'engineer'],
   discoverSync: ['admin', 'engineer'],
 };
 
-describe('HyperVInventoryController RBAC (M0-07)', () => {
+describe('HyperVInventoryController RBAC (M0-07, M1-06)', () => {
   const reflector = new Reflector();
   const proto = HyperVInventoryController.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
   const handlers = Object.getOwnPropertyNames(proto).filter(
@@ -51,7 +58,12 @@ describe('HyperVInventoryController RBAC (M0-07)', () => {
     }
   });
 
+  it('host delete is admin-only', () => {
+    expect(reflector.get<string[]>(ROLES_KEY, proto.deleteHost!)).toEqual(['admin']);
+  });
+
   it('read handlers stay open to every authenticated role', () => {
+    expect(reads.sort()).toEqual(['getClusters', 'getHost', 'getRun', 'getVm', 'listHosts', 'listRuns', 'listSwitches', 'listVms']);
     for (const name of reads) {
       expect(reflector.get<string[]>(ROLES_KEY, proto[name]!)).toBeUndefined();
     }

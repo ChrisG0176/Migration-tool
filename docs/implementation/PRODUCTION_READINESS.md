@@ -30,8 +30,13 @@ Paths are shown as the service sees them. `migration-center` routes get the `/mi
 
 | Service | Method | Path | Handler | Required roles | Change in M0-07 |
 |---|---|---|---|---|---|
-| migration-center | POST | `/hyperv-inventory/discover` | `HyperVInventoryController.discover` | admin, engineer | added |
-| migration-center | POST | `/hyperv-inventory/discover/sync` | `HyperVInventoryController.discoverSync` | admin, engineer | added |
+| migration-center | POST | `/hyperv-inventory/discover` | `HyperVInventoryController.discover` | admin, engineer | added (deprecated wrapper since M1-06) |
+| migration-center | POST | `/hyperv-inventory/discover/sync` | `HyperVInventoryController.discoverSync` | admin, engineer | added (deprecated wrapper since M1-06) |
+| migration-center | POST | `/hyperv-inventory/hosts` | `HyperVInventoryController.registerHost` | admin, engineer | added (M1-06) |
+| migration-center | PATCH | `/hyperv-inventory/hosts/:id` | `HyperVInventoryController.updateHost` | admin, engineer | added (M1-06) |
+| migration-center | DELETE | `/hyperv-inventory/hosts/:id` | `HyperVInventoryController.deleteHost` | admin | added (M1-06) |
+| migration-center | POST | `/hyperv-inventory/hosts/:id/test-connection` | `HyperVInventoryController.testConnection` | admin, engineer | added (M1-06) |
+| migration-center | POST | `/hyperv-inventory/hosts/:id/discover` | `HyperVInventoryController.discoverHost` | admin, engineer | added (M1-06) |
 | migration-center | POST | `/migration-projects` | `MigrationProjectController.create` | admin, engineer | added |
 | migration-center | PATCH | `/migration-projects/:id/status` | `MigrationProjectController.updateStatus` | admin, engineer | unchanged |
 | migration-center | POST | `/migration-projects/:id/phases/:phase/advance` | `MigrationProjectController.advancePhase` | admin, engineer | unchanged |

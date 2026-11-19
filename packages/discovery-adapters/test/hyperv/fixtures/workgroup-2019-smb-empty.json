@@ -1,0 +1,86 @@
+{
+  "_fixture": "synthetic — replace with sanitised lab recording in M1-08",
+  "scenario": "Workgroup (non-domain) Windows Server 2019 host with no VMs and no switches; default VM/VHD paths on an SMB share (capacity unknown → null); Get-VMHostSupportedVersion and Get-VMMigrationNetwork failed (host warnings, values null/empty).",
+  "host": { "hostname": "hv-wg01", "addresses": ["192.168.50.10"] },
+  "outputs": {
+    "hyperv.host": {
+      "Script": "hyperv.host",
+      "HyperV": { "Available": true },
+      "ComputerSystem": { "Name": "HV-WG01", "DNSHostName": "hv-wg01", "Domain": "WORKGROUP", "PartOfDomain": false, "TotalPhysicalMemory": 68719476736 },
+      "OperatingSystem": { "Caption": "Microsoft Windows Server 2019 Standard", "BuildNumber": "17763", "Version": "10.0.17763", "FreePhysicalMemoryKB": 50331648 },
+      "Processors": [ { "Name": "Intel(R) Xeon(R) E-2236 CPU @ 3.40GHz", "NumberOfCores": 6, "NumberOfLogicalProcessors": 12 } ],
+      "NumaNodeCount": 1,
+      "VMHost": {
+        "VirtualMachineMigrationEnabled": false,
+        "VirtualMachineMigrationAuthenticationType": "CredSSP",
+        "MaximumVirtualMachineMigrations": 2,
+        "UseAnyNetworkForMigration": false,
+        "VirtualMachinePath": "\\\\fs01\\hyperv$\\VMs",
+        "VirtualHardDiskPath": "\\\\fs01\\hyperv$\\VHDs"
+      },
+      "MigrationNetworks": null,
+      "SupportedVersions": null,
+      "VmmsVersion": "10.0.17763.5576",
+      "ClusterName": null,
+      "Warnings": [
+        { "Section": "migration-networks", "Message": "The operation on computer 'HV-WG01' failed: The WS-Management service cannot process the request." },
+        { "Section": "supported-versions", "Message": "The operation on computer 'HV-WG01' failed: The WS-Management service cannot process the request." }
+      ]
+    },
+    "hyperv.storage": {
+      "Script": "hyperv.storage",
+      "VirtualMachinePath": "\\\\fs01\\hyperv$\\VMs",
+      "VirtualHardDiskPath": "\\\\fs01\\hyperv$\\VHDs",
+      "Clustered": false,
+      "Volumes": [ { "Name": "C:\\", "Label": null, "FileSystem": "NTFS", "Capacity": 107374182400, "FreeSpace": 53687091200 } ],
+      "ClusterSharedVolumes": [],
+      "Warnings": []
+    },
+    "hyperv.switches": { "Script": "hyperv.switches", "Switches": [] },
+    "hyperv.vms": { "Script": "hyperv.vms", "VMs": [], "Warnings": [] },
+    "hyperv.vm-firmware": { "Script": "hyperv.vm-firmware", "VMs": [], "Warnings": [] },
+    "hyperv.vm-disks": { "Script": "hyperv.vm-disks", "VMs": [] },
+    "hyperv.vm-nics": { "Script": "hyperv.vm-nics", "VMs": [] },
+    "hyperv.vm-guest": { "Script": "hyperv.vm-guest", "Kvp": [], "Error": null }
+  },
+  "expected": {
+    "schemaVersion": 1,
+    "scriptVersion": "hyperv-discovery/2026-11-18.1",
+    "host": {
+      "hostname": "hv-wg01",
+      "fqdn": null,
+      "osCaption": "Microsoft Windows Server 2019 Standard",
+      "osBuild": "17763",
+      "cpuModel": "Intel(R) Xeon(R) E-2236 CPU @ 3.40GHz",
+      "cpuSockets": 1,
+      "cpuCoresPerSocket": 6,
+      "cpuLogicalProcessors": 12,
+      "totalRamGb": 64,
+      "freeRamGb": 48,
+      "numaNodes": 1,
+      "hypervVersion": "10.0.17763.5576",
+      "clusterName": null,
+      "capabilities": {
+        "liveMigrationEnabled": false,
+        "liveMigrationAuthType": "CredSSP",
+        "maxSimultaneousLiveMigrations": 2,
+        "useAnyNetworkForMigration": false,
+        "migrationNetworks": [],
+        "supportedVmConfigVersions": [],
+        "defaultVmConfigVersion": null,
+        "defaultVirtualMachinePath": "\\\\fs01\\hyperv$\\VMs",
+        "defaultVirtualHardDiskPath": "\\\\fs01\\hyperv$\\VHDs"
+      },
+      "storage": [
+        { "name": "C:\\", "path": "C:\\", "type": "Local", "totalGb": 100, "freeGb": 50 },
+        { "name": "\\\\fs01\\hyperv$", "path": "\\\\fs01\\hyperv$", "type": "SMB", "totalGb": null, "freeGb": null }
+      ]
+    },
+    "switches": [],
+    "vms": [],
+    "warnings": [
+      { "scope": "host", "ref": null, "message": "migration-networks: The operation on computer 'HV-WG01' failed: The WS-Management service cannot process the request." },
+      { "scope": "host", "ref": null, "message": "supported-versions: The operation on computer 'HV-WG01' failed: The WS-Management service cannot process the request." }
+    ]
+  }
+}

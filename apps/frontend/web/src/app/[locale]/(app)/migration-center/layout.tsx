@@ -8,15 +8,19 @@ import { clsx } from 'clsx';
 const TABS = [
   { key: 'dashboard', href: '/migration-center/dashboard' },
   { key: 'discovery', href: '/migration-center/discovery' },
+  { key: 'hosts', href: '/migration-center/hosts', ns: 'hyperv' },
+  { key: 'vms', href: '/migration-center/vms', ns: 'hyperv' },
+  { key: 'credentials', href: '/migration-center/credentials', ns: 'hyperv' },
   { key: 'projects', href: '/migration-center/projects' },
   { key: 'validation', href: '/migration-center/validation' },
   { key: 'monitoring', href: '/migration-center/monitoring' },
   { key: 'reports', href: '/migration-center/reports' },
   { key: 'wizard', href: '/migration-center/wizard' },
-] as const;
+] as const satisfies readonly { key: string; href: string; ns?: 'hyperv' }[];
 
 export default function MigrationCenterLayout({ children }: { children: React.ReactNode }) {
   const t = useTranslations('migrationCenter');
+  const tNav = useTranslations('hyperv.nav');
   const locale = useLocale();
   const pathname = usePathname();
 
@@ -41,7 +45,7 @@ export default function MigrationCenterLayout({ children }: { children: React.Re
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200',
               )}
             >
-              {t(tab.key)}
+              {'ns' in tab ? tNav(tab.key) : t(tab.key)}
             </Link>
           );
         })}

@@ -1,0 +1,185 @@
+{
+  "_fixture": "synthetic — replace with sanitised lab recording in M1-08",
+  "scenario": "Windows Server 2019 failover-cluster node with two CSVs, Kerberos live migration on two migration networks, one converged switch. VMs: clustered Gen2 on CSV with a trunk VLAN (dc01); clustered Gen1 replica, off, whose Get-VMProcessor and Get-VMSnapshot failed (ws12 → warnings, processorCompatibilityMode null, checkpointCount null).",
+  "host": { "hostname": "hvc-n1.corp.example", "addresses": ["10.10.0.21"] },
+  "outputs": {
+    "hyperv.host": {
+      "Script": "hyperv.host",
+      "HyperV": { "Available": true },
+      "ComputerSystem": { "Name": "HVC-N1", "DNSHostName": "hvc-n1", "Domain": "corp.example", "PartOfDomain": true, "TotalPhysicalMemory": 412316860416 },
+      "OperatingSystem": { "Caption": "Microsoft Windows Server 2019 Datacenter", "BuildNumber": "17763", "Version": "10.0.17763", "FreePhysicalMemoryKB": 134217728 },
+      "Processors": [
+        { "Name": "AMD EPYC 7302 16-Core Processor                ", "NumberOfCores": 16, "NumberOfLogicalProcessors": 32 },
+        { "Name": "AMD EPYC 7302 16-Core Processor                ", "NumberOfCores": 16, "NumberOfLogicalProcessors": 32 }
+      ],
+      "NumaNodeCount": 2,
+      "VMHost": {
+        "VirtualMachineMigrationEnabled": true,
+        "VirtualMachineMigrationAuthenticationType": "Kerberos",
+        "MaximumVirtualMachineMigrations": 4,
+        "UseAnyNetworkForMigration": false,
+        "VirtualMachinePath": "C:\\ClusterStorage\\Volume1\\Hyper-V",
+        "VirtualHardDiskPath": "C:\\ClusterStorage\\Volume1\\Hyper-V\\Virtual Hard Disks"
+      },
+      "MigrationNetworks": ["10.10.50.0/24", "10.10.51.0/24"],
+      "SupportedVersions": [
+        { "Version": "5.0", "IsDefault": false }, { "Version": "6.2", "IsDefault": false }, { "Version": "7.0", "IsDefault": false },
+        { "Version": "7.1", "IsDefault": false }, { "Version": "8.0", "IsDefault": false }, { "Version": "8.1", "IsDefault": false },
+        { "Version": "8.2", "IsDefault": false }, { "Version": "8.3", "IsDefault": false }, { "Version": "9.0", "IsDefault": true }
+      ],
+      "VmmsVersion": "10.0.17763.5576",
+      "ClusterName": "HVCLUSTER01",
+      "Warnings": []
+    },
+    "hyperv.storage": {
+      "Script": "hyperv.storage",
+      "VirtualMachinePath": "C:\\ClusterStorage\\Volume1\\Hyper-V",
+      "VirtualHardDiskPath": "C:\\ClusterStorage\\Volume1\\Hyper-V\\Virtual Hard Disks",
+      "Clustered": true,
+      "Volumes": [
+        { "Name": "C:\\", "Label": "OS", "FileSystem": "NTFS", "Capacity": 214748364800, "FreeSpace": 107374182400 }
+      ],
+      "ClusterSharedVolumes": [
+        { "Name": "Cluster Disk 2", "Path": "C:\\ClusterStorage\\Volume1", "Size": 4398046511104, "FreeSpace": 2199023255552 },
+        { "Name": "Cluster Disk 3", "Path": "C:\\ClusterStorage\\Volume2", "Size": 2199023255552, "FreeSpace": 1649267441664 }
+      ],
+      "Warnings": []
+    },
+    "hyperv.switches": {
+      "Script": "hyperv.switches",
+      "Switches": { "Name": "ConvergedSwitch", "SwitchType": "External", "NetAdapterInterfaceDescription": "Microsoft Network Adapter Multiplexor Driver", "AllowManagementOS": true, "BandwidthReservationMode": "Weight" }
+    },
+    "hyperv.vms": {
+      "Script": "hyperv.vms",
+      "VMs": [
+        { "VMId": "7c9e6679-7425-40de-944b-e07fc1f90a01", "Name": "dc01", "State": "Running", "Generation": 2, "Version": "9.0", "ProcessorCount": 2, "DynamicMemoryEnabled": false, "MemoryAssigned": 4294967296, "MemoryStartup": 4294967296, "MemoryDemand": 1610612736, "MemoryMinimum": 536870912, "MemoryMaximum": 1099511627776, "UptimeSeconds": 1209600.5, "IntegrationServicesVersion": "10.0.17763.1", "ReplicationMode": "None", "ReplicationHealth": "NotApplicable", "IsClustered": true, "CompatibilityForMigrationEnabled": false, "SnapshotCount": 0 },
+        { "VMId": "7c9e6679-7425-40de-944b-e07fc1f90a02", "Name": "ws12", "State": "Off", "Generation": 1, "Version": "8.0", "ProcessorCount": 2, "DynamicMemoryEnabled": false, "MemoryAssigned": 0, "MemoryStartup": 2147483648, "MemoryDemand": 0, "MemoryMinimum": 536870912, "MemoryMaximum": 1099511627776, "UptimeSeconds": 0, "IntegrationServicesVersion": "6.3.9600.18692", "ReplicationMode": "Replica", "ReplicationHealth": "Normal", "IsClustered": true, "CompatibilityForMigrationEnabled": null, "SnapshotCount": null }
+      ],
+      "Warnings": [
+        { "VMId": "7c9e6679-7425-40de-944b-e07fc1f90a02", "Section": "processor", "Message": "Hyper-V was unable to find a virtual machine with name \"ws12\"." },
+        { "VMId": "7c9e6679-7425-40de-944b-e07fc1f90a02", "Section": "checkpoints", "Message": "The operation cannot be performed while the object is in use." }
+      ]
+    },
+    "hyperv.vm-firmware": {
+      "Script": "hyperv.vm-firmware",
+      "VMs": [
+        { "VMId": "7c9e6679-7425-40de-944b-e07fc1f90a01", "Generation": 2, "Firmware": { "SecureBoot": "On", "SecureBootTemplate": "MicrosoftWindows", "BootOrder": [
+          { "BootType": "Drive", "Name": "Hard Drive", "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 0, "FirmwarePath": null }
+        ] }, "TpmEnabled": false, "BiosStartupOrder": null },
+        { "VMId": "7c9e6679-7425-40de-944b-e07fc1f90a02", "Generation": 1, "Firmware": null, "TpmEnabled": null, "BiosStartupOrder": ["IDE", "CD", "LegacyNetworkAdapter", "Floppy"] }
+      ],
+      "Warnings": []
+    },
+    "hyperv.vm-disks": {
+      "Script": "hyperv.vm-disks",
+      "VMs": [
+        { "VMId": "7c9e6679-7425-40de-944b-e07fc1f90a01", "Error": null, "Disks": [
+          { "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 0, "Path": "C:\\ClusterStorage\\Volume1\\Hyper-V\\Virtual Hard Disks\\dc01.vhdx", "DiskNumber": null, "PhysicalSize": null, "Error": null,
+            "Vhd": { "VhdFormat": "VHDX", "VhdType": "Dynamic", "Size": 64424509440, "FileSize": 19327352832, "ParentPath": "" } }
+        ] },
+        { "VMId": "7c9e6679-7425-40de-944b-e07fc1f90a02", "Error": null, "Disks": [
+          { "ControllerType": "IDE", "ControllerNumber": 0, "ControllerLocation": 0, "Path": "C:\\ClusterStorage\\Volume2\\Replica\\ws12.vhdx", "DiskNumber": null, "PhysicalSize": null, "Error": null,
+            "Vhd": { "VhdFormat": "VHDX", "VhdType": "Fixed", "Size": 53687091200, "FileSize": 53691285504, "ParentPath": null } }
+        ] }
+      ]
+    },
+    "hyperv.vm-nics": {
+      "Script": "hyperv.vm-nics",
+      "VMs": [
+        { "VMId": "7c9e6679-7425-40de-944b-e07fc1f90a01", "Error": null, "Adapters": [
+          { "Name": "Network Adapter", "SwitchName": "ConvergedSwitch", "MacAddress": "00155D320A01", "DynamicMacAddressEnabled": false, "IPAddresses": ["10.10.10.5", "fe80::5d2:1c4e:9a0b:1"], "Error": null,
+            "Vlan": { "OperationMode": "Trunk", "AccessVlanId": 0, "NativeVlanId": 10, "PrimaryVlanId": 0 } }
+        ] },
+        { "VMId": "7c9e6679-7425-40de-944b-e07fc1f90a02", "Error": null, "Adapters": [
+          { "Name": "Network Adapter", "SwitchName": "ConvergedSwitch", "MacAddress": "00155D320A02", "DynamicMacAddressEnabled": true, "IPAddresses": [], "Error": null,
+            "Vlan": { "OperationMode": "Access", "AccessVlanId": 40, "NativeVlanId": 0, "PrimaryVlanId": 0 } }
+        ] }
+      ]
+    },
+    "hyperv.vm-guest": {
+      "Script": "hyperv.vm-guest",
+      "Error": null,
+      "Kvp": [
+        { "VMId": "7C9E6679-7425-40DE-944B-E07FC1F90A01", "Items": [
+          "<INSTANCE CLASSNAME=\"Msvm_KvpExchangeDataItem\"><PROPERTY NAME=\"Data\" TYPE=\"string\"><VALUE>Windows Server 2019 Standard</VALUE></PROPERTY><PROPERTY NAME=\"Name\" TYPE=\"string\"><VALUE>OSName</VALUE></PROPERTY><PROPERTY NAME=\"Source\" TYPE=\"uint16\"><VALUE>2</VALUE></PROPERTY></INSTANCE>",
+          "<INSTANCE CLASSNAME=\"Msvm_KvpExchangeDataItem\"><PROPERTY NAME=\"Data\" TYPE=\"string\"><VALUE>10.0.17763</VALUE></PROPERTY><PROPERTY NAME=\"Name\" TYPE=\"string\"><VALUE>OSVersion</VALUE></PROPERTY><PROPERTY NAME=\"Source\" TYPE=\"uint16\"><VALUE>2</VALUE></PROPERTY></INSTANCE>"
+        ] }
+      ]
+    }
+  },
+  "expected": {
+    "schemaVersion": 1,
+    "scriptVersion": "hyperv-discovery/2026-11-18.1",
+    "host": {
+      "hostname": "hvc-n1",
+      "fqdn": "hvc-n1.corp.example",
+      "osCaption": "Microsoft Windows Server 2019 Datacenter",
+      "osBuild": "17763",
+      "cpuModel": "AMD EPYC 7302 16-Core Processor",
+      "cpuSockets": 2,
+      "cpuCoresPerSocket": 16,
+      "cpuLogicalProcessors": 64,
+      "totalRamGb": 384,
+      "freeRamGb": 128,
+      "numaNodes": 2,
+      "hypervVersion": "10.0.17763.5576",
+      "clusterName": "HVCLUSTER01",
+      "capabilities": {
+        "liveMigrationEnabled": true,
+        "liveMigrationAuthType": "Kerberos",
+        "maxSimultaneousLiveMigrations": 4,
+        "useAnyNetworkForMigration": false,
+        "migrationNetworks": ["10.10.50.0/24", "10.10.51.0/24"],
+        "supportedVmConfigVersions": ["5.0", "6.2", "7.0", "7.1", "8.0", "8.1", "8.2", "8.3", "9.0"],
+        "defaultVmConfigVersion": "9.0",
+        "defaultVirtualMachinePath": "C:\\ClusterStorage\\Volume1\\Hyper-V",
+        "defaultVirtualHardDiskPath": "C:\\ClusterStorage\\Volume1\\Hyper-V\\Virtual Hard Disks"
+      },
+      "storage": [
+        { "name": "OS", "path": "C:\\", "type": "Local", "totalGb": 200, "freeGb": 100 },
+        { "name": "Cluster Disk 2", "path": "C:\\ClusterStorage\\Volume1", "type": "CSV", "totalGb": 4096, "freeGb": 2048 },
+        { "name": "Cluster Disk 3", "path": "C:\\ClusterStorage\\Volume2", "type": "CSV", "totalGb": 2048, "freeGb": 1536 }
+      ]
+    },
+    "switches": [
+      { "name": "ConvergedSwitch", "switchType": "External", "netAdapterDescription": "Microsoft Network Adapter Multiplexor Driver", "allowManagementOs": true, "bandwidthReservationMode": "Weight" }
+    ],
+    "vms": [
+      {
+        "vmId": "7c9e6679-7425-40de-944b-e07fc1f90a01", "vmName": "dc01", "state": "running",
+        "firmware": { "generation": 2, "secureBootEnabled": true, "secureBootTemplate": "MicrosoftWindows", "tpmEnabled": false, "bootOrder": ["Hard Drive (SCSI 0:0)"] },
+        "configurationVersion": "9.0", "cpuCount": 2, "processorCompatibilityMode": false, "dynamicMemoryEnabled": false,
+        "memoryAssignedGb": 4, "memoryStartupGb": 4, "memoryDemandGb": 1.5, "memoryMinimumGb": null, "memoryMaximumGb": null,
+        "uptimeSeconds": 1209600, "integrationServicesVersion": "10.0.17763.1", "checkpointCount": 0,
+        "replicationState": "not-replicating", "replicationHealth": "NotApplicable", "isClustered": true,
+        "guestOsName": "Windows Server 2019 Standard", "guestOsVersion": "10.0.17763",
+        "disks": [
+          { "controllerType": "SCSI", "controllerNumber": 0, "controllerLocation": 0, "path": "C:\\ClusterStorage\\Volume1\\Hyper-V\\Virtual Hard Disks\\dc01.vhdx", "isPassThrough": false, "format": "VHDX", "vhdType": "Dynamic", "virtualSizeGb": 60, "fileSizeGb": 18, "parentPath": null }
+        ],
+        "nics": [
+          { "name": "Network Adapter", "switchName": "ConvergedSwitch", "macAddress": "00155D320A01", "isStaticMac": true, "vlanMode": "Trunk", "vlanId": 10, "ipAddresses": ["10.10.10.5", "fe80::5d2:1c4e:9a0b:1"] }
+        ]
+      },
+      {
+        "vmId": "7c9e6679-7425-40de-944b-e07fc1f90a02", "vmName": "ws12", "state": "off",
+        "firmware": { "generation": 1, "secureBootEnabled": null, "secureBootTemplate": null, "tpmEnabled": null, "bootOrder": ["IDE", "CD", "LegacyNetworkAdapter", "Floppy"] },
+        "configurationVersion": "8.0", "cpuCount": 2, "processorCompatibilityMode": null, "dynamicMemoryEnabled": false,
+        "memoryAssignedGb": 0, "memoryStartupGb": 2, "memoryDemandGb": 0, "memoryMinimumGb": null, "memoryMaximumGb": null,
+        "uptimeSeconds": 0, "integrationServicesVersion": "6.3.9600.18692", "checkpointCount": null,
+        "replicationState": "replica", "replicationHealth": "Normal", "isClustered": true,
+        "guestOsName": null, "guestOsVersion": null,
+        "disks": [
+          { "controllerType": "IDE", "controllerNumber": 0, "controllerLocation": 0, "path": "C:\\ClusterStorage\\Volume2\\Replica\\ws12.vhdx", "isPassThrough": false, "format": "VHDX", "vhdType": "Fixed", "virtualSizeGb": 50, "fileSizeGb": 50, "parentPath": null }
+        ],
+        "nics": [
+          { "name": "Network Adapter", "switchName": "ConvergedSwitch", "macAddress": "00155D320A02", "isStaticMac": false, "vlanMode": "Access", "vlanId": 40, "ipAddresses": [] }
+        ]
+      }
+    ],
+    "warnings": [
+      { "scope": "vm", "ref": "7c9e6679-7425-40de-944b-e07fc1f90a02", "message": "ws12: processor: Hyper-V was unable to find a virtual machine with name \"ws12\"." },
+      { "scope": "vm", "ref": "7c9e6679-7425-40de-944b-e07fc1f90a02", "message": "ws12: checkpoints: The operation cannot be performed while the object is in use." },
+      { "scope": "vm", "ref": "7c9e6679-7425-40de-944b-e07fc1f90a02", "message": "ws12: checkpoint count could not be read; reported as null" }
+    ]
+  }
+}

@@ -12,6 +12,11 @@
 // everything); and after reapply, the table is back and recorded as
 // applied again.
 //
+// Alter-only migrations (no CREATE TABLE, e.g. a column made NULLable) are
+// tested against the first table they ALTER: after revert that table must
+// still exist and keep its seed row (down() must fill/convert data, not drop
+// it); after reapply it must still exist and the migration be recorded again.
+//
 // This is intentionally destructive (seeds data, reverts real migrations,
 // reapplies them) and must only ever run against a disposable database -
 // never anywhere that looks like production or a shared dev environment.
@@ -71,6 +76,11 @@ function firstCreateTableName(fileContent) {
   return m ? m[1] : null;
 }
 
+function firstAlterTableName(fileContent) {
+  const m = fileContent.match(/ALTER TABLE\s+"([^"]+)"/);
+  return m ? m[1] : null;
+}
+
 function extractMigrationsTableName(dataSourceContent) {
   const m = dataSourceContent.match(/migrationsTableName:\s*['"]([^'"]+)['"]/);
   return m ? m[1] : null;
@@ -109,26 +119,75 @@ function synthesizeValue(dataType) {
   }
 }
 
-async function seedRow(client, table) {
+/** Single-column FKs of `table`: column -> { refTable, refColumn }. */
+async function foreignKeysOf(client, table) {
+  const res = await client.query(
+    `SELECT a.attname AS column_name, rc.relname AS ref_table, ra.attname AS ref_column
+     FROM pg_constraint c
+     JOIN pg_class rc ON rc.oid = c.confrelid
+     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+     JOIN pg_attribute ra ON ra.attrelid = c.confrelid AND ra.attnum = c.confkey[1]
+     WHERE c.contype = 'f' AND c.conrelid = to_regclass(quote_ident($1)) AND array_length(c.conkey, 1) = 1`,
+    [table],
+  );
+  return new Map(res.rows.map((r) => [r.column_name, { refTable: r.ref_table, refColumn: r.ref_column }]));
+}
+
+/** First allowed literal of an `IN (...)` CHECK on `column`, if any (e.g. kind IN ('winrm', ...)). */
+async function checkLiteralsOf(client, table) {
+  const res = await client.query(
+    `SELECT pg_get_constraintdef(c.oid) AS def FROM pg_constraint c
+     WHERE c.contype = 'c' AND c.conrelid = to_regclass(quote_ident($1))`,
+    [table],
+  );
+  return (column) => {
+    for (const { def } of res.rows) {
+      if (!def.includes(`(${column})::`) && !def.includes(`("${column}")::`)) continue;
+      const m = def.match(/ARRAY\['([^']*)'/);
+      if (m) return m[1];
+    }
+    return undefined;
+  };
+}
+
+/**
+ * Inserts one row with synthesized values for every NOT NULL column without a default.
+ * NOT NULL foreign keys get a seeded parent row first (recursively), and columns restricted
+ * by an `IN (...)` CHECK get the first allowed value. Returns the inserted row.
+ */
+async function seedRow(client, table, depth = 0) {
+  if (depth > 5) throw new Error(`seedRow: FK chain too deep at "${table}"`);
   const cols = await client.query(
     `SELECT column_name, data_type, is_nullable, column_default
      FROM information_schema.columns WHERE table_name = $1 ORDER BY ordinal_position`,
     [table],
   );
+  const fks = await foreignKeysOf(client, table);
+  const checkLiteral = await checkLiteralsOf(client, table);
   const insertCols = [];
   const insertVals = [];
   for (const col of cols.rows) {
     if (col.is_nullable === 'NO' && col.column_default === null) {
       insertCols.push(`"${col.column_name}"`);
-      insertVals.push(synthesizeValue(col.data_type));
+      const fk = fks.get(col.column_name);
+      if (fk) {
+        const parent = await seedRow(client, fk.refTable, depth + 1);
+        insertVals.push(parent[fk.refColumn]);
+      } else {
+        insertVals.push(checkLiteral(col.column_name) ?? synthesizeValue(col.data_type));
+      }
     }
   }
   if (insertCols.length === 0) {
-    await client.query(`INSERT INTO "${table}" DEFAULT VALUES`);
-  } else {
-    const placeholders = insertVals.map((_, i) => `$${i + 1}`).join(', ');
-    await client.query(`INSERT INTO "${table}" (${insertCols.join(', ')}) VALUES (${placeholders})`, insertVals);
+    const res = await client.query(`INSERT INTO "${table}" DEFAULT VALUES RETURNING *`);
+    return res.rows[0];
   }
+  const placeholders = insertVals.map((_, i) => `$${i + 1}`).join(', ');
+  const res = await client.query(
+    `INSERT INTO "${table}" (${insertCols.join(', ')}) VALUES (${placeholders}) RETURNING *`,
+    insertVals,
+  );
+  return res.rows[0];
 }
 
 function fail(errorsOrMsg, label) {
@@ -151,7 +210,10 @@ async function main() {
     const last = files[files.length - 1];
     const prior = files.length > 1 ? files[files.length - 2] : null;
 
-    const tableUnderTest = firstCreateTableName(readFileSync(last.path, 'utf8'));
+    const lastContent = readFileSync(last.path, 'utf8');
+    const createdTable = firstCreateTableName(lastContent);
+    const alterOnly = !createdTable;
+    const tableUnderTest = createdTable ?? firstAlterTableName(lastContent);
     const priorTable = prior ? firstCreateTableName(readFileSync(prior.path, 'utf8')) : null;
     const trackingTable = extractMigrationsTableName(readFileSync(svc.dataSourcePath, 'utf8'));
 
@@ -162,13 +224,14 @@ async function main() {
     plan.push({
       name: svc.name,
       tableUnderTest,
+      alterOnly,
       priorTable,
       trackingTable,
       lastMigrationName: `${last.baseName}${last.timestamp}`,
     });
   }
 
-  console.log(`[verify-rollback] Testing ${plan.length} service(s): ${plan.map((p) => p.name).join(', ')}`);
+  console.log(`[verify-rollback] Testing ${plan.length} service(s): ${plan.map((p) => `${p.name} (${p.tableUnderTest}${p.alterOnly ? ', alter-only' : ''})`).join(', ')}`);
 
   const client = new pg.Client({
     host: DB_HOST,
@@ -195,7 +258,16 @@ async function main() {
 
     const postRevertErrors = [];
     for (const p of plan) {
-      if (await tableExists(client, p.tableUnderTest)) {
+      if (p.alterOnly) {
+        if (!(await tableExists(client, p.tableUnderTest))) {
+          postRevertErrors.push(`${p.name}: table "${p.tableUnderTest}" altered by '${p.lastMigrationName}' was dropped by its revert`);
+        } else {
+          const cnt = await client.query(`SELECT count(*) FROM "${p.tableUnderTest}"`);
+          if (Number(cnt.rows[0].count) === 0) {
+            postRevertErrors.push(`${p.name}: seed row in "${p.tableUnderTest}" was lost when reverting alter-only migration '${p.lastMigrationName}'`);
+          }
+        }
+      } else if (await tableExists(client, p.tableUnderTest)) {
         postRevertErrors.push(`${p.name}: table "${p.tableUnderTest}" still exists after reverting its owning migration ('${p.lastMigrationName}')`);
       }
 

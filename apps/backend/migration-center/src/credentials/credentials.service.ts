@@ -11,7 +11,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import {
   CredentialVault,
   CredentialVaultError,
@@ -56,6 +56,7 @@ const METADATA_SELECT = {
 } as const;
 
 const PG_UNIQUE_VIOLATION = '23505';
+const PG_FK_VIOLATION = '23503';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -195,7 +196,8 @@ export class CredentialsService {
   async list(migrationProjectId?: string): Promise<CredentialMetadata[]> {
     const rows = await this.repo.find({
       select: METADATA_SELECT,
-      where: migrationProjectId ? { migrationProjectId } : {},
+      // A project's credentials plus global ones (migrationProjectId NULL), M1-07 decision.
+      where: migrationProjectId ? [{ migrationProjectId }, { migrationProjectId: IsNull() }] : {},
       order: { name: 'ASC' },
     });
     return rows.map(toCredentialMetadata);
@@ -231,7 +233,21 @@ export class CredentialsService {
       throw new ConflictException(`Credential is still referenced by: ${references.join(', ')}`);
     }
 
-    await this.repo.delete({ id });
+    try {
+      await this.repo.delete({ id });
+    } catch (err) {
+      // Backstop for a reference no checker knows about (FK ON DELETE RESTRICT → 23503).
+      const code = (err as { code?: string; driverError?: { code?: string } })?.driverError?.code
+        ?? (err as { code?: string })?.code;
+      if (code === PG_FK_VIOLATION) {
+        await this.audit.record({
+          actor, action: 'credential.delete', target, outcome: 'failure', correlationId,
+          details: { reason: 'referenced', references: ['foreign-key'] },
+        });
+        throw new ConflictException('Credential is still referenced');
+      }
+      throw err;
+    }
     await this.audit.record({
       actor, action: 'credential.delete', target, outcome: 'success', correlationId,
       details: { name: row.name, kind: row.kind },

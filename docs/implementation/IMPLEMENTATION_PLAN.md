@@ -74,7 +74,7 @@ All public routes go through the gateway as `/proxy<path>`, where every path sta
 - `GET /internal/credentials/:id/secret` (internal HMAC only, audited) → decrypted secret.
 
 **migration-center: Hyper-V hosts** (`/migration-center/hyperv-inventory`)
-- `POST /hosts` [engineer] `{migrationProjectId, fqdn, role: source|target|both, credentialId, winrmScheme: https|http, winrmPort, verifyCert}` → host with `connectionStatus: unknown`.
+- `POST /hosts` [engineer] `{migrationProjectId, address, role: source|target|both, credentialId, winrmScheme: https|http, winrmPort, verifyCert}` → 201 with the host, `connectionStatus: unknown`. `PATCH /hosts/:id` accepts the same fields except `migrationProjectId`, which cannot be changed.
 - `POST /hosts/:id/test-connection` [engineer] → `{ok, errorType?: auth|timeout|connection|hyperv-role-missing|remote-script, message?}`.
 - `POST /hosts/:id/discover` [engineer] → `{runId}` (queued).
 - `GET /hosts?migrationProjectId=` · `GET /hosts/:id` · `PATCH /hosts/:id` [engineer] · `DELETE /hosts/:id` [admin]. Delete only removes the inventory record, never anything on the host.
@@ -82,7 +82,114 @@ All public routes go through the gateway as `/proxy<path>`, where every path sta
 - `GET /vms?hostId=|migrationProjectId=` · `GET /vms/:id` (disks, NICs, firmware, run id) · `GET /hosts/:id/switches`.
 - `GET /internal/inventory/hyperv/vms/:id`, `GET /internal/inventory/hyperv/hosts/:id` (internal) return a snapshot for planners.
 
-M2 mirrors this under `/migration-center/standalone-inventory/servers`. M3–M6 contracts are defined in `V2V_IMPLEMENTATION.md` and `P2V_IMPLEMENTATION.md` before their milestones start.
+M2 mirrors this under `/migration-center/standalone-inventory/servers`.
+
+## 4a. M1 data contract (frozen 2026-11-18, Lead Architect)
+
+### Adapter output
+`HyperVDiscoveryResultV1` in `packages/types/src/index.ts` (schemaVersion 1).
+- `HyperVAdapter` returns it, plus typed errors with `DiscoveryErrorType`, and has an injectable WinRM client factory.
+- Values that could not be read are `null`. They are never defaults such as `1` or `true`. Non-fatal problems go into `warnings` and make the run `partial`.
+
+### Database (migration-center, camelCase columns as in the existing entities)
+
+**`hyperv_hosts`: changes**
+- **Registration columns:**
+  - `address` varchar(255) NOT NULL: what the user registered and what is connected to. Backfilled from `fqdn`, falling back to `hostname`.
+  - `role` varchar(16) NOT NULL, default `'source'`, CHECK in (`source`, `target`, `both`).
+  - `credentialId` uuid NULL, FK → `managed_credentials(id)` ON DELETE RESTRICT. Credentials-service delete must also register a reference checker so it returns 409, not a DB error.
+  - `winrmScheme` varchar(5) NOT NULL, default `'https'`.
+  - `winrmPort` int NOT NULL, default 5986.
+  - `verifyCert` bool NOT NULL, default true.
+- **Status columns:**
+  - `connectionStatus` varchar(32) NOT NULL, default `'unknown'` (values per `HyperVConnectionStatus`).
+  - `lastAttemptAt`, `lastSuccessAt`: timestamptz NULL.
+  - `lastErrorType` varchar(32) NULL; `lastErrorMessage` text NULL. The message is sanitised: no credentials and no full script text.
+  - `lastRunId` uuid NULL.
+  - `capabilities` jsonb NOT NULL, default `'{}'` (`HyperVHostCapabilities`).
+- **Nullability:** discovered columns (`hostname`, `ipAddress`, `osVersion`, `osBuild`, `cpuModel`, `hypervVersion`, and the numeric CPU/RAM fields) become NULLable, because a registered host has no inventory yet. `storagePools` keeps its name but holds `HyperVHostStorageLocation[]`.
+- **Removed:** `virtualSwitches` (jsonb), replaced by the new `hyperv_switches` table. `down()` re-adds it empty.
+- **Unique:** `UQ_hyperv_hosts_project_address` on (`migrationProjectId`, lower(`address`)). If existing duplicates exist, the migration keeps the newest row and deletes the others, and logs this. That is acceptable because inventory can be rediscovered.
+
+**`hyperv_switches`: new**
+- `id` uuid PK
+- `hostId` uuid NOT NULL, FK → `hyperv_hosts` ON DELETE CASCADE
+- `name`, `switchType`, `netAdapterDescription` NULL, `allowManagementOs` NULL, `bandwidthReservationMode` NULL
+- `lastRunId` uuid NULL
+- UNIQUE (`hostId`, `name`)
+
+**`hyperv_vms`: changes**
+- UNIQUE `UQ_hyperv_vms_host_vmid` on (`hostId`, `vmId`). The migration deletes duplicates first, keeping the newest.
+- New columns:
+  - `presence` varchar(16) NOT NULL, default `'present'`, CHECK in (`present`, `missing`)
+  - `lastSeenAt` timestamptz NULL; `lastRunId` uuid NULL
+  - `firmware` jsonb NOT NULL, default `'{}'` (`HyperVVmFirmwareV1`)
+  - `configurationVersion` NULL, `processorCompatibilityMode` bool NULL, `dynamicMemoryEnabled` bool NULL, `memoryStartupGb` decimal NULL, `isClustered` bool NULL, `guestOsName` NULL
+  - The `memoryDynamicMin`/`Max` columns keep their names and map to `memoryMinimumGb`/`memoryMaximumGb`.
+- **Removed:** `virtualDisks` and `networkAdapters` (jsonb), replaced by the child tables. `down()` re-adds them empty.
+
+**`hyperv_vm_disks`: new**
+- `id` uuid PK; `vmId` uuid NOT NULL, FK → `hyperv_vms(id)` ON DELETE CASCADE
+- All `HyperVVmDiskInventoryV1` fields
+
+**`hyperv_vm_nics`: new**
+- `id` uuid PK; `vmId` FK CASCADE
+- All `HyperVVmNicInventoryV1` fields; `ipAddresses` jsonb
+
+**`hyperv_discovery_runs`: new**
+- `id` uuid PK; `migrationProjectId` uuid; `hostId` uuid NOT NULL, FK CASCADE
+- `trigger` CHECK (`manual`, `scheduled`, `test-connection`); `status` CHECK (`queued`, `running`, `succeeded`, `partial`, `failed`)
+- `actorId` varchar(256) NULL (JWT sub, or `system:scheduler`)
+- `queuedAt`, `startedAt`, `finishedAt`
+- `errorType` NULL, `errorMessage` text NULL
+- `scriptVersion` NULL, `schemaVersion` int NULL, `rawOutputSha256` char(64) NULL
+- `vmCount` int NULL, `warnings` jsonb NOT NULL, default `'[]'`
+- Indexes on (`hostId`, `queuedAt` DESC) and `status`
+
+### Contract amendments (2026-11-18, after phase A)
+- `HyperVVMState` and `HyperVReplicationState` get `'unknown'`. Unmapped values become `unknown` with a warning, never `stopped` or `not-replicating`.
+- `checkpointCount` is `number | null`: `null`, with a warning, when Get-VMSnapshot fails.
+- Controllers other than IDE/SCSI (for example PMEM) are left out, with a disk warning.
+- `hyperv_vms.checkpointCount` becomes NULLable.
+- `hyperv_hosts.discoveredAt` becomes NULLable with no default. It is set only by a successful discovery, so a host that is only registered shows no discovery time.
+- Discovery defaults to WinRM over https:5986 with certificate verification. NTLM over http additionally needs `AllowUnencrypted` on the host, because message sealing is not implemented. HTTPS is the supported path.
+
+### Response decisions (2026-11-19, answering the frontend's contract questions)
+- `POST /hosts/:id/discover` returns **202** `{runId}`. `DELETE /hosts/:id` returns **204** with no body.
+- `test-connection` may return any `DiscoveryErrorType` (all 7 values).
+- **`GET /vms` list items** carry `diskCount` and `totalDiskVirtualGb`. `totalDiskVirtualGb` is `null` as soon as any disk size is unknown. The list items do not include `disks[]`; `GET /vms/:id` includes `disks[]`, `nics[]` and `firmware`.
+- **Host records** carry `vmCount` (present VMs only) and `runningVmCount`, both computed from `hyperv_vms`. The legacy `totalVMs` and `runningVMs` columns are not used.
+- **`GET /credentials?migrationProjectId=X`** returns that project's credentials plus global ones (`migrationProjectId` null).
+- **`clusterName: null`** means the host is not clustered. If the cluster name could not be read, a host warning is recorded.
+- **M1 follow-ups:** server-side VM filters and pagination are in M7; shared response DTO types in `@pwt-ms/types` are backlog M1-09; `AllExceptionsFilter` must pass validation details through, backlog M1-10.
+
+### Sync semantics (ADR-012)
+- One transaction per successful host discovery:
+  - Update the host's inventory columns and capabilities.
+  - Upsert switches by (`hostId`, `name`); delete switches that no longer exist.
+  - Upsert VMs by (`hostId`, `vmId`), set `presence='present'`, `lastSeenAt` and `lastRunId`.
+  - Replace that VM's disk and NIC rows.
+  - VMs of this host not in the result get `presence='missing'`. They are never deleted.
+- **On failure:** inventory stays unchanged. Only the run row and the host's `connectionStatus`/`lastError*` columns are updated.
+- **Error mapping:**
+
+  | `errorType` | `connectionStatus` |
+  |---|---|
+  | `auth` | `auth-failed` |
+  | `timeout` | `timeout` |
+  | `connection` | `unreachable` |
+  | `hyperv-role-missing` | `hyperv-role-missing` |
+  | anything else | `error` |
+
+### API additions (to §4)
+- `GET /migration-center/hyperv-inventory/hosts/:id/switches`
+- `GET /migration-center/hyperv-inventory/vms/:id` returns the VM with `disks[]`, `nics[]`, `firmware` and `lastRunId`. The `GET /vms` list supports `?presence=present|missing|all`, default `present`.
+- `POST /hosts/:id/test-connection` runs synchronously (timeout 30 s). It records a run with `trigger='test-connection'` and updates `connectionStatus`.
+- `POST /hosts/:id/discover` returns `{runId}` with status `queued`. Bull job data is `{runId, hostId}` only. Host settings and `credentialId` are read from the DB in the worker.
+- **Legacy routes:** `POST /discover` and `POST /discover/sync` are kept for one release as wrappers that register the host if needed and then discover. They are documented as deprecated.
+- **Scheduled re-sync:**
+  - Env `PWT_MS_HYPERV_RESYNC_CRON` (default off).
+  - A repeatable Bull job enqueues a discovery for every host whose `connectionStatus` is not `auth-failed`. Auth-failed hosts are skipped to avoid account lockout. M3–M6 contracts are defined in `V2V_IMPLEMENTATION.md` and `P2V_IMPLEMENTATION.md` before their milestones start.
 
 ## 5. Definition of done (every item)
 1. Analyse existing code first and reuse existing patterns.

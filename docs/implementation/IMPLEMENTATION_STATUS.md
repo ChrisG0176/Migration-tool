@@ -25,7 +25,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-11-10.
 |---|---|---|
 | Planning (this document set) | done | Approved by the product owner 2026-11-12; open decisions in `IMPLEMENTATION_PLAN.md` §6 remain (ADR-008 blocks M5) |
 | M0 Foundations | **conditionally passed** (see §2a) | Code complete and unit-verified; Docker-stack checks deferred to M0-10 |
-| M1 Hyper-V discovery | todo | – |
+| M1 Hyper-V discovery | **conditionally passed — fake-verified** (see §2b) | Lab verification against real Hyper-V hosts (M1-08) and the Docker-stack checks are still open |
 | M2 Physical discovery | todo | – |
 | M3 Assessment | todo | – |
 | M4 Engine + V2V | todo | – |
@@ -83,6 +83,55 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-11-10.
 
 **Known environment issue:** `packages/logger/node_modules/uuid` has no `dist/` locally, so specs mock `@pwt-ms/logger`. Needs a clean `npm ci` check in CI.
 
+## 2b. M1 gate review (Lead Architect, 2026-11-19)
+**Verdict: conditionally passed (fake-verified).** M2 may start. M1 counts as `done` only after M1-08: a recorded run against at least one real Hyper-V host (registration, test connection, discovery, re-sync keeps VM ids, wrong password gives `auth-failed` with exactly one attempt) plus the M0-10 Docker-stack checks for the new migrations.
+
+**Independent re-run by the architect (2026-11-19).** Every backend package passed both jest and `tsc --noEmit`:
+
+| Package | jest |
+|---|---|
+| credential-vault | 29 |
+| audit | 22 |
+| internal-auth | 63 |
+| auth-guard | 33 |
+| discovery-adapters | 336 |
+| gateway | 97 |
+| migration-center | 280 |
+| discovery | 80 |
+| hyperv-migration | 51 |
+| standalone-migration | 81 |
+| validation | 58 |
+| risk-analysis | 35 |
+| dependency | 22 |
+| planning | 55 |
+| reports | 20 |
+| **Total** | **1,262 tests** |
+
+- Frontend: vitest 61/61; `tsc` clean; `next build` OK (reported by A7).
+- `validate-migrations` OK; guard wiring OK.
+- `ai-runbook`: its suites fail to load locally because of the known broken `packages/logger/node_modules/uuid`. This is pre-existing: it fails identically with all changes stashed. It belongs to the environment item in §2a.
+
+| Item | Result | Note |
+|---|---|---|
+| M1-01 WinRM | pass (fake) | Pure-TS MD4 checked against RFC 1320 and MS-NLMP vectors; one auth attempt; https:5986 + cert verification by default; `-EncodedCommand` + UTF-8 codepage (two real-host bugs fixed) |
+| M1-02 adapter | pass (fake) | 8 read-only scripts, contract `HyperVDiscoveryResultV1`; null instead of invented values (incl. `unknown` states, null checkpoints); fixtures are synthetic until M1-08 |
+| M1-03/04/05 schema | pass (static parity spec) | 3 migrations (registration + stable identity + runs; nullable discovered fields; invented VM defaults removed). Postgres drill not run |
+| M1-06 API/sync | pass (fake, in-memory DB) | One-transaction sync, upsert by (hostId, vmId), vanished → missing, failure leaves inventory untouched, job data = ids only (spot-checked), scheduled re-sync skips auth-failed hosts, audit events |
+| M1-07 UI | pass (unit; not run against the backend) | Credentials, hosts, host detail, VM inventory/detail; role-aware; en/de/fr |
+| M1-08 lab | **open** | Needs lab hosts |
+
+**Architect decisions in M1:**
+- Contract frozen and amended in §4a of the plan.
+- Response decisions recorded there.
+- Legacy Hyper-V types and `InfrastructureInventory` removed from `packages/types` (no users).
+- Follow-ups M1-09 (shared response DTOs) and M1-10 (validation details, frontend component tests) are in the backlog.
+
+**Open risks:**
+- A run left `running` after a worker crash is never failed automatically. Bull re-delivery could re-run it. Added to M8-03.
+- Hosts registered before M1 with a non-UUID `migrationProjectId` cannot get run rows.
+- `node:22-alpine` is unpinned. `require()` of the ESM `node-fetch` (vCenter adapter) needs Node ≥ 22.12, so pin the image to ≥ 22.12.
+- NTLM over http needs `AllowUnencrypted` on the host; HTTPS is the supported path.
+
 ## 3. Already completed before this plan (this session)
 | Commit | Change | Evidence |
 |---|---|---|
@@ -91,4 +140,5 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-11-10.
 
 ## 4. Change log
 - 2026-11-10 — Plan, backlog, ADRs, agent definitions created (A1).
-- 2026-11-12 — M0 implemented by A1, A8, A9 and A10 in two phases; gate conditionally passed. Not committed.
+- 2026-11-12 — M0 implemented by A1, A8, A9 and A10 in two phases; gate conditionally passed.
+- 2026-11-19 — M1 implemented by A1, A2, A7, A8 and A10 in two phases plus a gate clean-up; gate conditionally passed (fake-verified). Not committed.

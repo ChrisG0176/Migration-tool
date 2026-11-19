@@ -81,10 +81,90 @@ function stripSingleQuoted(script: string): string {
   return script.replace(/'(?:[^']|'')*'/g, "''");
 }
 
+// ---------------------------------------------------------------------------------------------
+// powershell.exe -EncodedCommand (M1-01: the real WinRmClient sends every script this way)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Every unambiguous prefix of `-EncodedCommand` that powershell.exe / pwsh accept, plus the
+ * documented short forms `-e` and `-ec`. Matched case-insensitively, with `-` or `/`.
+ */
+const ENCODED_PARAM = '(?:e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)';
+const PS_EXE = String.raw`(?:powershell|pwsh)(?:\.exe)?`;
+
+/**
+ * Strictly decodes an -EncodedCommand payload (base64 of UTF-16LE). Returns undefined when the
+ * payload is not canonical base64 of an even number of bytes, so callers can fail closed.
+ */
+export function decodeEncodedCommand(payload: string): string | undefined {
+  const b64 = payload.trim();
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || b64.length % 4 !== 0) return undefined;
+  const bytes = Buffer.from(b64, 'base64');
+  if (bytes.length === 0 || bytes.length % 2 !== 0 || bytes.toString('base64') !== b64) return undefined;
+  return bytes.toString('utf16le');
+}
+
+/**
+ * If `text` is a powershell.exe command line (or just its arguments) whose script is passed as
+ * `-EncodedCommand <base64>`, returns the decoded script; otherwise undefined. Accepts e.g.
+ *   powershell.exe -NoProfile -NonInteractive -EncodedCommand <b64>
+ *   -NoProfile -NonInteractive -EncodedCommand <b64>          (WS-Man <rsp:Arguments>)
+ *   "C:\...\pwsh.exe" -enc <b64>
+ */
+export function decodePowerShellCommandLine(text: string): string | undefined {
+  const tokens = text.trim().split(/\s+/);
+  if (tokens.length < 2) return undefined;
+  if (new RegExp(String.raw`^"?(?:.*[\\/])?${PS_EXE}"?$`, 'i').test(tokens[0])) tokens.shift();
+  if (!tokens[0] || !/^[-/]/.test(tokens[0])) return undefined;
+  const paramRe = new RegExp(`^[-/]${ENCODED_PARAM}$`, 'i');
+  const idx = tokens.findIndex((t) => paramRe.test(t));
+  // The payload must be the last token: anything after it would be ignored or rejected by powershell.exe.
+  if (idx < 0 || idx !== tokens.length - 2) return undefined;
+  return decodeEncodedCommand(tokens[idx + 1]);
+}
+
+/**
+ * Finds `-EncodedCommand <payload>` invocations embedded in a script or shell command line
+ * (`powershell -enc ...`, `pwsh.exe -NoProfile -EncodedCommand ...`, or a bare argument list at
+ * the start of the text) and returns each payload, decoded or `undefined` when undecodable.
+ */
+function embeddedEncodedCommands(text: string): Array<{ payload: string; script: string | undefined }> {
+  const re = new RegExp(
+    // (a) a bare argument list at the start of the text, or (b) an invocation of powershell/pwsh anywhere.
+    String.raw`(?:^\s*(?:[-/]\S+\s+(?:[^-/\s]\S*\s+)?)*?|\b${PS_EXE}["']?\s+(?:[^\n;|&]*?\s)?)` +
+      String.raw`[-/]${ENCODED_PARAM}\s+["']?([^\s"';|&)]+)`,
+    'gi',
+  );
+  return [...text.matchAll(re)].map((m) => ({ payload: m[1], script: decodeEncodedCommand(m[1]) }));
+}
+
+/** Classifies the scripts hidden inside -EncodedCommand payloads; undecodable payloads are violations. */
+function encodedViolations(text: string, extraReadOnly: string[], depth: number): string[] {
+  const out: string[] = [];
+  for (const e of embeddedEncodedCommands(text)) {
+    if (e.script === undefined) {
+      out.push(`undecodable -EncodedCommand payload '${e.payload.slice(0, 24)}${e.payload.length > 24 ? '...' : ''}' (cannot be verified)`);
+    } else if (depth >= 4) {
+      out.push('-EncodedCommand nested too deeply (cannot be verified)');
+    } else {
+      for (const v of classifyPowerShellAt(e.script, extraReadOnly, depth + 1).violations) out.push(`in -EncodedCommand: ${v}`);
+    }
+  }
+  return out;
+}
+
 export function classifyPowerShell(script: string, extraReadOnly: string[] = []): CommandClassification {
+  return classifyPowerShellAt(script, extraReadOnly, 0);
+}
+
+function classifyPowerShellAt(script: string, extraReadOnly: string[], depth: number): CommandClassification {
   const violations: string[] = [];
   const extra = new Set(extraReadOnly.map((c) => c.toLowerCase()));
   const code = stripSingleQuoted(stripPsComments(script));
+
+  // A script hidden in -EncodedCommand is decoded and classified, so encoding cannot smuggle a write past the guard.
+  // Scanned before single-quoted strings are blanked: `pwsh -enc '<b64>'` must not hide its payload.
+  violations.push(...encodedViolations(stripPsComments(script), extraReadOnly, depth));
 
   const cmdletRe = /(?<![\w$.:\\/-])([a-z]+)-([a-z][a-z0-9]*)\b/gi;
   for (const m of code.matchAll(cmdletRe)) {
@@ -211,6 +291,9 @@ export function classifyShell(command: string, extraReadOnly: string[] = []): Co
       }
     }
   }
+
+  // `powershell -EncodedCommand <b64>` over SSH (Windows OpenSSH): classify the decoded PowerShell.
+  violations.push(...encodedViolations(command, [], 0));
 
   // /proc and /sys writes via echo are already caught by redirection; sysrq is called out explicitly.
   if (/sysrq-trigger/.test(command) && !violations.length) violations.push('touches /proc/sysrq-trigger');

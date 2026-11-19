@@ -117,11 +117,12 @@ describe('CredentialsService (M0-04)', () => {
       }
     });
 
-    it('list filters by migrationProjectId', async () => {
+    it('list by migrationProjectId returns the project credentials plus global ones (M1-07 decision)', async () => {
       await service.create({ ...winrm(), migrationProjectId: '11111111-1111-4111-8111-111111111111' }, user);
-      await service.create({ ...winrm(), name: 'other' }, user);
-      expect(await service.list('11111111-1111-4111-8111-111111111111')).toHaveLength(1);
-      expect(await service.list()).toHaveLength(2);
+      await service.create({ ...winrm(), name: 'global' }, user);
+      await service.create({ ...winrm(), name: 'other-project', migrationProjectId: '22222222-2222-4222-8222-222222222222' }, user);
+      expect((await service.list('11111111-1111-4111-8111-111111111111')).map((c) => c.name).sort()).toEqual(['global', winrm().name].sort());
+      expect(await service.list()).toHaveLength(3);
     });
 
     it('get() 404 for unknown id and 400 for a non-uuid (never queries with undefined)', async () => {

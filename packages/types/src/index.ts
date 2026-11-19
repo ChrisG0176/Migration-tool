@@ -238,8 +238,8 @@ export type MigrationSubScenario =
 export type ServerOsType = 'windows' | 'linux' | 'bare-metal';
 
 export type HyperVGeneration = 'gen1' | 'gen2';
-export type HyperVVMState = 'running' | 'stopped' | 'paused' | 'saved' | 'off' | 'suspended';
-export type HyperVReplicationState = 'not-replicating' | 'primary' | 'replica' | 'test-replica';
+export type HyperVVMState = 'running' | 'stopped' | 'paused' | 'saved' | 'off' | 'suspended' | 'unknown';
+export type HyperVReplicationState = 'not-replicating' | 'primary' | 'replica' | 'test-replica' | 'unknown';
 
 export type CloudProvider = 'azure' | 'aws' | 'gcp';
 
@@ -364,18 +364,6 @@ export interface MigrationRollback {
 
 // ─── Infrastructure Inventory ─────────────────────────────────────────────────
 
-export interface InfrastructureInventory {
-  id: string;
-  migrationProjectId: string;
-  discoveredAt: Date;
-  hyperVHosts: HyperVHost[];
-  hyperVVMs: HyperVVM[];
-  standaloneServers: StandaloneServer[];
-  cloudResources: CloudResource[];
-  totalAssets: number;
-  summary: InventorySummary;
-}
-
 export interface InventorySummary {
   totalCpu: number;
   totalRamGb: number;
@@ -388,109 +376,162 @@ export interface InventorySummary {
 }
 
 // ─── Hyper-V ──────────────────────────────────────────────────────────────────
+// The legacy HyperVHost/HyperVVM/... shapes were removed in M1 (2026-11-19);
+// the discovery contract below is the only Hyper-V inventory model.
 
-export interface HyperVHost {
-  id: string;
-  migrationProjectId: string;
-  hostname: string;
-  ipAddress: string;
-  fqdn?: string;
-  osVersion: string;
-  osBuild: string;
-  cpuSockets: number;
-  cpuCoresPerSocket: number;
-  cpuLogicalProcessors: number;
-  cpuModel: string;
-  totalRamGb: number;
-  freeRamGb: number;
-  hypervVersion: string;
-  clusterId?: string;
-  clusterName?: string;
-  scvmmManaged: boolean;
-  numaNodes: number;
-  virtualSwitches: HyperVVirtualSwitch[];
-  storagePools: HyperVStoragePool[];
-  totalVMs: number;
-  runningVMs: number;
-  discoveredAt: Date;
-  metadata: Record<string, unknown>;
+// ─── Hyper-V discovery contract (Milestone 1, frozen 2026-11-18) ─────────────
+// Owner: Lead Architect. Adapter output (packages/discovery-adapters) and the
+// migration-center entities/API both follow these shapes. Values that could not
+// be collected are `null`, never invented defaults. See
+// docs/implementation/IMPLEMENTATION_PLAN.md §4a.
+
+export type HyperVHostRole = 'source' | 'target' | 'both';
+
+export type HyperVConnectionStatus =
+  | 'unknown'
+  | 'ok'
+  | 'auth-failed'
+  | 'unreachable'
+  | 'timeout'
+  | 'hyperv-role-missing'
+  | 'error';
+
+export type DiscoveryErrorType =
+  | 'auth'
+  | 'timeout'
+  | 'connection'
+  | 'hyperv-role-missing'
+  | 'remote-script'
+  | 'parse'
+  | 'unknown';
+
+export type DiscoveryRunTrigger = 'manual' | 'scheduled' | 'test-connection';
+export type DiscoveryRunStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed';
+
+/** Host-level settings that decide which V2V strategies are possible (ADR-007). */
+export interface HyperVHostCapabilities {
+  liveMigrationEnabled: boolean | null;
+  liveMigrationAuthType: 'CredSSP' | 'Kerberos' | null;
+  maxSimultaneousLiveMigrations: number | null;
+  useAnyNetworkForMigration: boolean | null;
+  migrationNetworks: string[];
+  supportedVmConfigVersions: string[];
+  defaultVmConfigVersion: string | null;
+  defaultVirtualMachinePath: string | null;
+  defaultVirtualHardDiskPath: string | null;
 }
 
-export interface HyperVVirtualSwitch {
+/** Local volume, CSV or SMB share usable for VM storage, with capacity. */
+export interface HyperVHostStorageLocation {
+  name: string;
+  path: string;
+  type: 'Local' | 'CSV' | 'SMB';
+  totalGb: number | null;
+  freeGb: number | null;
+}
+
+export interface HyperVHostInventoryV1 {
+  hostname: string;
+  fqdn: string | null;
+  osCaption: string | null;
+  osBuild: string | null;
+  cpuModel: string | null;
+  cpuSockets: number | null;
+  cpuCoresPerSocket: number | null;
+  cpuLogicalProcessors: number | null;
+  totalRamGb: number | null;
+  freeRamGb: number | null;
+  numaNodes: number | null;
+  hypervVersion: string | null;
+  clusterName: string | null;
+  capabilities: HyperVHostCapabilities;
+  storage: HyperVHostStorageLocation[];
+}
+
+export interface HyperVSwitchInventoryV1 {
   name: string;
   switchType: 'External' | 'Internal' | 'Private';
-  connectedAdapter?: string;
-  vlanId?: number;
-  bandwidthMbps?: number;
+  netAdapterDescription: string | null;
+  allowManagementOs: boolean | null;
+  bandwidthReservationMode: string | null;
 }
 
-export interface HyperVStoragePool {
-  name: string;
-  totalGb: number;
-  freeGb: number;
-  type: 'CSV' | 'Local' | 'SAN' | 'SMB';
-  path: string;
+export interface HyperVVmFirmwareV1 {
+  generation: 1 | 2;
+  /** Gen2 only; null on Gen1 or when not readable. */
+  secureBootEnabled: boolean | null;
+  secureBootTemplate: string | null;
+  tpmEnabled: boolean | null;
+  bootOrder: string[];
 }
 
-export interface HyperVCluster {
-  id: string;
-  migrationProjectId: string;
-  clusterName: string;
-  fqdn?: string;
-  nodeCount: number;
-  nodeIds: string[];
-  csvPaths: string[];
-  quorumType: string;
-  totalCpuCores: number;
-  totalRamGb: number;
-  totalVMs: number;
-  discoveredAt: Date;
-}
-
-export interface HyperVVM {
-  id: string;
-  migrationProjectId: string;
-  hostId: string;
-  clusterId?: string;
-  vmName: string;
-  vmId: string;
-  generation: HyperVGeneration;
-  state: HyperVVMState;
-  cpuCount: number;
-  memoryAssignedGb: number;
-  memoryDemandGb?: number;
-  memoryDynamicMin?: number;
-  memoryDynamicMax?: number;
-  uptime?: number;
-  integrationServicesVersion?: string;
-  checkpointCount: number;
-  replicationState: HyperVReplicationState;
-  replicationHealth?: string;
-  virtualDisks: HyperVVirtualDisk[];
-  networkAdapters: HyperVNetworkAdapter[];
-  guestOsType?: ServerOsType;
-  guestOsVersion?: string;
-  ipAddresses: string[];
-  notes?: string;
-  discoveredAt: Date;
-}
-
-export interface HyperVVirtualDisk {
+export interface HyperVVmDiskInventoryV1 {
   controllerType: 'SCSI' | 'IDE';
+  controllerNumber: number;
   controllerLocation: number;
-  path: string;
-  sizeGb: number;
-  format: 'VHD' | 'VHDX' | 'ISO';
-  dynamic: boolean;
+  /** null for pass-through disks. */
+  path: string | null;
+  isPassThrough: boolean;
+  format: 'VHD' | 'VHDX' | 'VHDSet' | 'Unknown';
+  vhdType: 'Fixed' | 'Dynamic' | 'Differencing' | 'Unknown';
+  /** Maximum size the guest sees (Get-VHD .Size). */
+  virtualSizeGb: number | null;
+  /** Current file size on disk (Get-VHD .FileSize). */
+  fileSizeGb: number | null;
+  parentPath: string | null;
 }
 
-export interface HyperVNetworkAdapter {
+export interface HyperVVmNicInventoryV1 {
   name: string;
-  switchName: string;
-  macAddress?: string;
-  vlanId?: number;
-  bandwidthMinimumMbps?: number;
-  bandwidthMaximumMbps?: number;
+  switchName: string | null;
+  macAddress: string | null;
+  isStaticMac: boolean | null;
+  vlanMode: 'Untagged' | 'Access' | 'Trunk' | 'Private' | null;
+  vlanId: number | null;
+  ipAddresses: string[];
+}
+
+export interface HyperVVmInventoryV1 {
+  /** Hyper-V VMId GUID — stable identity together with the host (ADR-012). */
+  vmId: string;
+  vmName: string;
+  state: HyperVVMState;
+  firmware: HyperVVmFirmwareV1;
+  configurationVersion: string | null;
+  cpuCount: number;
+  processorCompatibilityMode: boolean | null;
+  dynamicMemoryEnabled: boolean | null;
+  memoryAssignedGb: number | null;
+  memoryStartupGb: number | null;
+  memoryDemandGb: number | null;
+  memoryMinimumGb: number | null;
+  memoryMaximumGb: number | null;
+  uptimeSeconds: number | null;
+  integrationServicesVersion: string | null;
+  /** null when Get-VMSnapshot failed (with a warning) — never reported as 0. */
+  checkpointCount: number | null;
+  replicationState: HyperVReplicationState;
+  replicationHealth: string | null;
+  isClustered: boolean | null;
+  /** From KVP exchange (guest-reported); null if integration services are off. */
+  guestOsName: string | null;
+  guestOsVersion: string | null;
+  disks: HyperVVmDiskInventoryV1[];
+  nics: HyperVVmNicInventoryV1[];
+}
+
+/** Full result of one discovery of one host. */
+export interface HyperVDiscoveryResultV1 {
+  schemaVersion: 1;
+  /** Version tag of the PowerShell script set, recorded on the discovery run. */
+  scriptVersion: string;
+  host: HyperVHostInventoryV1;
+  switches: HyperVSwitchInventoryV1[];
+  vms: HyperVVmInventoryV1[];
+  /** Non-fatal problems (e.g. one VM's VHD unreadable). Run status becomes 'partial'. */
+  warnings: { scope: 'host' | 'vm' | 'disk' | 'switch'; ref: string | null; message: string }[];
+  /** SHA-256 (hex) of the raw script outputs concatenated in script order. */
+  rawOutputSha256: string;
 }
 
 // ─── Standalone Server ────────────────────────────────────────────────────────

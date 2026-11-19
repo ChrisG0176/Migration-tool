@@ -12,11 +12,17 @@
  *    Receive / Delete, Basic and NTLM negotiate) that the REAL `WinRmClient` runs unmodified.
  *    Use this to test the client itself (retries on 401, typed errors, timeouts: M1-01).
  *
+ * Scripts may arrive as `powershell.exe -EncodedCommand <base64 UTF-16LE>` (what the real
+ * WinRmClient sends since M1-01) or as `-Command "<script>"`. Both levels decode the encoded form
+ * BEFORE matching rules, logging the command and running the read-only guard, so rules, the
+ * command log and `takeViolations()` always see the real script text. The classifier also decodes
+ * any `-EncodedCommand` embedded inside a script, so encoding cannot hide a destructive command.
+ *
  * Unknown non-loopback addresses fail with ECONNREFUSED; nothing is ever sent to a real host.
  */
 import { EventEmitter } from 'events';
 import { WinRmClient } from '../../src/winrm/winrm-client';
-import { classifyPowerShell, CommandClassification } from './command-guard';
+import { classifyPowerShell, CommandClassification, decodeEncodedCommand, decodePowerShellCommandLine } from './command-guard';
 import {
   ExecuteResult,
   FakeFailureKind,
@@ -41,6 +47,14 @@ export class FakeWinRmHost extends FakeHostBase {
 
   protected classify(command: string, extraReadOnly: string[]): CommandClassification {
     return classifyPowerShell(command, extraReadOnly);
+  }
+
+  /**
+   * Accepts a plain script or a full `powershell.exe ... -EncodedCommand <b64>` command line and
+   * runs the decoded script (rules, command log and read-only guard all see the decoded text).
+   */
+  execute(command: string, transport?: string): ExecuteResult {
+    return super.execute(decodePowerShellCommandLine(command) ?? command, transport);
   }
 
   /** Errors with the same messages the real WinRmClient produces, so adapters classify them the same way. */
@@ -185,6 +199,8 @@ export interface WsmanRequestRecord {
   action: string;
   authScheme: 'basic' | 'ntlm-negotiate' | 'ntlm-authenticate' | 'none';
   status: number | 'error' | 'timeout';
+  /** Command requests only: how powershell.exe received the script on the wire. */
+  commandEncoding?: 'encoded' | 'command';
 }
 
 export interface FakeWsmanTransportHandle {
@@ -213,7 +229,26 @@ function soapFault(reason: string): string {
 }
 
 function unescapeXml(s: string): string {
-  return s.replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+  return s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+}
+
+/**
+ * Extracts the script from a WS-Man Command body: `-EncodedCommand <base64 UTF-16LE>` (M1-01) or
+ * the legacy `-Command "<xml-escaped script>"`. Returns an error string when neither parses.
+ */
+export function parseWsmanCommandScript(body: string): { script: string; encoding: 'encoded' | 'command' } | { error: string } {
+  const argsXml = /<rsp:Arguments>([\s\S]*?)<\/rsp:Arguments>/.exec(body)?.[1];
+  if (argsXml === undefined) return { error: 'FakeWsman: Command request has no <rsp:Arguments>' };
+  const args = unescapeXml(argsXml);
+  const decoded = decodePowerShellCommandLine(args);
+  if (decoded !== undefined) return { script: decoded, encoding: 'encoded' };
+  const plain = /-Command "([\s\S]*)"\s*$/.exec(args)?.[1];
+  if (plain !== undefined) return { script: plain, encoding: 'command' };
+  const enc = /[-/]e\w*\s+(\S+)\s*$/i.exec(args)?.[1];
+  if (enc !== undefined && decodeEncodedCommand(enc) === undefined) {
+    return { error: 'FakeWsman: -EncodedCommand payload is not valid base64 UTF-16LE' };
+  }
+  return { error: 'FakeWsman: could not parse -EncodedCommand or -Command argument' };
 }
 
 /** A minimal NTLM Type 2 (challenge) message that `parseType2Message` accepts. */
@@ -268,6 +303,7 @@ class FakeWsmanRequest extends EventEmitter {
   private readonly chunks: Buffer[] = [];
   private timeoutCb?: () => void;
   private timeoutMs?: number;
+  private commandEncoding?: WsmanRequestRecord['commandEncoding'];
   destroyed = false;
 
   constructor(
@@ -320,6 +356,7 @@ class FakeWsmanRequest extends EventEmitter {
       action,
       authScheme,
       status,
+      ...(this.commandEncoding ? { commandEncoding: this.commandEncoding } : {}),
     });
   }
 
@@ -420,12 +457,13 @@ class FakeWsmanRequest extends EventEmitter {
     }
 
     if (action === ACTION_COMMAND) {
-      const args = /<rsp:Arguments>[\s\S]*?-Command "([\s\S]*)"<\/rsp:Arguments>/.exec(body)?.[1];
-      if (args === undefined) {
+      const parsed = parseWsmanCommandScript(body);
+      if ('error' in parsed) {
         this.record(action, authScheme, 500);
-        return this.respond(500, soapFault('FakeWsman: could not parse -Command argument'));
+        return this.respond(500, soapFault(parsed.error));
       }
-      const script = unescapeXml(args);
+      const { script } = parsed;
+      this.commandEncoding = parsed.encoding;
       let result: ExecuteResult;
       try {
         result = host.execute(script, 'wsman');

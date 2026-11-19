@@ -45,7 +45,7 @@ This rule is implemented by M0-08 (section 3): `test/setup/no-real-hosts.ts` and
 | Fake | Boundary | How it is installed (no `src/` change) |
 |---|---|---|
 | `FakeHyperVHost` / `FakeWinRmHost` + `FakeWinRmClient` | WinRM client | `installFakeWinRmClients([hosts])` spies on `WinRmClient.fromCredentials`, which is the factory `HyperVAdapter.makeClient` uses |
-| `FakeHyperVHost` + WS-Man transport | `http.request` / `https.request` | `installFakeWsmanTransport([hosts])` answers Create/Command/Receive/Delete with Basic or NTLM negotiate, so the **real** `WinRmClient` runs unchanged (for M1-01) |
+| `FakeHyperVHost` + WS-Man transport | `http.request` / `https.request` | `installFakeWsmanTransport([hosts])` answers Create/Command/Receive/Delete with Basic or NTLM (negotiate, challenge, authenticate), so the **real** `WinRmClient` runs unchanged (for M1-01). It decodes `-EncodedCommand` natively (see below) |
 | `FakePhysicalHost` / `FakeSshHost` + `FakeSsh2Client` | `ssh2.Client` | `installFakeSshTransport([hosts])` replaces `require('ssh2').Client`, so `SshAdapter` and `WmiAdapter` run unchanged |
 
 What every fake host provides:
@@ -58,6 +58,12 @@ What every fake host provides:
 - **Credential checks:** the `credentials` option, plus `authAttempts` and `transportRequests` counters.
 - **Command log:** `commandLog`, `executedCommands()`, `ran()`, `countRuns()`, `unmatchedCommands()`.
 
+**Encoded PowerShell (M1-01, updated 2026-11-18).** Since M1-01 the real `WinRmClient` sends every script as `powershell.exe -NoProfile -NonInteractive -EncodedCommand <base64 UTF-16LE>` and creates the shell with `WINRS_CODEPAGE=65001`.
+- **WS-Man fake:** `parseWsmanCommandScript()` reads `<rsp:Arguments>` and decodes `-EncodedCommand`. The legacy `-Command "<xml-escaped script>"` form is still accepted. Decoding happens **before** rule matching, the command log and the read-only guard, so all three see the real script text. Each Command request record has `commandEncoding: 'encoded' | 'command'`, which shows how the script arrived on the wire. A payload that is not canonical base64 of UTF-16LE gets a SOAP fault (HTTP 500).
+- **Client-level fake:** `FakeWinRmHost.execute()` also accepts a full command line, either `powershell.exe|pwsh ... -EncodedCommand <b64>` or the bare argument list. It runs the decoded script. This covers `executePowerShell` and `executeCommand`.
+- **Accepted parameter spellings:** `-EncodedCommand`, any unambiguous prefix of it (`-enc`, `-encodedc`, ...), `-e`, `-ec`, and `/` instead of `-`.
+- **`test/hyperv/helpers/wsman-encoded.ts`** (owned by the Hyper-V engineer, to be deleted) rewrites `-EncodedCommand` into `-Command` before the fake sees it. It still works unchanged. The test "stays backwards compatible with … wsman-encoded.ts" proves this. New tests should call `installFakeWsmanTransport` directly. When the shim is deleted, remove that one test and its import in `fake-winrm.spec.ts`.
+
 **Source-host mode.** `role: 'source'` is the default, and a source host cannot be made writable.
 - A command that is not read-only is refused with `ReadOnlyViolationError`. The `afterEach` hook then fails the test, even if the error was swallowed. A test that provokes a violation on purpose calls `host.takeViolations()`.
 - **PowerShell allow-list:**
@@ -65,6 +71,9 @@ What every fake host provides:
   - Single cmdlets: Write-Output, Out-String, Join-Path and similar.
   - Everything else is blocked. Remove-, Stop-, Restart-, Set-, New-, Move-, Export-, Import-, Format-, Clear- and Invoke- are reported as destructive.
   - Also blocked: aliases (`rm`, `del`, `kill`, `iex`, ...), native tools (`bcdedit`, `diskpart`, `vssadmin`, ...), .NET write calls and redirection to a file.
+  - **Encoded commands are decoded before they are classified.** `classifyPowerShell` finds every `-EncodedCommand` payload: as the whole command line, as a bare argument list, or as a `powershell`/`pwsh` call embedded in a script, single-quoted payloads included. It decodes each payload and classifies the decoded script, recursively up to 4 levels. Violations from inside a payload are prefixed with `in -EncodedCommand:`.
+  - A payload that cannot be decoded is itself a violation ("undecodable -EncodedCommand payload (cannot be verified)"). The check fails closed.
+  - `classifyShell` applies the same scan, so `powershell -EncodedCommand ...` sent over SSH to a Windows OpenSSH server is checked too.
 - **SSH block-list:**
   - Deleting and wiping: `rm`, `dd of=`, `mkfs`.
   - Power and services: `shutdown`, `reboot`, `poweroff`, `halt`, `init 0/6`, `systemctl stop/disable/mask/...`, `kill`.
@@ -85,15 +94,16 @@ What every fake host provides:
 | 2026-11-12 | M0-08 swallowed-error check | Same | Child Jest run of `test/fakes/__fixtures__/swallowed.fixture.ts` | The swallowed real connection test FAILED and the swallowed `Stop-VM` on a source host test FAILED, both as expected. The clean test passed | Asserted by `no-real-hosts.guard.spec.ts` |
 | 2026-11-12 | M0-08 wiring check | Same | `node test/setup/check-guard-wiring.js` | 5/5 configs ok | – |
 | 2026-11-12 | ADR-010 e2e routes | Same | `tsc --noEmit` over `test/e2e/**` and `test/setup/**` | Compiles. **Not executed** (no running stack) | `test/e2e/helpers/service-routes.ts` |
+| 2026-11-18 | M1 phase B: fakes decode `-EncodedCommand` natively (M0-08 follow-up for M1-01) | Local dev workstation, Windows 11, Node v24.19.0, no Docker. Fakes only, no real hosts | `npx jest` in `packages/discovery-adapters`. Baseline before the change: 9 suites, 310/310 | 9 suites, **339/339 passed**, including the Hyper-V engineer's `test/hyperv/*` (md4-ntlm, winrm-client, hyperv-scripts, hyperv-discover). `node test/setup/check-guard-wiring.js`: all configs ok | `fake-winrm.spec.ts` › "blocks an -EncodedCommand Remove-VM from the real client on a source host…" (the real `WinRmClient` sends the script encoded, `commandEncoding: 'encoded'`, the command log has the decoded `Remove-VM` as `blocked`, the violation is acknowledged); "blocks an encoded Remove-VM on a source host (…)" ×4 (client level: full command line, bare arguments, `pwsh -enc`, `executeCommand`); "…nested -EncodedCommand…"; "…undecodable … fail closed"; "still accepts the legacy -Command form"; "stays backwards compatible with … wsman-encoded.ts". `command-guard.spec.ts` › "-EncodedCommand handling" (17 cases, including SSH) |
 
 ### 3.4 Findings from the harness (for owners)
-- **F-1 (A2, M1-01): NTLM cannot work on the shipped runtime.**
+- **F-1 (A2, M1-01): NTLM cannot work on the shipped runtime.** *Closed 2026-11-18 (fake-verified):* the pure-TS MD4 landed with M1-01. `fake-winrm.spec.ts` › "NTLM: Type 1 negotiate → Type 2 challenge → Type 3 authenticate completes…" now passes on Node 24. A lab run is still open (M1-08).
   - `ntlm.ts` `buildType3Message` uses `createHash('md4')`. On Node 24 / OpenSSL 3.5 this throws `error:0308010C:digital envelope routines::unsupported`.
   - The production images are `node:22-alpine` (OpenSSL 3), which also lacks MD4 unless the legacy provider is enabled.
   - Result: every NTLM WinRM connection fails after the Type 1/Type 2 exchange, and the adapter reports it as a connection error.
   - Evidence: `fake-winrm.spec.ts` › "NTLM: answers the Type 1 negotiate…" (the MD4-less branch).
   - Fix options: a pure-JS MD4, or an HTTPS path with Basic or Kerberos.
-- **F-2 (A2, M1-01): a bad password is retried.** With the default `retries: 2`, `WinRmClient` makes 3 authentication attempts after a 401.
+- **F-2 (A2, M1-01): a bad password is retried.** *Closed 2026-11-18 (fake-verified):* the tripwire is now a normal `it` and passes, with exactly one auth attempt. With the default `retries: 2`, `WinRmClient` makes 3 authentication attempts after a 401.
   - The `it.failing` tripwire "M1-01: … exactly one auth attempt" tracks this. It starts reporting as broken once M1-01 is fixed; then convert it to a normal `it`.
 - **F-3 (A2): a non-zero PowerShell exit is typed as a connection error.** `HyperVAdapter.execPowerShell` wraps `PowerShell exited N: …` as `DiscoveryConnectionError`. ADR-006 wants `remote-script`.
 - **F-4 (A3): `SshAdapter` mistypes auth failures and ignores exit codes.** It maps ssh2's `client-authentication` error to `DiscoveryConnectionError` instead of `DiscoveryAuthError`.

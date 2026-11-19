@@ -6,14 +6,17 @@
  */
 import { HyperVAdapter } from '../../src/adapters/hyperv.adapter';
 import { DiscoveryAuthError, DiscoveryConnectionError, DiscoveryTimeoutError } from '../../src/errors';
-import { WinRmClient } from '../../src/winrm/winrm-client';
+import { WinRmClient, encodePowerShellArguments } from '../../src/winrm/winrm-client';
 import {
   FakeHyperVHost,
   FakeWinRmHost,
   ReadOnlyViolationError,
   installFakeWinRmClients,
   installFakeWsmanTransport,
+  parseWsmanCommandScript,
 } from './index';
+import { fixtureHost, loadFixture } from '../hyperv/helpers/fixtures';
+import { HYPERV_DISCOVERY_SCRIPT_ORDER, HYPERV_SCRIPTS } from '../../src/adapters/hyperv.adapter';
 
 // ---- Hyper-V adapter script matchers (scripts are module-private in hyperv.adapter.ts) -----
 const PS = {
@@ -53,27 +56,29 @@ function scriptedHyperVHost(): FakeHyperVHost {
 describe('FakeHyperVHost — client level (WinRmClient.fromCredentials seam)', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('drives HyperVAdapter.inventory end to end on a read-only source host', async () => {
-    const host = scriptedHyperVHost();
+  it('drives HyperVAdapter.discover end to end on a read-only source host', async () => {
+    // M1-02: discover() runs eight id-tagged scripts and returns HyperVDiscoveryResultV1
+    // (synthetic fixture, see test/hyperv/fixtures).
+    const host = fixtureHost(loadFixture('standalone-2022-local'));
     const handle = installFakeWinRmClients([host]);
 
-    const result = await new HyperVAdapter().inventory('10.0.0.11', CREDS);
+    const result = await new HyperVAdapter().discover('10.0.0.11', CREDS);
 
-    expect(result.error).toBeUndefined();
-    expect(result.success).toBe(true);
-    expect(result.data!.host.hostname).toBe('HV01');
-    expect(result.data!.host.virtualSwitches).toHaveLength(1);
-    expect(result.data!.vms).toHaveLength(1);
-    expect(result.data!.vms[0]).toMatchObject({ vmName: 'web01', generation: 'gen2', cpuCount: 4 });
-    expect(result.data!.vms[0].virtualDisks[0]).toMatchObject({ format: 'VHDX', sizeGb: 40.5 });
-    expect(result.data!.clusters).toEqual([]);
+    expect(result.schemaVersion).toBe(1);
+    expect(result.host.hostname).toBe('hv01');
+    expect(result.host.clusterName).toBeNull();
+    expect(result.switches).toHaveLength(3);
+    expect(result.vms).toHaveLength(6);
+    expect(result.vms[1]).toMatchObject({ vmName: 'web01', firmware: expect.objectContaining({ generation: 2 }), cpuCount: 4 });
+    expect(result.vms[1].disks[0]).toMatchObject({ format: 'VHDX', vhdType: 'Differencing', virtualSizeGb: 60 }); // the legacy bridge collapsed this to dynamic: true
+    expect(result.rawOutputSha256).toMatch(/^[0-9a-f]{64}$/);
 
-    // Command log: exactly the five discovery scripts ran, nothing else, all read-only.
-    expect(host.executedCommands()).toHaveLength(5);
-    for (const m of [PS.hostInfo, PS.switches, PS.storage, PS.vms, PS.cluster]) expect(host.countRuns(m)).toBe(1);
+    // Command log: exactly the eight discovery scripts ran, in order, nothing else, all read-only.
+    expect(host.executedCommands()).toHaveLength(8);
+    HYPERV_DISCOVERY_SCRIPT_ORDER.forEach((k, i) => expect(host.executedCommands()[i]).toContain(`pwt-script-id: ${HYPERV_SCRIPTS[k].id}`));
     expect(host.unmatchedCommands()).toEqual([]);
     expect(() => host.assertOnlyReadOnlyCommands()).not.toThrow();
-    expect(handle.clients).toHaveLength(5);
+    expect(handle.clients).toHaveLength(1); // one WinRM client per discovery
     expect(handle.unknownAddresses).toEqual([]);
   });
 
@@ -101,13 +106,14 @@ describe('FakeHyperVHost — client level (WinRmClient.fromCredentials seam)', (
 
     const health = await new HyperVAdapter().health('hv02', CREDS);
     expect(health.reachable).toBe(false);
-    expect(health.error).toMatch(/PowerShell exited 1: .*not recognized/);
+    // M1-01/M1-02: a missing Hyper-V cmdlet is typed 'hyperv-role-missing', not a generic failure.
+    expect(health.error).toMatch(/Hyper-V is not available on hv02: .*not recognized/);
   });
 
   it.each([
     ['auth', DiscoveryAuthError, /WinRM authentication failed/],
     ['timeout', DiscoveryTimeoutError, /timed out after 30000ms/],
-    ['connection-refused', DiscoveryConnectionError, /ECONNREFUSED hv03:5985/],
+    ['connection-refused', DiscoveryConnectionError, /ECONNREFUSED hv03:5986/], // https/5986 is the default (ADR-006)
     ['http-error', DiscoveryConnectionError, /HTTP 500/],
   ] as const)('simulates %s with the real client message so the adapter types it correctly', async (kind, errType, msg) => {
     const host = new FakeHyperVHost({ hostname: 'hv03' }).onJson(PS.health, '5.1').failNext(kind);
@@ -135,7 +141,7 @@ describe('FakeHyperVHost — client level (WinRmClient.fromCredentials seam)', (
   it('answers ECONNREFUSED for an address no fake host serves', async () => {
     const handle = installFakeWinRmClients([scriptedHyperVHost()]);
     const health = await new HyperVAdapter().health('hv-unknown.lab.test', CREDS);
-    expect(health).toMatchObject({ reachable: false, error: expect.stringMatching(/ECONNREFUSED hv-unknown\.lab\.test:5985/) });
+    expect(health).toMatchObject({ reachable: false, error: expect.stringMatching(/ECONNREFUSED hv-unknown\.lab\.test:5986/) }); // https default (ADR-006)
     expect(handle.unknownAddresses).toEqual(['hv-unknown.lab.test']);
   });
 
@@ -179,6 +185,51 @@ describe('FakeHyperVHost — client level (WinRmClient.fromCredentials seam)', (
       expect(target.ran(/^New-VM/)).toBe(true);
       expect(() => target.assertOnlyReadOnlyCommands()).toThrow(/New-VM/);
     });
+
+    // M1-01: the real client sends `powershell.exe -EncodedCommand <b64>`; a caller may hand the
+    // fake the full command line. The fake decodes it before the guard, rules and command log.
+    const encodedLine = (script: string) => `powershell.exe ${encodePowerShellArguments(script)}`;
+
+    it('decodes an -EncodedCommand command line before matching and logging (client level)', async () => {
+      const host = new FakeHyperVHost({ hostname: 'hv-enc' }).onJson('hv.health', '5.1');
+      const script = '# pwt-script-id: hv.health\n$PSVersionTable.PSVersion.ToString() | ConvertTo-Json';
+      await expect(host.client().executePowerShell(encodedLine(script))).resolves.toMatchObject({ exitCode: 0, stdout: '"5.1"' });
+      expect(host.executedCommands()).toEqual([script]);
+      expect(host.commandLog[0]).toMatchObject({ outcome: 'ok', rule: 'id:hv.health' });
+    });
+
+    it.each([
+      ['powershell.exe full command line', (s: string) => `powershell.exe ${encodePowerShellArguments(s)}`],
+      ['bare WS-Man arguments', (s: string) => encodePowerShellArguments(s)],
+      ['pwsh -enc short form', (s: string) => `pwsh -enc ${Buffer.from(s, 'utf16le').toString('base64')}`],
+      ['executeCommand on a fake shell', null],
+    ] as const)('blocks an encoded Remove-VM on a source host (%s)', async (_label, wrap) => {
+      const host = new FakeHyperVHost({ hostname: 'hv-src-enc' }).on(/.*/, { stdout: 'should never be returned' });
+      const script = 'Remove-VM -Name web01 -Force';
+      const client = host.client();
+      const err = wrap
+        ? await client.executePowerShell(wrap(script)).catch((e) => e)
+        : await client.executeCommand(await client.createShell(), encodedLine(script)).catch((e) => e);
+      expect(err).toBeInstanceOf(ReadOnlyViolationError);
+      expect(host.commandLog[0]).toMatchObject({ outcome: 'blocked', command: script });
+      expect(host.executedCommands()).toEqual([]);
+      expect(host.takeViolations()).toEqual([expect.objectContaining({ command: script, violations: ["destructive cmdlet 'Remove-VM'"] })]);
+    });
+
+    it('blocks a destructive command nested in an -EncodedCommand inside an otherwise read-only script', async () => {
+      const inner = Buffer.from('Stop-VM -Name web01 -TurnOff', 'utf16le').toString('base64');
+      const host = new FakeHyperVHost({ hostname: 'hv-src-nest' }).on(/.*/, { stdout: 'x' });
+      const err = await host.client().executePowerShell(`Get-Date; powershell.exe -NoProfile -EncodedCommand ${inner}`).catch((e) => e);
+      expect(err).toBeInstanceOf(ReadOnlyViolationError);
+      expect(host.takeViolations()[0].violations).toEqual(["in -EncodedCommand: destructive cmdlet 'Stop-VM'"]);
+    });
+
+    it('treats an undecodable -EncodedCommand payload as a violation (fail closed)', async () => {
+      const host = new FakeHyperVHost({ hostname: 'hv-src-bad' }).on(/.*/, { stdout: 'x' });
+      const err = await host.client().executePowerShell('powershell.exe -EncodedCommand not*base64').catch((e) => e);
+      expect(err).toBeInstanceOf(ReadOnlyViolationError);
+      expect(host.takeViolations()[0].violations[0]).toMatch(/undecodable -EncodedCommand payload/);
+    });
   });
 });
 
@@ -186,7 +237,7 @@ describe('FakeHyperVHost — WS-Man transport level (real WinRmClient)', () => {
   afterEach(() => jest.restoreAllMocks());
 
   const realClient = (host: string, overrides: Partial<ConstructorParameters<typeof WinRmClient>[0]> = {}) =>
-    new WinRmClient({ host, username: 'svc-discovery', password: 'fake-only-password', auth: 'basic', retries: 0, retryDelayMs: 0, ...overrides });
+    new WinRmClient({ host, scheme: 'http', username: 'svc-discovery', password: 'fake-only-password', auth: 'basic', retries: 0, retryDelayMs: 0, ...overrides });
 
   it('runs a script through Create/Command/Receive/Delete and round-trips quoting', async () => {
     const script = `Get-Item "C:\\a&b<c>" | Select-Object Name, @{N='Q';E={'it''s'}} | ConvertTo-Json`;
@@ -202,6 +253,8 @@ describe('FakeHyperVHost — WS-Man transport level (real WinRmClient)', () => {
     expect(JSON.parse(out.stdout)).toEqual({ Name: 'a&b<c>' });
     expect(host.executedCommands()).toEqual([script]);
     expect(transport.requests.map((r) => r.action.split('/').pop())).toEqual(['Create', 'Command', 'Receive', 'Delete']);
+    // M1-01: the real client sent -EncodedCommand; the fake decoded it natively.
+    expect(transport.requests[1].commandEncoding).toBe('encoded');
     expect(transport.requests.every((r) => r.authScheme === 'basic' && r.status === 200)).toBe(true);
   });
 
@@ -234,41 +287,71 @@ describe('FakeHyperVHost — WS-Man transport level (real WinRmClient)', () => {
     expect(host.authAttempts).toBe(1);
   });
 
-  // Tripwire for M1-01 ("Bad password → exactly 1 attempt"). The current WinRmClient retries on 401,
-  // so this test is expected to fail today; when M1-01 lands it will pass and Jest will report
-  // `test.failing` as broken — then turn it into a normal `it`.
-  it.failing('M1-01: real WinRmClient with default retries makes exactly one auth attempt on a bad password', async () => {
+  // Was an `it.failing` tripwire until M1-01 removed the retry on 401.
+  it('M1-01: real WinRmClient with default retries makes exactly one auth attempt on a bad password', async () => {
     const host = new FakeHyperVHost({ hostname: 'hv14', credentials: { username: 'svc-discovery', password: 'right' } });
     installFakeWsmanTransport([host]);
     await realClient('hv14', { password: 'wrong', retries: 2 }).executePowerShell('Get-Date').catch(() => undefined);
     expect(host.authAttempts).toBe(1);
   });
 
-  it('NTLM: answers the Type 1 negotiate with a Type 2 challenge (Type 3 depends on MD4 support, see finding)', async () => {
+  it('NTLM: Type 1 negotiate → Type 2 challenge → Type 3 authenticate completes with the pure-TS MD4 (M1-01, F-1 fixed)', async () => {
     const host = new FakeHyperVHost({ hostname: 'hv15' }).onJson(/Get-Date/, '2026-11-12');
     const transport = installFakeWsmanTransport([host]);
-    let md4 = true;
-    try {
-      require('crypto').createHash('md4');
-    } catch {
-      md4 = false;
-    }
-    const p = realClient('hv15', { auth: 'ntlm' }).executePowerShell('Get-Date | ConvertTo-Json');
-    if (md4) {
-      await expect(p).resolves.toMatchObject({ exitCode: 0 });
-      expect(transport.requests.some((r) => r.authScheme === 'ntlm-authenticate')).toBe(true);
-    } else {
-      // Node >= 17 / OpenSSL 3 without the legacy provider: buildType3Message cannot hash with MD4.
-      await expect(p).rejects.toThrow(/unsupported/i);
-      expect(transport.requests).toEqual([expect.objectContaining({ authScheme: 'ntlm-negotiate', status: 401 })]);
-    }
+    await expect(realClient('hv15', { auth: 'ntlm' }).executePowerShell('Get-Date | ConvertTo-Json')).resolves.toMatchObject({ exitCode: 0 });
+    expect(transport.requests[0]).toMatchObject({ authScheme: 'ntlm-negotiate', status: 401 });
+    expect(transport.requests[1]).toMatchObject({ authScheme: 'ntlm-authenticate', status: 200 });
   });
 
-  it('blocks a destructive script on a source host and answers with a SOAP fault', async () => {
-    const host = new FakeHyperVHost({ hostname: 'hv16' });
-    installFakeWsmanTransport([host]);
+  it('blocks an -EncodedCommand Remove-VM from the real client on a source host and answers with a SOAP fault', async () => {
+    const host = new FakeHyperVHost({ hostname: 'hv16' }).on(/.*/, { stdout: 'should never be returned' });
+    const transport = installFakeWsmanTransport([host]);
     await expect(realClient('hv16').executePowerShell('Remove-VM -Name web01 -Force')).rejects.toThrow(/HTTP 500/);
-    expect(host.takeViolations()).toEqual([expect.objectContaining({ violations: ["destructive cmdlet 'Remove-VM'"] })]);
+    const command = transport.requests.find((r) => r.action.endsWith('/Command'));
+    expect(command).toMatchObject({ commandEncoding: 'encoded', status: 500 }); // it really was encoded on the wire
+    expect(host.commandLog).toEqual([expect.objectContaining({ outcome: 'blocked', command: 'Remove-VM -Name web01 -Force' })]);
+    expect(host.executedCommands()).toEqual([]);
+    expect(host.takeViolations()).toEqual([
+      expect.objectContaining({ transport: 'wsman', command: 'Remove-VM -Name web01 -Force', violations: ["destructive cmdlet 'Remove-VM'"] }),
+    ]);
+  });
+
+  it('still accepts the legacy -Command "<script>" form', async () => {
+    const host = new FakeHyperVHost({ hostname: 'hv17' }).onJson(/Get-Date/, '2026-11-18');
+    const transport = installFakeWsmanTransport([host]);
+    // Rewrite the real client's -EncodedCommand into the -Command form before the fake parses it.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const httpMock = (require('http') as typeof import('http')).request as unknown as jest.Mock;
+    const fake = httpMock.getMockImplementation()!;
+    httpMock.mockImplementation((...a: unknown[]) => {
+      const req = fake(...a) as { write: (c: string | Buffer) => boolean };
+      const write = req.write.bind(req);
+      req.write = (c) =>
+        write(
+          String(c).replace(
+            /-EncodedCommand ([A-Za-z0-9+/=]+)/,
+            (_m, b64: string) => `-Command "${Buffer.from(b64, 'base64').toString('utf16le').replace(/"/g, '&quot;')}"`,
+          ),
+        );
+      return req;
+    });
+    await expect(realClient('hv17').executePowerShell('Get-Date | ConvertTo-Json')).resolves.toMatchObject({ stdout: '"2026-11-18"' });
+    expect(host.executedCommands()).toEqual(['Get-Date | ConvertTo-Json']);
+    expect(transport.requests.find((r) => r.action.endsWith('/Command'))?.commandEncoding).toBe('command');
+  });
+
+  it('parses -EncodedCommand / -Command arguments and faults on an undecodable payload', () => {
+    expect(parseWsmanCommandScript(`<rsp:Arguments>${encodePowerShellArguments('Get-VM')}</rsp:Arguments>`)).toEqual({
+      script: 'Get-VM',
+      encoding: 'encoded',
+    });
+    expect(parseWsmanCommandScript('<rsp:Arguments>-NoProfile -Command "Get-VM &amp;&amp; x"</rsp:Arguments>')).toEqual({
+      script: 'Get-VM && x',
+      encoding: 'command',
+    });
+    expect(parseWsmanCommandScript('<rsp:Arguments>-NoProfile -EncodedCommand QQ=</rsp:Arguments>')).toEqual({
+      error: 'FakeWsman: -EncodedCommand payload is not valid base64 UTF-16LE',
+    });
   });
 
   it('refuses unknown non-loopback hosts without touching the network', async () => {

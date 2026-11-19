@@ -3,8 +3,14 @@ import type { ManagedCredentialEntity } from '../../src/credentials/entities/man
 type Row = ManagedCredentialEntity;
 type Where = Partial<Record<keyof Row, unknown>>;
 
-function matches(row: Row, where: Where | undefined): boolean {
-  return Object.entries(where ?? {}).every(([k, v]) => (row as unknown as Record<string, unknown>)[k] === v);
+function matches(row: Row, where: Where | Where[] | undefined): boolean {
+  // An array is OR (TypeORM semantics); IsNull() matches null/undefined.
+  if (Array.isArray(where)) return where.some((w) => matches(row, w));
+  return Object.entries(where ?? {}).every(([k, v]) => {
+    const actual = (row as unknown as Record<string, unknown>)[k];
+    if (v && typeof v === 'object' && (v as { _type?: string })._type === 'isNull') return actual === null || actual === undefined;
+    return actual === v;
+  });
 }
 
 function project(row: Row, select?: Partial<Record<keyof Row, boolean>>): Row {
@@ -33,7 +39,7 @@ export function makeInMemoryCredentialRepo() {
       rows.set(saved.id, saved);
       return { ...saved };
     }),
-    find: jest.fn(async (opts: { select?: Partial<Record<keyof Row, boolean>>; where?: Where } = {}) =>
+    find: jest.fn(async (opts: { select?: Partial<Record<keyof Row, boolean>>; where?: Where | Where[] } = {}) =>
       [...rows.values()].filter((r) => matches(r, opts.where)).map((r) => project(r, opts.select)),
     ),
     findOne: jest.fn(async (opts: { select?: Partial<Record<keyof Row, boolean>>; where: Where }) => {

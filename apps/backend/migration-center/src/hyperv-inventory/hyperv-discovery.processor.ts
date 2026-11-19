@@ -1,10 +1,19 @@
 import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
-import { Job } from 'bull';
+import type { Job } from 'bull';
 import { MetricsService } from '@pwt-ms/metrics';
-import { HyperVInventoryService, type HyperVDiscoveryJobData } from './hyperv-inventory.service';
+import { HyperVInventoryService, type ResyncSummary } from './hyperv-inventory.service';
+import {
+  HYPERV_DISCOVERY_QUEUE, HYPERV_JOB_DISCOVER_HOST, HYPERV_JOB_RESYNC_ALL, type HyperVDiscoveryJobData,
+} from './hyperv-inventory.constants';
 
-@Processor('hyperv-discovery')
+/**
+ * Discovery worker. Job data is `{runId, hostId}` only; the service loads the host and its
+ * credentialId from the DB and resolves the secret in-process right before connecting.
+ * Discovery failures are recorded on the run (the job still completes); only infrastructure
+ * errors (DB down) fail the job.
+ */
+@Processor(HYPERV_DISCOVERY_QUEUE)
 export class HyperVDiscoveryProcessor {
   private readonly logger = new Logger(HyperVDiscoveryProcessor.name);
 
@@ -13,39 +22,31 @@ export class HyperVDiscoveryProcessor {
     private readonly metrics: MetricsService,
   ) {}
 
-  @Process('discover-host')
-  async handleDiscover(job: Job<HyperVDiscoveryJobData>): Promise<{
-    host: { id: string; hostname: string };
-    vmsCount: number;
-    clustersCount: number;
-  }> {
+  @Process(HYPERV_JOB_DISCOVER_HOST)
+  async handleDiscover(job: Job<HyperVDiscoveryJobData>): Promise<{ runId: string; status: string | null }> {
     const startedAt = Date.now();
-    this.logger.log(`Processing Hyper-V discovery job ${job.id} host=${job.data.host}`);
+    const { runId } = job.data ?? ({} as HyperVDiscoveryJobData);
+    this.logger.log(`Processing Hyper-V discovery job ${job.id} run=${runId}`);
     await job.progress(10);
-
-    const result = await this.inventoryService.discoverAndPersist(job.data);
-
+    const run = await this.inventoryService.runDiscovery(runId);
     await job.progress(100);
-    this.metrics.observeQueueJob('hyperv-discovery', 'completed', (Date.now() - startedAt) / 1000);
-    return {
-      host: { id: result.host.id, hostname: result.host.hostname },
-      vmsCount: result.vmsCount,
-      clustersCount: result.clustersCount,
-    };
+    this.metrics.observeQueueJob(HYPERV_DISCOVERY_QUEUE, run?.status === 'failed' ? 'failed' : 'completed', (Date.now() - startedAt) / 1000, run?.errorType ?? undefined);
+    return { runId, status: run?.status ?? null };
+  }
+
+  @Process(HYPERV_JOB_RESYNC_ALL)
+  async handleResync(): Promise<ResyncSummary> {
+    return this.inventoryService.enqueueScheduledResync();
   }
 
   @OnQueueFailed()
-  onFailed(job: Job<HyperVDiscoveryJobData>, error: Error): void {
-    this.logger.error(
-      `Hyper-V discovery job ${job.id} failed for host ${job.data?.host}: ${error.message}`,
-    );
-    this.metrics.observeQueueJob('hyperv-discovery', 'failed', 0, error.name || 'unknown');
+  onFailed(job: Job<Partial<HyperVDiscoveryJobData>>, error: Error): void {
+    this.logger.error(`Hyper-V job ${job.id} (${job.name}) failed run=${job.data?.runId ?? '-'}: ${error.name}`);
+    this.metrics.observeQueueJob(HYPERV_DISCOVERY_QUEUE, 'failed', 0, error.name || 'unknown');
   }
 
   @OnQueueStalled()
-  onStalled(job: Job<HyperVDiscoveryJobData>): void {
-    this.logger.warn(
-      `Hyper-V discovery job ${job.id} for host ${job.data?.host} stalled and will be retried by Bull`,
-    );
+  onStalled(job: Job<Partial<HyperVDiscoveryJobData>>): void {
+    this.logger.warn(`Hyper-V job ${job.id} (${job.name}) run=${job.data?.runId ?? '-'} stalled and will be retried by Bull`);
   }
 }

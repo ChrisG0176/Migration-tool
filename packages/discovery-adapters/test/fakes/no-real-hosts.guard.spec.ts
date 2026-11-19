@@ -68,7 +68,7 @@ describe('no-real-hosts guard (ADR-009 §5)', () => {
   });
 
   it('blocks the real WinRmClient (WinRM transport) without a fake installed', async () => {
-    const client = new WinRmClient({ host: REAL, username: 'u', password: 'p', auth: 'basic', retries: 0 });
+    const client = new WinRmClient({ host: REAL, scheme: 'http', username: 'u', password: 'p', auth: 'basic', retries: 0 });
     await expect(client.executePowerShell('Get-Date')).rejects.toThrow(BLOCKED);
     expect(guard().takeBlockedConnections()[0]).toMatchObject({ host: REAL, port: 5985 });
   });
@@ -133,9 +133,9 @@ describe('no-real-hosts guard (ADR-009 §5)', () => {
       const byTitle = Object.fromEntries(results.map((r) => [r.title, r]));
 
       expect(byTitle['swallows a real connection attempt'].status).toBe('failed');
-      // HyperVAdapter -> WinRmClient retries (default 2), so several attempts are recorded.
+      // HyperVAdapter defaults to WinRM over HTTPS on 5986 (ADR-006, M1-01).
       expect(byTitle['swallows a real connection attempt'].failureMessages.join('\n')).toMatch(
-        /This test attempted \d+ real outbound connection\(s\): 10\.255\.255\.1:5985 via http\.request/,
+        /This test attempted \d+ real outbound connection\(s\): 10\.255\.255\.1:5986 via https\.request/,
       );
       expect(byTitle['swallows a write sent to a source host'].status).toBe('failed');
       expect(byTitle['swallows a write sent to a source host'].failureMessages.join('\n')).toContain(

@@ -8,6 +8,10 @@ import { MigrationRollbackEntity } from './migration-project/entities/migration-
 import { HyperVHostEntity } from './hyperv-inventory/entities/hyperv-host.entity';
 import { HyperVVMEntity } from './hyperv-inventory/entities/hyperv-vm.entity';
 import { HyperVClusterEntity } from './hyperv-inventory/entities/hyperv-cluster.entity';
+import { HyperVSwitchEntity } from './hyperv-inventory/entities/hyperv-switch.entity';
+import { HyperVVmDiskEntity } from './hyperv-inventory/entities/hyperv-vm-disk.entity';
+import { HyperVVmNicEntity } from './hyperv-inventory/entities/hyperv-vm-nic.entity';
+import { HyperVDiscoveryRunEntity } from './hyperv-inventory/entities/hyperv-discovery-run.entity';
 import { StandaloneServerEntity } from './standalone-inventory/entities/standalone-server.entity';
 import { ActivityLogEntity } from './migration-project/entities/activity-log.entity';
 import { ManagedCredentialEntity } from './credentials/entities/managed-credential.entity';
@@ -20,7 +24,7 @@ export const AppDataSource = new DataSource({
   database: process.env.PWT_MS_DB_NAME ?? 'pwt-migration',
   username: process.env.PWT_MS_DB_USER ?? 'pwt-migration',
   password: process.env.PWT_MS_DB_PASS ?? '',
-  entities: [MigrationProjectEntity, MigrationPhaseEntity, MigrationTaskEntity, MigrationCheckpointEntity, MigrationRollbackEntity, HyperVHostEntity, HyperVVMEntity, HyperVClusterEntity, StandaloneServerEntity, ActivityLogEntity, ManagedCredentialEntity, AuditEventEntity],
+  entities: [MigrationProjectEntity, MigrationPhaseEntity, MigrationTaskEntity, MigrationCheckpointEntity, MigrationRollbackEntity, HyperVHostEntity, HyperVVMEntity, HyperVClusterEntity, HyperVSwitchEntity, HyperVVmDiskEntity, HyperVVmNicEntity, HyperVDiscoveryRunEntity, StandaloneServerEntity, ActivityLogEntity, ManagedCredentialEntity, AuditEventEntity],
   migrations: ['src/migrations/**/*.ts'],
   migrationsTableName: 'typeorm_migrations_migration_center',
   synchronize: false,

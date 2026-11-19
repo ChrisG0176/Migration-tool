@@ -1,4 +1,12 @@
-import { classifyPowerShell, classifyShell, splitShellCommands } from './command-guard';
+import {
+  classifyPowerShell,
+  classifyShell,
+  decodeEncodedCommand,
+  decodePowerShellCommandLine,
+  splitShellCommands,
+} from './command-guard';
+
+const enc = (script: string) => Buffer.from(script, 'utf16le').toString('base64');
 
 describe('classifyPowerShell', () => {
   it.each([
@@ -106,5 +114,52 @@ describe('classifyShell', () => {
   it('honours per-host extraReadOnly prefixes', () => {
     expect(classifyShell('systemctl restart pwt-agent').readOnly).toBe(false);
     expect(classifyShell('systemctl restart pwt-agent', ['systemctl restart pwt-agent']).readOnly).toBe(true);
+  });
+});
+
+describe('-EncodedCommand handling (M1-01: the real WinRmClient encodes every script)', () => {
+  it('decodes strictly and fails closed on non-canonical payloads', () => {
+    expect(decodeEncodedCommand(enc('Get-VM | ConvertTo-Json'))).toBe('Get-VM | ConvertTo-Json');
+    expect(decodeEncodedCommand(enc('Get-VM -Name \'Ü-web01\''))).toBe("Get-VM -Name 'Ü-web01'");
+    for (const bad of ['', 'QQ==', 'QQ=', 'not*base64', 'QUJD']) expect(decodeEncodedCommand(bad)).toBeUndefined();
+  });
+
+  it.each([
+    ['powershell.exe -NoProfile -NonInteractive -EncodedCommand <B64>', 'Get-VM'],
+    ['-NoProfile -NonInteractive -EncodedCommand <B64>', 'Get-VM'],
+    ['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -enc <B64>', 'Get-VM'],
+    ['pwsh -e <B64>', 'Get-VM'],
+    ['PowerShell.EXE /EncodedCommand <B64>', 'Get-VM'],
+  ])('decodes the command line %s', (line, script) => {
+    expect(decodePowerShellCommandLine(line.replace('<B64>', enc(script)))).toBe(script);
+  });
+
+  it.each(['Get-VM', 'Get-VM -e x', `powershell.exe -EncodedCommand ${enc('Get-VM')} -NoExit`, 'powershell.exe -File x.ps1'])(
+    'leaves %s alone (not an encoded command line)',
+    (text) => expect(decodePowerShellCommandLine(text)).toBeUndefined(),
+  );
+
+  it.each([
+    [`powershell.exe -NoProfile -NonInteractive -EncodedCommand ${enc('Remove-VM -Name web01 -Force')}`, "in -EncodedCommand: destructive cmdlet 'Remove-VM'"],
+    [`-NoProfile -EncodedCommand ${enc('Remove-VM -Name web01 -Force')}`, "in -EncodedCommand: destructive cmdlet 'Remove-VM'"],
+    [`Get-Date; pwsh -enc ${enc('Stop-Computer -Force')}`, "in -EncodedCommand: destructive cmdlet 'Stop-Computer'"],
+    [`pwsh -NoProfile -enc '${enc('Remove-VM web01')}'`, "in -EncodedCommand: destructive cmdlet 'Remove-VM'"], // single-quoted payload
+    [`powershell -e ${enc(`powershell -e ${enc('Format-Volume -DriveLetter D')}`)}`, "in -EncodedCommand: in -EncodedCommand: destructive cmdlet 'Format-Volume'"],
+  ])('classifyPowerShell decodes and rejects %s', (script, reason) => {
+    const r = classifyPowerShell(script);
+    expect(r.readOnly).toBe(false);
+    expect(r.violations).toContain(reason);
+  });
+
+  it('classifyPowerShell accepts an encoded read-only script and rejects an undecodable one', () => {
+    expect(classifyPowerShell(`powershell.exe -NoProfile -EncodedCommand ${enc('Get-VM | ConvertTo-Json')}`)).toEqual({ readOnly: true, violations: [] });
+    expect(classifyPowerShell('powershell.exe -EncodedCommand not*base64').violations[0]).toMatch(/undecodable -EncodedCommand payload/);
+  });
+
+  it('classifyShell (SSH to a Windows OpenSSH server) decodes and rejects an encoded write', () => {
+    const r = classifyShell(`powershell.exe -NoProfile -EncodedCommand ${enc('Remove-Item C:\\data -Recurse')}`);
+    expect(r.readOnly).toBe(false);
+    expect(r.violations).toContain("in -EncodedCommand: destructive cmdlet 'Remove-Item'");
+    expect(classifyShell(`pwsh -enc ${enc('Get-Disk | ConvertTo-Json')}`)).toEqual({ readOnly: true, violations: [] });
   });
 });

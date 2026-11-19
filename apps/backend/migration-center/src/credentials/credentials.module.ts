@@ -5,7 +5,7 @@ import { ManagedCredentialEntity } from './entities/managed-credential.entity';
 import { CredentialsController } from './credentials.controller';
 import { InternalCredentialsController } from './internal-credentials.controller';
 import { CredentialsService } from './credentials.service';
-import { CREDENTIAL_VAULT } from './credentials.types';
+import { CREDENTIAL_REFERENCE_CHECKERS, CREDENTIAL_VAULT, type CredentialReferenceChecker } from './credentials.types';
 
 /** Builds the vault from env; throws (and so fails the Nest bootstrap) on a missing/invalid key. */
 export const credentialVaultProvider: FactoryProvider<CredentialVault> = {
@@ -25,8 +25,11 @@ export const credentialVaultProvider: FactoryProvider<CredentialVault> = {
   controllers: [CredentialsController, InternalCredentialsController],
   providers: [
     credentialVaultProvider,
+    // Shared registry: modules that store a credentialId inject this array and push their
+    // checker in onModuleInit (e.g. HyperVHostCredentialReferenceChecker, M1-06).
+    { provide: CREDENTIAL_REFERENCE_CHECKERS, useValue: [] as CredentialReferenceChecker[] },
     CredentialsService,
   ],
-  exports: [CredentialsService],
+  exports: [CredentialsService, CREDENTIAL_REFERENCE_CHECKERS],
 })
 export class CredentialsModule {}

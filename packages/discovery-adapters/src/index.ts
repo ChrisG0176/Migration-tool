@@ -12,5 +12,10 @@ export * from './adapters/wmi.adapter';
 export * from './adapters/hyperv.adapter';
 export * from './importers/nmap-xml.importer';
 export * from './importers/csv.importer';
-export { WinRmClient } from './winrm/winrm-client';
-export type { WinRmOptions } from './winrm/winrm-client';
+export {
+  WinRmClient,
+  WINRM_MAX_COMMAND_LINE,
+  encodePowerShellArguments,
+  powerShellCommandLineLength,
+} from './winrm/winrm-client';
+export type { WinRmOptions, WinRmConnectOptions, WinRmExecutor } from './winrm/winrm-client';

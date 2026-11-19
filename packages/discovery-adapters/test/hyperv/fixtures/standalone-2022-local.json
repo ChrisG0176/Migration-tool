@@ -1,0 +1,311 @@
+{
+  "_fixture": "synthetic — replace with sanitised lab recording in M1-08",
+  "scenario": "Standalone Windows Server 2022 host, local storage (C:, D:), three switches. VMs: Gen1 (app01), Gen2 Secure Boot + TPM with differencing disk, static MAC and access VLAN (web01), Linux Gen2 with MicrosoftUEFICertificateAuthority (lnx01), Gen2 off with pass-through disk (sql01), Gen1 saved with integration services off and no KVP (legacy01), Gen2 with one unreadable VHD and the KVP data-exchange service disabled (file01).",
+  "host": { "hostname": "hv01.lab.example", "addresses": ["10.0.0.11"] },
+  "outputs": {
+    "hyperv.host": {
+      "Script": "hyperv.host",
+      "HyperV": { "Available": true },
+      "ComputerSystem": { "Name": "HV01", "DNSHostName": "hv01", "Domain": "lab.example", "PartOfDomain": true, "TotalPhysicalMemory": 274877906944 },
+      "OperatingSystem": { "Caption": "Microsoft Windows Server 2022 Datacenter", "BuildNumber": "20348", "Version": "10.0.20348", "FreePhysicalMemoryKB": 104857600 },
+      "Processors": [
+        { "Name": "Intel(R) Xeon(R) Silver 4314 CPU @ 2.40GHz", "NumberOfCores": 16, "NumberOfLogicalProcessors": 32 },
+        { "Name": "Intel(R) Xeon(R) Silver 4314 CPU @ 2.40GHz", "NumberOfCores": 16, "NumberOfLogicalProcessors": 32 }
+      ],
+      "NumaNodeCount": 2,
+      "VMHost": {
+        "VirtualMachineMigrationEnabled": false,
+        "VirtualMachineMigrationAuthenticationType": "CredSSP",
+        "MaximumVirtualMachineMigrations": 2,
+        "UseAnyNetworkForMigration": false,
+        "VirtualMachinePath": "D:\\Hyper-V",
+        "VirtualHardDiskPath": "D:\\Hyper-V\\Virtual Hard Disks"
+      },
+      "MigrationNetworks": [],
+      "SupportedVersions": [
+        { "Version": "5.0", "IsDefault": false }, { "Version": "6.2", "IsDefault": false }, { "Version": "7.0", "IsDefault": false },
+        { "Version": "7.1", "IsDefault": false }, { "Version": "8.0", "IsDefault": false }, { "Version": "8.1", "IsDefault": false },
+        { "Version": "8.2", "IsDefault": false }, { "Version": "8.3", "IsDefault": false }, { "Version": "9.0", "IsDefault": false },
+        { "Version": "9.1", "IsDefault": false }, { "Version": "9.2", "IsDefault": false }, { "Version": "9.3", "IsDefault": false },
+        { "Version": "10.0", "IsDefault": true }
+      ],
+      "VmmsVersion": "10.0.20348.2849",
+      "ClusterName": null,
+      "Warnings": []
+    },
+    "hyperv.storage": {
+      "Script": "hyperv.storage",
+      "VirtualMachinePath": "D:\\Hyper-V",
+      "VirtualHardDiskPath": "D:\\Hyper-V\\Virtual Hard Disks",
+      "Clustered": false,
+      "Volumes": [
+        { "Name": "C:\\", "Label": "", "FileSystem": "NTFS", "Capacity": 256060514304, "FreeSpace": 171798691840 },
+        { "Name": "D:\\", "Label": "VMs", "FileSystem": "ReFS", "Capacity": 1999307276288, "FreeSpace": 1288490188800 }
+      ],
+      "ClusterSharedVolumes": [],
+      "Warnings": []
+    },
+    "hyperv.switches": {
+      "Script": "hyperv.switches",
+      "Switches": [
+        { "Name": "vSwitch-LAN", "SwitchType": "External", "NetAdapterInterfaceDescription": "Intel(R) Ethernet Controller X710 for 10GbE SFP+", "AllowManagementOS": true, "BandwidthReservationMode": "Absolute" },
+        { "Name": "vSwitch-Internal", "SwitchType": "Internal", "NetAdapterInterfaceDescription": null, "AllowManagementOS": true, "BandwidthReservationMode": "Weight" },
+        { "Name": "vSwitch-Isolated", "SwitchType": "Private", "NetAdapterInterfaceDescription": null, "AllowManagementOS": false, "BandwidthReservationMode": "Absolute" }
+      ]
+    },
+    "hyperv.vms": {
+      "Script": "hyperv.vms",
+      "VMs": [
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000001", "Name": "app01", "State": "Running", "Generation": 1, "Version": "8.0", "ProcessorCount": 2, "DynamicMemoryEnabled": false, "MemoryAssigned": 4294967296, "MemoryStartup": 4294967296, "MemoryDemand": 2147483648, "MemoryMinimum": 536870912, "MemoryMaximum": 1099511627776, "UptimeSeconds": 864000.42, "IntegrationServicesVersion": "6.3.9600.18692", "ReplicationMode": "None", "ReplicationHealth": "NotApplicable", "IsClustered": false, "CompatibilityForMigrationEnabled": false, "SnapshotCount": 0 },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000002", "Name": "web01", "State": "Running", "Generation": 2, "Version": "10.0", "ProcessorCount": 4, "DynamicMemoryEnabled": true, "MemoryAssigned": 6442450944, "MemoryStartup": 4294967296, "MemoryDemand": 3221225472, "MemoryMinimum": 2147483648, "MemoryMaximum": 17179869184, "UptimeSeconds": 3600.9, "IntegrationServicesVersion": "10.0.20348.1", "ReplicationMode": "None", "ReplicationHealth": "NotApplicable", "IsClustered": false, "CompatibilityForMigrationEnabled": false, "SnapshotCount": 1 },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000003", "Name": "lnx01", "State": "Running", "Generation": 2, "Version": "10.0", "ProcessorCount": 2, "DynamicMemoryEnabled": false, "MemoryAssigned": 4294967296, "MemoryStartup": 4294967296, "MemoryDemand": 1073741824, "MemoryMinimum": 536870912, "MemoryMaximum": 1099511627776, "UptimeSeconds": 120, "IntegrationServicesVersion": null, "ReplicationMode": "None", "ReplicationHealth": "NotApplicable", "IsClustered": false, "CompatibilityForMigrationEnabled": false, "SnapshotCount": 0 },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000004", "Name": "sql01", "State": "Off", "Generation": 2, "Version": "9.0", "ProcessorCount": 8, "DynamicMemoryEnabled": false, "MemoryAssigned": 0, "MemoryStartup": 34359738368, "MemoryDemand": 0, "MemoryMinimum": 536870912, "MemoryMaximum": 1099511627776, "UptimeSeconds": 0, "IntegrationServicesVersion": "10.0.17763.1", "ReplicationMode": "None", "ReplicationHealth": "NotApplicable", "IsClustered": false, "CompatibilityForMigrationEnabled": true, "SnapshotCount": 0 },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000005", "Name": "legacy01", "State": "Saved", "Generation": 1, "Version": "5.0", "ProcessorCount": 1, "DynamicMemoryEnabled": false, "MemoryAssigned": 0, "MemoryStartup": 1073741824, "MemoryDemand": 0, "MemoryMinimum": 536870912, "MemoryMaximum": 1099511627776, "UptimeSeconds": 0, "IntegrationServicesVersion": null, "ReplicationMode": "Primary", "ReplicationHealth": "Warning", "IsClustered": false, "CompatibilityForMigrationEnabled": false, "SnapshotCount": 2 },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000006", "Name": "file01", "State": "Running", "Generation": 2, "Version": "10.0", "ProcessorCount": 2, "DynamicMemoryEnabled": true, "MemoryAssigned": 3221225472, "MemoryStartup": 2147483648, "MemoryDemand": 2684354560, "MemoryMinimum": 1073741824, "MemoryMaximum": 8589934592, "UptimeSeconds": 7200, "IntegrationServicesVersion": "10.0.20348.1", "ReplicationMode": "None", "ReplicationHealth": "NotApplicable", "IsClustered": false, "CompatibilityForMigrationEnabled": false, "SnapshotCount": 0 }
+      ],
+      "Warnings": []
+    },
+    "hyperv.vm-firmware": {
+      "Script": "hyperv.vm-firmware",
+      "VMs": [
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000001", "Generation": 1, "Firmware": null, "TpmEnabled": null, "BiosStartupOrder": ["CD", "IDE", "LegacyNetworkAdapter", "Floppy"] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000002", "Generation": 2, "Firmware": { "SecureBoot": "On", "SecureBootTemplate": "MicrosoftWindows", "BootOrder": [
+          { "BootType": "Drive", "Name": "Hard Drive", "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 0, "FirmwarePath": null },
+          { "BootType": "Network", "Name": "Network Adapter", "ControllerType": null, "ControllerNumber": null, "ControllerLocation": null, "FirmwarePath": null }
+        ] }, "TpmEnabled": true, "BiosStartupOrder": null },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000003", "Generation": 2, "Firmware": { "SecureBoot": "On", "SecureBootTemplate": "MicrosoftUEFICertificateAuthority", "BootOrder": [
+          { "BootType": "Drive", "Name": "DVD Drive", "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 1, "FirmwarePath": null },
+          { "BootType": "Drive", "Name": "Hard Drive", "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 0, "FirmwarePath": null },
+          { "BootType": "File", "Name": null, "ControllerType": null, "ControllerNumber": null, "ControllerLocation": null, "FirmwarePath": "\\EFI\\ubuntu\\shimx64.efi" }
+        ] }, "TpmEnabled": false, "BiosStartupOrder": null },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000004", "Generation": 2, "Firmware": { "SecureBoot": "On", "SecureBootTemplate": "MicrosoftWindows", "BootOrder": [
+          { "BootType": "Drive", "Name": "Hard Drive", "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 0, "FirmwarePath": null }
+        ] }, "TpmEnabled": false, "BiosStartupOrder": null },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000005", "Generation": 1, "Firmware": null, "TpmEnabled": null, "BiosStartupOrder": ["IDE", "CD", "LegacyNetworkAdapter", "Floppy"] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000006", "Generation": 2, "Firmware": { "SecureBoot": "Off", "SecureBootTemplate": "MicrosoftWindows", "BootOrder": [
+          { "BootType": "Drive", "Name": "Hard Drive", "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 0, "FirmwarePath": null }
+        ] }, "TpmEnabled": null, "BiosStartupOrder": null }
+      ],
+      "Warnings": [
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000006", "Section": "security", "Message": "The Hyper-V Virtual Machine Management service encountered an unexpected error: Access denied." }
+      ]
+    },
+    "hyperv.vm-disks": {
+      "Script": "hyperv.vm-disks",
+      "VMs": [
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000001", "Error": null, "Disks": [
+          { "ControllerType": "IDE", "ControllerNumber": 0, "ControllerLocation": 0, "Path": "D:\\Hyper-V\\Virtual Hard Disks\\app01.vhdx", "DiskNumber": null, "PhysicalSize": null, "Error": null,
+            "Vhd": { "VhdFormat": "VHDX", "VhdType": "Dynamic", "Size": 136365211648, "FileSize": 41070624768, "ParentPath": "" } }
+        ] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000002", "Error": null, "Disks": [
+          { "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 0, "Path": "D:\\Hyper-V\\Virtual Hard Disks\\web01-diff.vhdx", "DiskNumber": null, "PhysicalSize": null, "Error": null,
+            "Vhd": { "VhdFormat": "VHDX", "VhdType": "Differencing", "Size": 64424509440, "FileSize": 4294967296, "ParentPath": "D:\\Hyper-V\\Templates\\ws2022-base.vhdx" } }
+        ] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000003", "Error": null, "Disks": [
+          { "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 0, "Path": "D:\\Hyper-V\\Virtual Hard Disks\\lnx01.vhdx", "DiskNumber": null, "PhysicalSize": null, "Error": null,
+            "Vhd": { "VhdFormat": "VHDX", "VhdType": "Dynamic", "Size": 32212254720, "FileSize": 8053063680, "ParentPath": null } }
+        ] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000004", "Error": null, "Disks": [
+          { "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 0, "Path": "D:\\Hyper-V\\Virtual Hard Disks\\sql01-os.vhdx", "DiskNumber": null, "PhysicalSize": null, "Error": null,
+            "Vhd": { "VhdFormat": "VHDX", "VhdType": "Fixed", "Size": 85899345920, "FileSize": 85903540224, "ParentPath": null } },
+          { "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 1, "Path": "Disk 3 500.00 GB Bus 0 Lun 3 Target 0", "DiskNumber": 3, "PhysicalSize": 536870912000, "Error": null, "Vhd": null }
+        ] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000005", "Error": null, "Disks": [
+          { "ControllerType": "IDE", "ControllerNumber": 0, "ControllerLocation": 0, "Path": "D:\\Hyper-V\\Virtual Hard Disks\\legacy01.vhd", "DiskNumber": null, "PhysicalSize": null, "Error": null,
+            "Vhd": { "VhdFormat": "VHD", "VhdType": "Dynamic", "Size": 42949672960, "FileSize": 9663676416, "ParentPath": null } }
+        ] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000006", "Error": null, "Disks": [
+          { "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 0, "Path": "D:\\Hyper-V\\Virtual Hard Disks\\file01.vhdx", "DiskNumber": null, "PhysicalSize": null, "Error": null,
+            "Vhd": { "VhdFormat": "VHDX", "VhdType": "Dynamic", "Size": 53687091200, "FileSize": 21474836480, "ParentPath": null } },
+          { "ControllerType": "SCSI", "ControllerNumber": 0, "ControllerLocation": 1, "Path": "\\\\nas01\\vmdata\\file01-data.vhdx", "DiskNumber": null, "PhysicalSize": null, "Vhd": null,
+            "Error": "Getting the mounted storage instance for the path '\\\\nas01\\vmdata\\file01-data.vhdx' failed. Access is denied." }
+        ] }
+      ]
+    },
+    "hyperv.vm-nics": {
+      "Script": "hyperv.vm-nics",
+      "VMs": [
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000001", "Error": null, "Adapters": [
+          { "Name": "Network Adapter", "SwitchName": "vSwitch-LAN", "MacAddress": "00155D0A1B01", "DynamicMacAddressEnabled": true, "IPAddresses": ["10.0.10.21", "fe80::1d2c:3b4a:5e6f:7081"], "Error": null,
+            "Vlan": { "OperationMode": "Untagged", "AccessVlanId": 0, "NativeVlanId": 0, "PrimaryVlanId": 0 } }
+        ] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000002", "Error": null, "Adapters": [
+          { "Name": "Network Adapter", "SwitchName": "vSwitch-LAN", "MacAddress": "00155D0A1B02", "DynamicMacAddressEnabled": false, "IPAddresses": ["10.0.20.15"], "Error": null,
+            "Vlan": { "OperationMode": "Access", "AccessVlanId": 20, "NativeVlanId": 0, "PrimaryVlanId": 0 } }
+        ] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000003", "Error": null, "Adapters": [
+          { "Name": "Network Adapter", "SwitchName": "vSwitch-Internal", "MacAddress": "00155D0A1B03", "DynamicMacAddressEnabled": true, "IPAddresses": ["192.168.100.10"], "Error": null,
+            "Vlan": { "OperationMode": "Untagged", "AccessVlanId": 0, "NativeVlanId": 0, "PrimaryVlanId": 0 } }
+        ] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000004", "Error": null, "Adapters": [
+          { "Name": "Network Adapter", "SwitchName": "vSwitch-LAN", "MacAddress": "000000000000", "DynamicMacAddressEnabled": true, "IPAddresses": [], "Error": null,
+            "Vlan": { "OperationMode": "Access", "AccessVlanId": 30, "NativeVlanId": 0, "PrimaryVlanId": 0 } }
+        ] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000005", "Error": null, "Adapters": [
+          { "Name": "Legacy Network Adapter", "SwitchName": null, "MacAddress": "00155D0A1B05", "DynamicMacAddressEnabled": true, "IPAddresses": [], "Error": null,
+            "Vlan": { "OperationMode": "Untagged", "AccessVlanId": 0, "NativeVlanId": 0, "PrimaryVlanId": 0 } }
+        ] },
+        { "VMId": "1b4e28ba-2fa1-4d3b-9a3c-000000000006", "Error": null, "Adapters": [
+          { "Name": "Network Adapter", "SwitchName": "vSwitch-LAN", "MacAddress": "00155D0A1B06", "DynamicMacAddressEnabled": true, "IPAddresses": ["10.0.10.30"], "Error": null,
+            "Vlan": { "OperationMode": "Untagged", "AccessVlanId": 0, "NativeVlanId": 0, "PrimaryVlanId": 0 } }
+        ] }
+      ]
+    },
+    "hyperv.vm-guest": {
+      "Script": "hyperv.vm-guest",
+      "Error": null,
+      "Kvp": [
+        { "VMId": "1B4E28BA-2FA1-4D3B-9A3C-000000000001", "Items": [
+          "<INSTANCE CLASSNAME=\"Msvm_KvpExchangeDataItem\"><PROPERTY NAME=\"Caption\" PROPAGATED=\"true\" TYPE=\"string\"></PROPERTY><PROPERTY NAME=\"Data\" TYPE=\"string\"><VALUE>Windows Server 2012 R2 Standard</VALUE></PROPERTY><PROPERTY NAME=\"Description\" PROPAGATED=\"true\" TYPE=\"string\"></PROPERTY><PROPERTY NAME=\"ElementName\" PROPAGATED=\"true\" TYPE=\"string\"></PROPERTY><PROPERTY NAME=\"Name\" TYPE=\"string\"><VALUE>OSName</VALUE></PROPERTY><PROPERTY NAME=\"Source\" TYPE=\"uint16\"><VALUE>2</VALUE></PROPERTY></INSTANCE>",
+          "<INSTANCE CLASSNAME=\"Msvm_KvpExchangeDataItem\"><PROPERTY NAME=\"Caption\" PROPAGATED=\"true\" TYPE=\"string\"></PROPERTY><PROPERTY NAME=\"Data\" TYPE=\"string\"><VALUE>6.3.9600</VALUE></PROPERTY><PROPERTY NAME=\"Description\" PROPAGATED=\"true\" TYPE=\"string\"></PROPERTY><PROPERTY NAME=\"ElementName\" PROPAGATED=\"true\" TYPE=\"string\"></PROPERTY><PROPERTY NAME=\"Name\" TYPE=\"string\"><VALUE>OSVersion</VALUE></PROPERTY><PROPERTY NAME=\"Source\" TYPE=\"uint16\"><VALUE>2</VALUE></PROPERTY></INSTANCE>"
+        ] },
+        { "VMId": "1B4E28BA-2FA1-4D3B-9A3C-000000000002", "Items": [
+          "<INSTANCE CLASSNAME=\"Msvm_KvpExchangeDataItem\"><PROPERTY NAME=\"Data\" TYPE=\"string\"><VALUE>Windows Server 2022 Datacenter</VALUE></PROPERTY><PROPERTY NAME=\"Name\" TYPE=\"string\"><VALUE>OSName</VALUE></PROPERTY><PROPERTY NAME=\"Source\" TYPE=\"uint16\"><VALUE>2</VALUE></PROPERTY></INSTANCE>",
+          "<INSTANCE CLASSNAME=\"Msvm_KvpExchangeDataItem\"><PROPERTY NAME=\"Data\" TYPE=\"string\"><VALUE>10.0.20348</VALUE></PROPERTY><PROPERTY NAME=\"Name\" TYPE=\"string\"><VALUE>OSVersion</VALUE></PROPERTY><PROPERTY NAME=\"Source\" TYPE=\"uint16\"><VALUE>2</VALUE></PROPERTY></INSTANCE>"
+        ] },
+        { "VMId": "1B4E28BA-2FA1-4D3B-9A3C-000000000003", "Items": [
+          "<INSTANCE CLASSNAME=\"Msvm_KvpExchangeDataItem\"><PROPERTY NAME=\"Data\" TYPE=\"string\"><VALUE>Ubuntu 22.04.4 LTS</VALUE></PROPERTY><PROPERTY NAME=\"Name\" TYPE=\"string\"><VALUE>OSName</VALUE></PROPERTY><PROPERTY NAME=\"Source\" TYPE=\"uint16\"><VALUE>2</VALUE></PROPERTY></INSTANCE>",
+          "<INSTANCE CLASSNAME=\"Msvm_KvpExchangeDataItem\"><PROPERTY NAME=\"Data\" TYPE=\"string\"><VALUE>5.15.0-105-generic</VALUE></PROPERTY><PROPERTY NAME=\"Name\" TYPE=\"string\"><VALUE>OSVersion</VALUE></PROPERTY><PROPERTY NAME=\"Source\" TYPE=\"uint16\"><VALUE>2</VALUE></PROPERTY></INSTANCE>"
+        ] },
+        { "VMId": "1B4E28BA-2FA1-4D3B-9A3C-000000000006", "Items": [] }
+      ]
+    }
+  },
+  "expected": {
+    "schemaVersion": 1,
+    "scriptVersion": "hyperv-discovery/2026-11-18.1",
+    "host": {
+      "hostname": "hv01",
+      "fqdn": "hv01.lab.example",
+      "osCaption": "Microsoft Windows Server 2022 Datacenter",
+      "osBuild": "20348",
+      "cpuModel": "Intel(R) Xeon(R) Silver 4314 CPU @ 2.40GHz",
+      "cpuSockets": 2,
+      "cpuCoresPerSocket": 16,
+      "cpuLogicalProcessors": 64,
+      "totalRamGb": 256,
+      "freeRamGb": 100,
+      "numaNodes": 2,
+      "hypervVersion": "10.0.20348.2849",
+      "clusterName": null,
+      "capabilities": {
+        "liveMigrationEnabled": false,
+        "liveMigrationAuthType": "CredSSP",
+        "maxSimultaneousLiveMigrations": 2,
+        "useAnyNetworkForMigration": false,
+        "migrationNetworks": [],
+        "supportedVmConfigVersions": ["5.0", "6.2", "7.0", "7.1", "8.0", "8.1", "8.2", "8.3", "9.0", "9.1", "9.2", "9.3", "10.0"],
+        "defaultVmConfigVersion": "10.0",
+        "defaultVirtualMachinePath": "D:\\Hyper-V",
+        "defaultVirtualHardDiskPath": "D:\\Hyper-V\\Virtual Hard Disks"
+      },
+      "storage": [
+        { "name": "C:\\", "path": "C:\\", "type": "Local", "totalGb": 238.47, "freeGb": 160 },
+        { "name": "VMs", "path": "D:\\", "type": "Local", "totalGb": 1862, "freeGb": 1200 }
+      ]
+    },
+    "switches": [
+      { "name": "vSwitch-LAN", "switchType": "External", "netAdapterDescription": "Intel(R) Ethernet Controller X710 for 10GbE SFP+", "allowManagementOs": true, "bandwidthReservationMode": "Absolute" },
+      { "name": "vSwitch-Internal", "switchType": "Internal", "netAdapterDescription": null, "allowManagementOs": true, "bandwidthReservationMode": "Weight" },
+      { "name": "vSwitch-Isolated", "switchType": "Private", "netAdapterDescription": null, "allowManagementOs": false, "bandwidthReservationMode": "Absolute" }
+    ],
+    "vms": [
+      {
+        "vmId": "1b4e28ba-2fa1-4d3b-9a3c-000000000001", "vmName": "app01", "state": "running",
+        "firmware": { "generation": 1, "secureBootEnabled": null, "secureBootTemplate": null, "tpmEnabled": null, "bootOrder": ["CD", "IDE", "LegacyNetworkAdapter", "Floppy"] },
+        "configurationVersion": "8.0", "cpuCount": 2, "processorCompatibilityMode": false, "dynamicMemoryEnabled": false,
+        "memoryAssignedGb": 4, "memoryStartupGb": 4, "memoryDemandGb": 2, "memoryMinimumGb": null, "memoryMaximumGb": null,
+        "uptimeSeconds": 864000, "integrationServicesVersion": "6.3.9600.18692", "checkpointCount": 0,
+        "replicationState": "not-replicating", "replicationHealth": "NotApplicable", "isClustered": false,
+        "guestOsName": "Windows Server 2012 R2 Standard", "guestOsVersion": "6.3.9600",
+        "disks": [
+          { "controllerType": "IDE", "controllerNumber": 0, "controllerLocation": 0, "path": "D:\\Hyper-V\\Virtual Hard Disks\\app01.vhdx", "isPassThrough": false, "format": "VHDX", "vhdType": "Dynamic", "virtualSizeGb": 127, "fileSizeGb": 38.25, "parentPath": null }
+        ],
+        "nics": [
+          { "name": "Network Adapter", "switchName": "vSwitch-LAN", "macAddress": "00155D0A1B01", "isStaticMac": false, "vlanMode": "Untagged", "vlanId": null, "ipAddresses": ["10.0.10.21", "fe80::1d2c:3b4a:5e6f:7081"] }
+        ]
+      },
+      {
+        "vmId": "1b4e28ba-2fa1-4d3b-9a3c-000000000002", "vmName": "web01", "state": "running",
+        "firmware": { "generation": 2, "secureBootEnabled": true, "secureBootTemplate": "MicrosoftWindows", "tpmEnabled": true, "bootOrder": ["Hard Drive (SCSI 0:0)", "Network Adapter"] },
+        "configurationVersion": "10.0", "cpuCount": 4, "processorCompatibilityMode": false, "dynamicMemoryEnabled": true,
+        "memoryAssignedGb": 6, "memoryStartupGb": 4, "memoryDemandGb": 3, "memoryMinimumGb": 2, "memoryMaximumGb": 16,
+        "uptimeSeconds": 3600, "integrationServicesVersion": "10.0.20348.1", "checkpointCount": 1,
+        "replicationState": "not-replicating", "replicationHealth": "NotApplicable", "isClustered": false,
+        "guestOsName": "Windows Server 2022 Datacenter", "guestOsVersion": "10.0.20348",
+        "disks": [
+          { "controllerType": "SCSI", "controllerNumber": 0, "controllerLocation": 0, "path": "D:\\Hyper-V\\Virtual Hard Disks\\web01-diff.vhdx", "isPassThrough": false, "format": "VHDX", "vhdType": "Differencing", "virtualSizeGb": 60, "fileSizeGb": 4, "parentPath": "D:\\Hyper-V\\Templates\\ws2022-base.vhdx" }
+        ],
+        "nics": [
+          { "name": "Network Adapter", "switchName": "vSwitch-LAN", "macAddress": "00155D0A1B02", "isStaticMac": true, "vlanMode": "Access", "vlanId": 20, "ipAddresses": ["10.0.20.15"] }
+        ]
+      },
+      {
+        "vmId": "1b4e28ba-2fa1-4d3b-9a3c-000000000003", "vmName": "lnx01", "state": "running",
+        "firmware": { "generation": 2, "secureBootEnabled": true, "secureBootTemplate": "MicrosoftUEFICertificateAuthority", "tpmEnabled": false, "bootOrder": ["DVD Drive (SCSI 0:1)", "Hard Drive (SCSI 0:0)", "File \\EFI\\ubuntu\\shimx64.efi"] },
+        "configurationVersion": "10.0", "cpuCount": 2, "processorCompatibilityMode": false, "dynamicMemoryEnabled": false,
+        "memoryAssignedGb": 4, "memoryStartupGb": 4, "memoryDemandGb": 1, "memoryMinimumGb": null, "memoryMaximumGb": null,
+        "uptimeSeconds": 120, "integrationServicesVersion": null, "checkpointCount": 0,
+        "replicationState": "not-replicating", "replicationHealth": "NotApplicable", "isClustered": false,
+        "guestOsName": "Ubuntu 22.04.4 LTS", "guestOsVersion": "5.15.0-105-generic",
+        "disks": [
+          { "controllerType": "SCSI", "controllerNumber": 0, "controllerLocation": 0, "path": "D:\\Hyper-V\\Virtual Hard Disks\\lnx01.vhdx", "isPassThrough": false, "format": "VHDX", "vhdType": "Dynamic", "virtualSizeGb": 30, "fileSizeGb": 7.5, "parentPath": null }
+        ],
+        "nics": [
+          { "name": "Network Adapter", "switchName": "vSwitch-Internal", "macAddress": "00155D0A1B03", "isStaticMac": false, "vlanMode": "Untagged", "vlanId": null, "ipAddresses": ["192.168.100.10"] }
+        ]
+      },
+      {
+        "vmId": "1b4e28ba-2fa1-4d3b-9a3c-000000000004", "vmName": "sql01", "state": "off",
+        "firmware": { "generation": 2, "secureBootEnabled": true, "secureBootTemplate": "MicrosoftWindows", "tpmEnabled": false, "bootOrder": ["Hard Drive (SCSI 0:0)"] },
+        "configurationVersion": "9.0", "cpuCount": 8, "processorCompatibilityMode": true, "dynamicMemoryEnabled": false,
+        "memoryAssignedGb": 0, "memoryStartupGb": 32, "memoryDemandGb": 0, "memoryMinimumGb": null, "memoryMaximumGb": null,
+        "uptimeSeconds": 0, "integrationServicesVersion": "10.0.17763.1", "checkpointCount": 0,
+        "replicationState": "not-replicating", "replicationHealth": "NotApplicable", "isClustered": false,
+        "guestOsName": null, "guestOsVersion": null,
+        "disks": [
+          { "controllerType": "SCSI", "controllerNumber": 0, "controllerLocation": 0, "path": "D:\\Hyper-V\\Virtual Hard Disks\\sql01-os.vhdx", "isPassThrough": false, "format": "VHDX", "vhdType": "Fixed", "virtualSizeGb": 80, "fileSizeGb": 80, "parentPath": null },
+          { "controllerType": "SCSI", "controllerNumber": 0, "controllerLocation": 1, "path": null, "isPassThrough": true, "format": "Unknown", "vhdType": "Unknown", "virtualSizeGb": 500, "fileSizeGb": null, "parentPath": null }
+        ],
+        "nics": [
+          { "name": "Network Adapter", "switchName": "vSwitch-LAN", "macAddress": null, "isStaticMac": false, "vlanMode": "Access", "vlanId": 30, "ipAddresses": [] }
+        ]
+      },
+      {
+        "vmId": "1b4e28ba-2fa1-4d3b-9a3c-000000000005", "vmName": "legacy01", "state": "saved",
+        "firmware": { "generation": 1, "secureBootEnabled": null, "secureBootTemplate": null, "tpmEnabled": null, "bootOrder": ["IDE", "CD", "LegacyNetworkAdapter", "Floppy"] },
+        "configurationVersion": "5.0", "cpuCount": 1, "processorCompatibilityMode": false, "dynamicMemoryEnabled": false,
+        "memoryAssignedGb": 0, "memoryStartupGb": 1, "memoryDemandGb": 0, "memoryMinimumGb": null, "memoryMaximumGb": null,
+        "uptimeSeconds": 0, "integrationServicesVersion": null, "checkpointCount": 2,
+        "replicationState": "primary", "replicationHealth": "Warning", "isClustered": false,
+        "guestOsName": null, "guestOsVersion": null,
+        "disks": [
+          { "controllerType": "IDE", "controllerNumber": 0, "controllerLocation": 0, "path": "D:\\Hyper-V\\Virtual Hard Disks\\legacy01.vhd", "isPassThrough": false, "format": "VHD", "vhdType": "Dynamic", "virtualSizeGb": 40, "fileSizeGb": 9, "parentPath": null }
+        ],
+        "nics": [
+          { "name": "Legacy Network Adapter", "switchName": null, "macAddress": "00155D0A1B05", "isStaticMac": false, "vlanMode": "Untagged", "vlanId": null, "ipAddresses": [] }
+        ]
+      },
+      {
+        "vmId": "1b4e28ba-2fa1-4d3b-9a3c-000000000006", "vmName": "file01", "state": "running",
+        "firmware": { "generation": 2, "secureBootEnabled": false, "secureBootTemplate": "MicrosoftWindows", "tpmEnabled": null, "bootOrder": ["Hard Drive (SCSI 0:0)"] },
+        "configurationVersion": "10.0", "cpuCount": 2, "processorCompatibilityMode": false, "dynamicMemoryEnabled": true,
+        "memoryAssignedGb": 3, "memoryStartupGb": 2, "memoryDemandGb": 2.5, "memoryMinimumGb": 1, "memoryMaximumGb": 8,
+        "uptimeSeconds": 7200, "integrationServicesVersion": "10.0.20348.1", "checkpointCount": 0,
+        "replicationState": "not-replicating", "replicationHealth": "NotApplicable", "isClustered": false,
+        "guestOsName": null, "guestOsVersion": null,
+        "disks": [
+          { "controllerType": "SCSI", "controllerNumber": 0, "controllerLocation": 0, "path": "D:\\Hyper-V\\Virtual Hard Disks\\file01.vhdx", "isPassThrough": false, "format": "VHDX", "vhdType": "Dynamic", "virtualSizeGb": 50, "fileSizeGb": 20, "parentPath": null },
+          { "controllerType": "SCSI", "controllerNumber": 0, "controllerLocation": 1, "path": "\\\\nas01\\vmdata\\file01-data.vhdx", "isPassThrough": false, "format": "Unknown", "vhdType": "Unknown", "virtualSizeGb": null, "fileSizeGb": null, "parentPath": null }
+        ],
+        "nics": [
+          { "name": "Network Adapter", "switchName": "vSwitch-LAN", "macAddress": "00155D0A1B06", "isStaticMac": false, "vlanMode": "Untagged", "vlanId": null, "ipAddresses": ["10.0.10.30"] }
+        ]
+      }
+    ],
+    "warnings": [
+      { "scope": "vm", "ref": "1b4e28ba-2fa1-4d3b-9a3c-000000000006", "message": "file01: security: The Hyper-V Virtual Machine Management service encountered an unexpected error: Access denied." },
+      { "scope": "disk", "ref": "\\\\nas01\\vmdata\\file01-data.vhdx", "message": "file01: Get-VHD failed: Getting the mounted storage instance for the path '\\\\nas01\\vmdata\\file01-data.vhdx' failed. Access is denied." }
+    ]
+  }
+}
