@@ -11,7 +11,6 @@ const mockService = {
   findOne: jest.fn(),
   runValidation: jest.fn(),
   runAll: jest.fn(),
-  updateResult: jest.fn(),
 };
 
 const makeValidation = (overrides: Partial<MigrationValidationEntity> = {}): MigrationValidationEntity =>
@@ -111,14 +110,4 @@ describe('ValidationController', () => {
     });
   });
 
-  describe('updateResult()', () => {
-    it('should update a validation result', async () => {
-      const updated = makeValidation({ status: 'failed' as any });
-      mockService.updateResult.mockResolvedValue(updated);
-      const body = { status: 'failed' as const, result: 'Connection timeout', actualValue: 'timeout', durationMs: 5000 };
-      const result = await controller.updateResult('val-1', body as any);
-      expect(mockService.updateResult).toHaveBeenCalledWith('val-1', 'failed', 'Connection timeout', 'timeout', 5000, undefined);
-      expect(result.status).toBe('failed');
-    });
-  });
 });

@@ -1,0 +1,19 @@
+kind: pipeline
+type: exec
+name: windows-migration-agent
+
+platform:
+  os: windows
+  arch: amd64
+
+steps:
+  - name: build-agent
+    commands:
+      - npm ci
+      - npm run build --workspace apps/desktop
+  - name: package-checksum
+    commands:
+      - Get-ChildItem -Recurse apps | Where-Object { $_.Name -match 'migration|agent' } | Get-FileHash -Algorithm SHA256 | Export-Csv migration-agent-artifacts.sha256.csv -NoTypeInformation
+
+when:
+  event: [tag, manual]

@@ -1,0 +1,20 @@
+kind: pipeline
+type: docker
+name: container-release
+
+steps:
+  - name: build-images
+    image: docker:28.5.1-cli
+    commands:
+      - test -n "${CI_COMMIT_SHA}"
+      - docker compose -f docker-compose.prod.yml build
+      - docker image ls --format '{{.Repository}}:{{.Tag}}'
+
+  - name: digest-manifest
+    image: alpine:3.22
+    commands:
+      - printf '%s\n' "commit=${CI_COMMIT_SHA}" "build=${CI_BUILD_NUMBER}" > release-manifest.txt
+
+when:
+  event: [tag, manual]
+  branch: main

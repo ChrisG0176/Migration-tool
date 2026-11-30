@@ -1,0 +1,57 @@
+kind: pipeline
+type: docker
+name: validation
+
+clone:
+  depth: 50
+
+steps:
+  - name: install-and-lockfile
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npm exec --yes -- prettier --check package.json turbo.json
+
+  - name: lint
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npm run lint
+    depends_on: [install-and-lockfile]
+
+  - name: typecheck
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npx turbo build --filter=./packages/*
+      - for svc in apps/backend/*/; do npx tsc --noEmit -p "$svc/tsconfig.json"; done
+      - npx tsc --noEmit -p apps/frontend/web/tsconfig.json
+    depends_on: [install-and-lockfile]
+
+  - name: unit-tests
+    image: node:22-bookworm
+    environment:
+      CI: 'true'
+    commands:
+      - npm ci
+      - npx turbo build --filter=./packages/*
+      - npm test -- --runInBand
+    depends_on: [install-and-lockfile]
+
+  - name: frontend-build
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npx turbo run build --filter=./apps/frontend/web
+    depends_on: [typecheck]
+
+  - name: backend-build
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npx turbo run build --filter=./apps/backend/*
+    depends_on: [typecheck]
+
+when:
+  event: [push, pull_request, manual]
+  branch: [main, develop]

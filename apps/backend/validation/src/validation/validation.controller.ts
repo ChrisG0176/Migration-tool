@@ -1,10 +1,9 @@
-import { Controller, Get, Post, Patch, Param, Body, Query, HttpCode, HttpStatus, ParseArrayPipe } from '@nestjs/common';
+import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus, ParseArrayPipe } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { Roles } from '@pwt-ms/auth-guard';
 import { ValidationService } from './validation.service';
 import { CreateValidationDto } from './dto/create-validation.dto';
 import { BulkCheckItemDto } from './dto/bulk-check-item.dto';
-import { UpdateResultDto } from './dto/update-result.dto';
 import type { ValidationStatus } from '@pwt-ms/types';
 
 @ApiTags('validation')
@@ -50,10 +49,4 @@ export class ValidationController {
     return this.service.runAll(migrationProjectId);
   }
 
-  @Patch(':id/result')
-  @Roles('admin', 'engineer')
-  updateResult(
-    @Param('id') id: string,
-    @Body() body: UpdateResultDto,
-  ) { return this.service.updateResult(id, body.status, body.result, body.actualValue, body.durationMs, body.evidence); }
 }

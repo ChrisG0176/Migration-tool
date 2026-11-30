@@ -1,0 +1,19 @@
+kind: pipeline
+type: exec
+name: windows-desktop
+
+platform:
+  os: windows
+  arch: amd64
+
+steps:
+  - name: build-tauri
+    commands:
+      - npm ci
+      - npm run tauri:build --workspace apps/desktop
+  - name: checksums
+    commands:
+      - Get-ChildItem -Recurse apps/desktop/src-tauri/target/release/bundle | Get-FileHash -Algorithm SHA256 | Export-Csv windows-artifacts.sha256.csv -NoTypeInformation
+
+when:
+  event: [tag, manual]

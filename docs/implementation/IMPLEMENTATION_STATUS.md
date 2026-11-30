@@ -75,7 +75,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-11-10.
 **Architect decisions taken during M0:**
 - ADR-009 §3 / ADR-011: cutover may be confirmed by an engineer, but approval is admin-only.
 - ADR-006: pure-JS MD4 for NTLM.
-- The remaining manual terminal-state validation route is tracked as M4-11; standalone and migration-center status routes have been removed.
+- Manual terminal-state routes for standalone migration, migration-center, and validation have been removed; M4-11 is complete.
 - Frontend discover flow now needs a credential picker (M7-01).
 - `PRODUCTION_READINESS.md` row 13 at 🟡 is confirmed.
 - Every service gets `PWT_MS_SERVICE_NAME` in both compose files. `migration-center` requires `PWT_MS_CREDENTIAL_MASTER_KEY` in production; the dev key is public and allowlisted in `.gitleaks.toml`.

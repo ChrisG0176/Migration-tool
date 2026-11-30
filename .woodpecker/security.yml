@@ -1,0 +1,25 @@
+kind: pipeline
+type: docker
+name: security
+
+steps:
+  - name: dependency-audit-and-sbom
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npm audit --audit-level=high
+      - npx --yes @cyclonedx/cyclonedx-npm --output-file sbom.cdx.json --output-format json --ignore-npm-errors
+
+  - name: secret-scan
+    image: zricethezav/gitleaks:v8.28.0
+    commands:
+      - gitleaks detect --source . --no-banner --redact
+
+  - name: container-scan
+    image: aquasec/trivy:0.68.1
+    commands:
+      - trivy fs --scanners vuln,secret,misconfig --exit-code 1 --severity HIGH,CRITICAL .
+
+when:
+  event: [push, pull_request, manual]
+  branch: [main, develop]

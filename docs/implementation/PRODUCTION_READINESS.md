@@ -54,7 +54,6 @@ Paths are shown as the service sees them. `migration-center` routes get the `/mi
 | validation | POST | `/validation/bulk` | `ValidationController.bulkCreate` | admin, engineer | added |
 | validation | POST | `/validation/:id/run` | `ValidationController.run` | admin, engineer | added |
 | validation | POST | `/validation/run-all` | `ValidationController.runAll` | admin, engineer | added |
-| validation | PATCH | `/validation/:id/result` | `ValidationController.updateResult` | admin, engineer | added (see open risks) |
 | risk-analysis | POST | `/risk-analysis/:migrationProjectId/analyze` | `RiskAnalysisController.analyze` | admin, engineer | added |
 | dependency | POST | `/dependency/:migrationProjectId/build` | `DependencyController.buildGraph` | admin, engineer | added |
 | planning | POST | `/planning/:migrationProjectId/generate` | `PlanningController.generate` | admin, engineer | added |
@@ -67,6 +66,6 @@ Paths are shown as the service sees them. `migration-center` routes get the `/mi
 | migration-center | POST | `/internal/audit-events` | `InternalAuditEventsController.ingest` | none: `@InternalRoute` (HMAC service call only; gateway 404) | new (M0-06) |
 
 **Open risks (for the owners and later milestones):**
-- `PATCH /validation/:id/result` still requires conversion or removal under M4-11. The standalone and migration-center terminal-status routes have been removed; execution now proceeds through approval and the worker/state machine.
+- Manual terminal-state routes for standalone migration, migration-center, and validation have been removed under M4-11; execution and validation results now proceed through workers and the state machine.
 - Credential management is `@Roles('admin')` (M0-04, rows above; `test/credentials.controller.roles.spec.ts` also pins both internal controllers to `@InternalRoute` with no `@Roles`/`@Public`). Approval is `@Roles('admin')`; cutover is not implemented yet and must be added to this matrix when delivered (M4-09). ADR-009 §3 says cutover confirmation may come from `admin` *or* `engineer`, while ADR-011 and this policy say `admin`. The Lead Architect needs to reconcile this before M4-09.
 - Roles come from the Keycloak JWT. The local `PATCH /auth/users/:id/role` has no effect (M8-02).

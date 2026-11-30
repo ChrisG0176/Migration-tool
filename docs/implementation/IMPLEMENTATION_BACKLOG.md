@@ -93,7 +93,7 @@ Justification: M1 acceptance ("data is persisted and displayed", "auth failures 
 | M4-08 | Progress tracking: step progress events → gateway websocket (`broadcastExecutionUpdate`) | A4 | todo | M4-01 | engine + gateway | specs | UI receives live updates |
 | M4-09 | Cutover with second confirmation; target VM finalise (start, NIC connect) | A5 | todo | M4-05..07 | executor | tests | Audit row present |
 | M4-10 | Recovery per strategy (e.g. move back, start source VM, detach target) with verification | A5 + A4 | todo | M4-09 | executor | tests | `recovery-verified` only with evidence |
-| M4-11 | Remove or convert to admin-only audited overrides the manual terminal-state endpoints: `PATCH /migration-projects/:id/status`, `POST /standalone-migration/plans/:id/status`, `PATCH /validation/:id/result` (ADR-009 §4, ADR-011) | A4 + A9 | in progress — standalone and migration-center status routes removed 2026-11-30 | M4-01, M6-01 | those controllers | roles + behaviour specs | Remaining validation result route still requires conversion or removal |
+| M4-11 | Remove or convert to admin-only audited overrides the manual terminal-state endpoints: `PATCH /migration-projects/:id/status`, `POST /standalone-migration/plans/:id/status`, `PATCH /validation/:id/result` (ADR-009 §4, ADR-011) | A4 + A9 | done — all three routes removed 2026-11-30 | M4-01, M6-01 | those controllers | roles + behaviour specs | No route sets a terminal state directly; worker/state-machine paths remain |
 
 ## M5 — P2V
 | ID | Item | Owner | Status | Depends | Files (primary) | Tests | Acceptance |

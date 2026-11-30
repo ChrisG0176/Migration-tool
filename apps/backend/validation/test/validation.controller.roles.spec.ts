@@ -20,7 +20,6 @@ const EXPECTED_ROLES: Record<string, string[]> = {
   bulkCreate: ['admin', 'engineer'],
   run: ['admin', 'engineer'],
   runAll: ['admin', 'engineer'],
-  updateResult: ['admin', 'engineer'],
 };
 
 describe('ValidationController RBAC (M0-07)', () => {

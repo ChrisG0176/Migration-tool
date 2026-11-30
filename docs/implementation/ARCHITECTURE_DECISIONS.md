@@ -135,7 +135,7 @@ An e2e test calls one real route per service through the gateway. This is Milest
 **Status:** Proposed
 **Decision:**
 - **M0:** apply `@Roles` to every mutating endpoint. `viewer` is read-only, `engineer` can plan/execute and confirm the cutover of an admin-approved plan (ADR-009 §3), and `admin` can do everything, including approve, delete and manage credentials.
-- **Manual terminal-state endpoints:** `PATCH /validation/:id/result` still requires removal or an admin-only audited override under M4-11. The standalone and migration-center status endpoints were removed; execution now uses approval and the state machine.
+- **Manual terminal-state endpoints:** The standalone, migration-center, and validation result endpoints were removed under M4-11; execution and validation results now use worker/state-machine paths.
 - **M8:**
   - Add a `tenantId` (MSP customer) to projects, inventory and credentials.
   - Set it from a Keycloak group or attribute claim.
