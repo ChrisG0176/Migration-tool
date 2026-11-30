@@ -18,6 +18,14 @@ export class RiskAnalysisController {
     @Body() params: MigrationRiskAnalysisDto,
   ) { return this.service.analyzeRisk(migrationProjectId, params); }
 
+  @Post(':migrationProjectId/assess')
+  @Roles('admin', 'engineer')
+  @ApiOperation({ summary: 'Run deterministic, evidence-based risk assessment' })
+  assess(
+    @Param('migrationProjectId') migrationProjectId: string,
+    @Body() params: MigrationRiskAnalysisDto,
+  ) { return this.service.assessDeterministically(migrationProjectId, params); }
+
   @Get(':migrationProjectId/latest')
   getLatest(@Param('migrationProjectId') migrationProjectId: string) {
     return this.service.getLatest(migrationProjectId);

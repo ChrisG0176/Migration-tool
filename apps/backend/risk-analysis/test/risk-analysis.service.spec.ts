@@ -1,7 +1,12 @@
 // ProWinTech Migration Suite — risk-analysis service — unit tests
+jest.mock('@pwt-ms/ai-adapters', () => ({
+  AiAdapterFactory: { create: jest.fn() },
+}));
+
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
+import { AiAdapterFactory } from '@pwt-ms/ai-adapters';
 import { RiskAnalysisService } from '../src/risk-analysis/risk-analysis.service';
 import { RiskAssessmentEntity } from '../src/risk-analysis/entities/risk-assessment.entity';
 
@@ -106,6 +111,38 @@ describe('RiskAnalysisService', () => {
       (mockRepo.findOne as jest.Mock).mockResolvedValueOnce(assessment);
       const result = await service.getLatest('proj-1');
       expect(result).toBe(assessment);
+    });
+  });
+
+  describe('assessDeterministically', () => {
+    it('scores migration facts without invoking an AI provider', async () => {
+      mockRepo.create.mockImplementation((value: unknown) => value);
+      mockRepo.save.mockImplementation((value: unknown) => Promise.resolve(value as { id: string; createdAt: Date }));
+      const result = await service.assessDeterministically('proj-1', {
+        projectName: 'Production', scenario: 'server-migration', subScenario: 'physical-to-hyperv',
+        assets: [{ hostname: 'app-1', assetType: 'server', roles: ['web'], criticality: 'high' }],
+        dependencies: [], estimatedDowntimeMinutes: 30, hasProductionTraffic: true,
+        hasClusteredServices: false, hasExternalDependencies: false,
+      } as any);
+
+      expect(result.overallScore).toBe(100);
+      expect(result.overallLevel).toBe('critical');
+      expect(result.generatedBy).toBe('deterministic-rules');
+      expect(result.factors[0].id).toBe('traffic.production');
+      expect(AiAdapterFactory.create).not.toHaveBeenCalled();
+    });
+
+    it('returns an empty low-risk report for a small, inactive scope', async () => {
+      mockRepo.create.mockImplementation((value: unknown) => value);
+      mockRepo.save.mockImplementation((value: unknown) => Promise.resolve(value as { id: string; createdAt: Date }));
+      const result = await service.assessDeterministically('proj-1', {
+        projectName: 'Test', scenario: 'server-migration', subScenario: 'physical-to-hyperv',
+        assets: [], dependencies: [], estimatedDowntimeMinutes: 10, hasProductionTraffic: false,
+        hasClusteredServices: false, hasExternalDependencies: false,
+      } as any);
+      expect(result.overallScore).toBe(0);
+      expect(result.overallLevel).toBe('low');
+      expect(result.factors).toEqual([]);
     });
   });
 });
