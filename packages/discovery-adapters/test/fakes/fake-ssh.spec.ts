@@ -86,7 +86,9 @@ describe('FakeSshHost / FakePhysicalHost (ssh2 transport fake)', () => {
     expect(err.level).toBe(level);
     // Consumed: next connection works.
     await expect(sshExec('lnx04', 'uname -a')).resolves.toMatchObject({ stdout: 'x' });
-    expect(host.authAttempts).toBe(2);
+    // M2: authAttempts counts credentials actually offered; socket/handshake failures happen before auth.
+    expect(host.authAttempts).toBe(kind === 'auth' ? 2 : 1);
+    expect(host.transportRequests).toBe(2);
   });
 
   it('SshAdapter maps a transport failure to DiscoveryConnectionError', async () => {

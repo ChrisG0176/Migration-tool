@@ -64,6 +64,7 @@ Justification: M1 acceptance ("data is persisted and displayed", "auth failures 
 | M2-05 | APIs: register server (credential), test-connection, discover (queue), list/detail, run history; SSRF policy allowing private ranges for registered hosts only | A3 + A9 | todo | M2-03, M0-07 | standalone-inventory controller/service/processor; `discovery` safe-target validator | specs + e2e (fake host) | Collection failure visible with typed reason |
 | M2-06 | Frontend: physical server management (register, discover, detail with disks/partitions/NICs/services/findings) | A7 | todo | M2-05 | migration-center discovery pages | component tests | Real data, failures shown |
 | M2-07 | Lab verification (≥1 Windows physical or physical-equivalent, ≥1 Linux) | A10 | todo | M2-01..06 | evidence | manual | M2 acceptance ticked |
+| M2-08 | Apply the inventory target policy (`resolveAllowedTarget`, §4b) to Hyper-V host registration and discovery too | A2 | todo | M2-05 | `hyperv.adapter.ts`, hyperv-inventory DTO | specs | Loopback/link-local/metadata addresses refused for Hyper-V hosts |
 
 ## M3 — Unified assessment
 | ID | Item | Owner | Status | Depends | Files (primary) | Tests | Acceptance |

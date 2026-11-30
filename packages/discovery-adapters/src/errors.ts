@@ -78,6 +78,32 @@ export class DiscoveryHyperVRoleMissingError extends Error {
   }
 }
 
+/** M2: the SSH server presented a host key that differs from the pinned fingerprint. */
+export class DiscoveryHostKeyMismatchError extends Error {
+  readonly errorType: DiscoveryErrorType = 'host-key-mismatch';
+  constructor(
+    message: string,
+    public readonly host: string = 'unknown',
+    /** Observed fingerprint ('SHA256:<base64>'); safe to show, it is public. */
+    public readonly observedFingerprint: string | null = null,
+  ) {
+    super(message);
+    this.name = 'DiscoveryHostKeyMismatchError';
+  }
+}
+
+/** M2: the server answered but runs an OS other than the registered family, or one too old to inventory. */
+export class DiscoveryUnsupportedOsError extends Error {
+  readonly errorType: DiscoveryErrorType = 'unsupported-os';
+  constructor(
+    message: string,
+    public readonly host: string = 'unknown',
+  ) {
+    super(message);
+    this.name = 'DiscoveryUnsupportedOsError';
+  }
+}
+
 /** Returns the contract error type of any error ('unknown' when it is not a typed discovery error). */
 export function discoveryErrorTypeOf(err: unknown): DiscoveryErrorType {
   const t = (err as { errorType?: unknown } | null)?.errorType;
@@ -88,6 +114,8 @@ export function discoveryErrorTypeOf(err: unknown): DiscoveryErrorType {
     case 'hyperv-role-missing':
     case 'remote-script':
     case 'parse':
+    case 'host-key-mismatch':
+    case 'unsupported-os':
       return t;
     default:
       return 'unknown';

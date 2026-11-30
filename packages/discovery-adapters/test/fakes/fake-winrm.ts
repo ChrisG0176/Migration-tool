@@ -21,7 +21,7 @@
  * Unknown non-loopback addresses fail with ECONNREFUSED; nothing is ever sent to a real host.
  */
 import { EventEmitter } from 'events';
-import { WinRmClient } from '../../src/winrm/winrm-client';
+import { WinRmClient, WinRmConnectOptions } from '../../src/winrm/winrm-client';
 import { classifyPowerShell, CommandClassification, decodeEncodedCommand, decodePowerShellCommandLine } from './command-guard';
 import {
   ExecuteResult,
@@ -156,15 +156,19 @@ export interface FakeWinRmClientsHandle {
 }
 
 /**
- * Routes `WinRmClient.fromCredentials` to fake hosts. Restored by `handle.restore()` or
- * `jest.restoreAllMocks()`.
+ * A WinRM client factory bound to fake hosts, with the same signature as `WinRmClient.fromCredentials`
+ * (and the adapters' injectable `WinRmClientFactory`). Unknown addresses get a client whose every
+ * call fails with ECONNREFUSED.
  */
-export function installFakeWinRmClients(hosts: FakeWinRmHost[]): FakeWinRmClientsHandle {
+export function fakeWinRmClientFactory(hosts: FakeWinRmHost[]): {
+  factory: (opts: WinRmConnectOptions) => FakeWinRmClient;
+  clients: FakeWinRmClient[];
+  unknownAddresses: string[];
+} {
   const clients: FakeWinRmClient[] = [];
   const unknownAddresses: string[] = [];
   const unreachable = new Map<string, FakeWinRmHost>();
-
-  const spy = jest.spyOn(WinRmClient, 'fromCredentials').mockImplementation((opts) => {
+  const factory = (opts: WinRmConnectOptions): FakeWinRmClient => {
     let host = hosts.find((h) => h.answersOn(opts.hostAddress));
     if (!host) {
       unknownAddresses.push(opts.hostAddress);
@@ -182,9 +186,18 @@ export function installFakeWinRmClients(hosts: FakeWinRmHost[]): FakeWinRmClient
       timeoutMs: (opts.timeoutSeconds ?? 30) * 1000,
     });
     clients.push(client);
-    return client as unknown as WinRmClient;
-  });
+    return client;
+  };
+  return { factory, clients, unknownAddresses };
+}
 
+/**
+ * Routes `WinRmClient.fromCredentials` to fake hosts. Restored by `handle.restore()` or
+ * `jest.restoreAllMocks()`.
+ */
+export function installFakeWinRmClients(hosts: FakeWinRmHost[]): FakeWinRmClientsHandle {
+  const { factory, clients, unknownAddresses } = fakeWinRmClientFactory(hosts);
+  const spy = jest.spyOn(WinRmClient, 'fromCredentials').mockImplementation((opts) => factory(opts) as unknown as WinRmClient);
   return { clients, unknownAddresses, restore: () => spy.mockRestore() };
 }
 

@@ -148,3 +148,13 @@ The local `PATCH /auth/users/:id/role` has no effect, because `RolesGuard` reads
 **Status:** Proposed
 **Context:** Hyper-V sync deletes and re-creates every VM row, so VM UUIDs change on every sync and break `vmIds` stored in plans. IDs are also synthetic (`host-Date.now()`).
 **Decision:** Hyper-V VMs are keyed by `(hostId, hyperVVmId)` with a unique index and upserted. Hosts are keyed by `(projectId, fqdn)` with a unique index. VMs that disappear are marked `missing` rather than deleted. Plans reference inventory ids and snapshot the relevant inventory into the plan at approval time.
+
+## ADR-013 — SSH host key pinning for Linux inventory (trust on first use)
+**Status:** Accepted (Lead Architect, 2026-11-19, M2)
+**Context:** Linux servers are inventoried over SSH with a stored password or key. Without host key checks, anyone who can redirect the address (DNS, ARP) receives the credential.
+**Decision:**
+- The first successful `test-connection` or discovery stores the server's host key fingerprint (`SHA256:<base64>`) in `standalone_servers.sshHostKeySha256`. This is trust on first use, and it is audited as `physical.server.host-key-pinned`.
+- Every later connection verifies the key in the ssh2 `hostVerifier`, before authentication. A mismatch aborts before any credential is sent. It produces `host-key-mismatch`, is never retried, and is skipped by scheduled re-sync.
+- Only an admin can clear the pin (`PATCH {resetHostKey:true}`), which is audited as `physical.server.host-key-reset`. The next connection pins again.
+- Operators who want to avoid TOFU can enter the expected fingerprint at registration (M7 follow-up).
+**Consequences:** a legitimate host key rotation needs an admin action. That is intended.

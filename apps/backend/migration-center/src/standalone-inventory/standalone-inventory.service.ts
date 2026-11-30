@@ -118,7 +118,7 @@ export class StandaloneInventoryService {
       linux: servers.filter((s) => s.osType === 'linux').length,
       domainJoined: servers.filter((s) => s.domainJoined).length,
       topRoles,
-      totalCpuCores: servers.reduce((s, srv) => s + srv.cpuCores, 0),
+      totalCpuCores: servers.reduce((s, srv) => s + (srv.cpuCores ?? 0), 0),
       totalRamGb: servers.reduce((s, srv) => s + Number(srv.totalRamGb), 0),
       totalDiskGb: servers.reduce((s, srv) => s + Number(srv.totalDiskGb), 0),
     };

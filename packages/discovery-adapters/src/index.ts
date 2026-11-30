@@ -10,6 +10,8 @@ export * from './adapters/aws.adapter';
 export * from './adapters/vcenter.adapter';
 export * from './adapters/wmi.adapter';
 export * from './adapters/hyperv.adapter';
+export * from './adapters/windows-inventory.adapter';
+export * from './adapters/linux-inventory.adapter';
 export * from './importers/nmap-xml.importer';
 export * from './importers/csv.importer';
 export {
@@ -19,3 +21,4 @@ export {
   powerShellCommandLineLength,
 } from './winrm/winrm-client';
 export type { WinRmOptions, WinRmConnectOptions, WinRmExecutor } from './winrm/winrm-client';
+export * from './target-policy';

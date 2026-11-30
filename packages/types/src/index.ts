@@ -403,6 +403,10 @@ export type DiscoveryErrorType =
   | 'hyperv-role-missing'
   | 'remote-script'
   | 'parse'
+  /** M2: the SSH host key differs from the pinned fingerprint (possible MITM). Never retried. */
+  | 'host-key-mismatch'
+  /** M2: the server answered, but its OS is not the registered family or is too old to inventory. */
+  | 'unsupported-os'
   | 'unknown';
 
 export type DiscoveryRunTrigger = 'manual' | 'scheduled' | 'test-connection';
@@ -532,6 +536,253 @@ export interface HyperVDiscoveryResultV1 {
   warnings: { scope: 'host' | 'vm' | 'disk' | 'switch'; ref: string | null; message: string }[];
   /** SHA-256 (hex) of the raw script outputs concatenated in script order. */
   rawOutputSha256: string;
+}
+
+// ─── M2 physical server discovery contract (frozen 2026-11-19) ───────────────
+// docs/implementation/IMPLEMENTATION_PLAN.md §4b. Same rules as M1: a value that could not be
+// read is null (never a default); non-fatal gaps go into `warnings` and make the run 'partial'.
+// Sizes are bytes (integers, as JS numbers; safe up to 8 PiB).
+
+export type PhysicalOsFamily = 'windows' | 'linux';
+
+export type PhysicalConnectionStatus =
+  | 'unknown'
+  | 'ok'
+  | 'auth-failed'
+  | 'unreachable'
+  | 'timeout'
+  | 'host-key-mismatch'
+  | 'unsupported-os'
+  | 'error';
+
+export type PhysicalBootMode = 'uefi' | 'bios' | 'unknown';
+export type PhysicalPartitionStyle = 'gpt' | 'mbr' | 'raw' | 'unknown';
+export type PhysicalVolumeEncryption = 'bitlocker' | 'luks' | 'none' | 'unknown';
+
+/** Why a section of the inventory is missing or incomplete. */
+export type PhysicalCollectionGapReason =
+  | 'insufficient-privileges' // e.g. no sudo for dmidecode, non-admin for Get-BitLockerVolume
+  | 'command-missing' // e.g. lvm2 or mdadm not installed
+  | 'command-failed'
+  | 'not-applicable'; // e.g. Secure Boot on a BIOS machine
+
+export interface PhysicalDiscoveryWarning {
+  /** Inventory section, e.g. 'firmware', 'tpm', 'hardware', 'disks', 'volumes', 'lvm', 'raid', 'nics', 'services', 'features', 'utilisation'. */
+  section: string;
+  /** Disk key, volume id, NIC name... or null for the whole section. */
+  ref: string | null;
+  reason: PhysicalCollectionGapReason;
+  /** Sanitised: no credentials, no full script text. */
+  message: string;
+}
+
+export interface PhysicalFirmwareV1 {
+  bootMode: PhysicalBootMode;
+  /** null = could not be read (e.g. no privileges); false on BIOS machines. */
+  secureBootEnabled: boolean | null;
+  tpmPresent: boolean | null;
+  /** e.g. '2.0', '1.2'. */
+  tpmVersion: string | null;
+}
+
+export interface PhysicalHardwareV1 {
+  manufacturer: string | null;
+  model: string | null;
+  serialNumber: string | null;
+  /** true when the "physical" server is itself a VM (P2V of a VM is a V2V case). null = unknown. */
+  isVirtual: boolean | null;
+  /** e.g. 'hyperv', 'vmware', 'kvm', 'xen', 'virtualbox' when isVirtual. */
+  virtualPlatform: string | null;
+  cpuModel: string | null;
+  cpuSockets: number | null;
+  cpuCores: number | null;
+  cpuLogicalProcessors: number | null;
+  memoryBytes: number | null;
+  /** 'x64' | 'arm64' | 'x86' ... as reported. */
+  architecture: string | null;
+}
+
+export interface PhysicalOsV1 {
+  family: PhysicalOsFamily;
+  /** 'Microsoft Windows Server 2019 Standard', 'Ubuntu 22.04.4 LTS'. */
+  name: string | null;
+  /** Windows '10.0.17763'; Linux os-release VERSION_ID. */
+  version: string | null;
+  /** Windows build incl. UBR '17763.5458'; Linux null. */
+  build: string | null;
+  /** Linux os-release ID ('ubuntu', 'rhel', 'debian', 'sles'); Windows null. */
+  distributionId: string | null;
+  kernelVersion: string | null;
+  hostname: string | null;
+  fqdn: string | null;
+  domain: string | null;
+  domainJoined: boolean | null;
+  lastBootAt: string | null; // ISO 8601
+  installedAt: string | null; // ISO 8601
+}
+
+export interface PhysicalPartitionV1 {
+  /** Partition number on its disk (1-based) or null when unknown. */
+  number: number | null;
+  offsetBytes: number | null;
+  sizeBytes: number | null;
+  /** GPT type GUID / MBR type id / Linux parttype, as reported. */
+  type: string | null;
+  isBoot: boolean | null;
+  isSystem: boolean | null;
+  /** EFI system partition. */
+  isEsp: boolean | null;
+  /** Id of the volume (see PhysicalVolumeV1.id) that lives on this partition, if any. */
+  volumeId: string | null;
+}
+
+export interface PhysicalDiskV1 {
+  /**
+   * Stable key used by later milestones (P2V disk selection). Windows: 'disk:<UniqueId>' or
+   * 'disk:serial:<SerialNumber>', falling back to 'disk:number:<Number>'. Linux: 'disk:wwn:<WWN>',
+   * 'disk:serial:<serial>', falling back to 'disk:path:<kname>'. The fallback is flagged by a warning.
+   */
+  key: string;
+  /** Windows disk number; Linux null. */
+  number: number | null;
+  /** Linux '/dev/sda'; Windows '\\\\.\\PHYSICALDRIVE0'. */
+  devicePath: string | null;
+  model: string | null;
+  serialNumber: string | null;
+  /** 'SATA', 'SAS', 'NVMe', 'RAID', 'iSCSI', 'FibreChannel', 'USB', 'Virtual' ... */
+  busType: string | null;
+  sizeBytes: number | null;
+  partitionStyle: PhysicalPartitionStyle;
+  isBoot: boolean | null;
+  isSystem: boolean | null;
+  /** Windows dynamic disk (LDM). Linux always false. null = unknown. */
+  isDynamic: boolean | null;
+  /** iSCSI/FC LUNs: SAN boot is unsupported for P2V in the first release. */
+  isRemote: boolean | null;
+  partitions: PhysicalPartitionV1[];
+}
+
+export interface PhysicalVolumeV1 {
+  /** Windows volume UniqueId / Linux device path ('/dev/mapper/vg0-root', '/dev/sda1'). */
+  id: string;
+  kind: 'partition' | 'lvm-lv' | 'md-raid' | 'dynamic' | 'other';
+  mountPoints: string[];
+  driveLetter: string | null;
+  label: string | null;
+  fileSystem: string | null;
+  sizeBytes: number | null;
+  freeBytes: number | null;
+  encryption: PhysicalVolumeEncryption;
+  /** Disk keys this volume is built on (several for LVM spanning / RAID). */
+  diskKeys: string[];
+}
+
+export interface PhysicalLvmV1 {
+  volumeGroups: { name: string; sizeBytes: number | null; freeBytes: number | null; physicalVolumes: string[] }[];
+  logicalVolumes: { volumeGroup: string; name: string; sizeBytes: number | null; devicePath: string | null }[];
+}
+
+export interface PhysicalSoftwareRaidV1 {
+  /** '/dev/md0' or Windows dynamic-disk mirror/RAID-5 volume id. */
+  name: string;
+  /** 'raid0' | 'raid1' | 'raid5' | 'mirror' | ... as reported. */
+  level: string | null;
+  state: string | null;
+  memberDevices: string[];
+}
+
+export interface PhysicalStorageControllerV1 {
+  name: string;
+  /** Windows driver service / Linux kernel driver, e.g. 'storahci', 'megasas', 'ahci'. */
+  driver: string | null;
+  /** 'SATA', 'SAS', 'RAID', 'NVMe', 'SCSI', 'IDE' ... */
+  type: string | null;
+}
+
+export interface PhysicalNicV1 {
+  name: string;
+  description: string | null;
+  macAddress: string | null;
+  ipAddresses: { address: string; prefixLength: number | null }[];
+  gateways: string[];
+  dnsServers: string[];
+  dhcpEnabled: boolean | null;
+  speedMbps: number | null;
+  connected: boolean | null;
+  driver: string | null;
+  /** VLAN id when tagged on the OS side. */
+  vlanId: number | null;
+}
+
+export interface PhysicalServiceV1 {
+  name: string;
+  displayName: string | null;
+  /** 'running' | 'stopped' | 'paused' | 'failed' | ... as reported, lower-case. */
+  state: string | null;
+  /** 'automatic' | 'automatic-delayed' | 'manual' | 'disabled' | 'enabled' | 'static' ... */
+  startMode: string | null;
+  account: string | null;
+}
+
+/** Linux only: Hyper-V guest drivers present in the running kernel (P2V boot readiness, M3/M5). */
+export interface PhysicalHyperVGuestSupportV1 {
+  /** Modules currently loaded among hv_vmbus, hv_storvsc, hv_netvsc, hv_utils, hyperv_keyboard, hid_hyperv. */
+  modulesLoaded: string[];
+  /** Modules available for the running kernel (modules.dep or built-in). */
+  modulesAvailable: string[];
+}
+
+export interface PhysicalUtilisationV1 {
+  sampledAt: string; // ISO 8601
+  cpuLoadPercent: number | null;
+  memoryUsedBytes: number | null;
+}
+
+export interface PhysicalDiscoveryResultV1 {
+  schemaVersion: 1;
+  scriptVersion: string;
+  os: PhysicalOsV1;
+  hardware: PhysicalHardwareV1;
+  firmware: PhysicalFirmwareV1;
+  disks: PhysicalDiskV1[];
+  volumes: PhysicalVolumeV1[];
+  /** null on Windows or when LVM tools are missing (with a warning). */
+  lvm: PhysicalLvmV1 | null;
+  softwareRaid: PhysicalSoftwareRaidV1[];
+  storageControllers: PhysicalStorageControllerV1[];
+  nics: PhysicalNicV1[];
+  services: PhysicalServiceV1[];
+  /** Windows: installed roles/features (Get-WindowsFeature, server SKUs). Linux: null. */
+  installedFeatures: string[] | null;
+  /** Linux only; Windows null. */
+  hypervGuestSupport: PhysicalHyperVGuestSupportV1 | null;
+  utilisation: PhysicalUtilisationV1 | null;
+  /** Who the collector ran as and whether it had admin/root rights. */
+  collectedAs: { user: string | null; elevated: boolean | null };
+  warnings: PhysicalDiscoveryWarning[];
+  /** SHA-256 (hex) of the raw command outputs concatenated in collection order. */
+  rawOutputSha256: string;
+}
+
+// ─── Discovery-time findings (M2-04; rule interface shared with M3) ───────────
+
+export type AssessmentResult = 'pass' | 'warn' | 'fail' | 'unknown';
+export type AssessmentSeverity = 'blocker' | 'warning' | 'info';
+
+export interface AssessmentFindingV1 {
+  /** Stable rule id, e.g. 'physical.disk.dynamic'. */
+  ruleId: string;
+  ruleVersion: number;
+  result: AssessmentResult;
+  severity: AssessmentSeverity;
+  title: string;
+  /** Plain-language reason, readable by an operator. */
+  explanation: string;
+  /** The exact inventory facts the rule used (disk key, sizes, OS version...). */
+  evidence: Record<string, unknown>;
+  correctiveActions: string[];
+  /** Disk key / volume id / NIC name the finding is about, or null for the server. */
+  ref: string | null;
 }
 
 // ─── Standalone Server ────────────────────────────────────────────────────────

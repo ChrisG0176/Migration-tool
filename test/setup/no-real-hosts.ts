@@ -7,6 +7,11 @@
  * (ssh2 opens a net.Socket), node-fetch/undici, axios and raw sockets, because all of
  * them end in `net.Socket.prototype.connect`.
  *
+ * DNS: `dns.lookup`, `dns.resolve*`, `dns.reverse`, `dns.lookupService`, their `dns.promises`
+ * equivalents and `Resolver` methods throw `RealDnsQueryBlockedError` (promises reject) for any
+ * name that is not loopback (IP literals are fine for `lookup`). M2: `resolveAllowedTarget()` would
+ * otherwise silently query real DNS when a test forgets to inject a resolver.
+ *
  * Loopback (127.0.0.0/8, ::1, ::ffff:127.x, `localhost`, `*.localhost`) and IPC/unix
  * socket paths stay allowed, so supertest-style tests against an in-process server work.
  *
@@ -27,6 +32,8 @@ const net = require('net') as typeof import('net');
 const http = require('http') as typeof import('http');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const https = require('https') as typeof import('https');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const dns = require('dns') as typeof import('dns');
 
 export class RealHostConnectionBlockedError extends Error {
   readonly code = 'E_REAL_HOST_BLOCKED';
@@ -41,6 +48,27 @@ export class RealHostConnectionBlockedError extends Error {
         'FakeSshHost from packages/discovery-adapters/test/fakes instead.',
     );
     this.name = 'RealHostConnectionBlockedError';
+  }
+}
+
+/**
+ * Thrown (or returned as a rejected promise) when a test makes a real DNS query. A lookup leaks
+ * the name to the network resolver and makes results depend on the CI network, so it is treated
+ * like an outbound connection. Inject a resolver instead (e.g. `fakeTargetResolver(hosts)` for
+ * `resolveAllowedTarget()`).
+ */
+export class RealDnsQueryBlockedError extends Error {
+  readonly code = 'E_REAL_DNS_BLOCKED';
+  constructor(
+    public readonly host: string,
+    public readonly via: string,
+  ) {
+    super(
+      `[no-real-hosts] Blocked real DNS query for '${host}' (${via}). Unit tests must not use real DNS (ADR-009). ` +
+        'Inject a resolver instead, e.g. fakeTargetResolver(hosts) from packages/discovery-adapters/test/fakes ' +
+        'for resolveAllowedTarget(). Loopback names and IP literals are allowed.',
+    );
+    this.name = 'RealDnsQueryBlockedError';
   }
 }
 
@@ -92,7 +120,7 @@ function getState(): GuardState {
   return state;
 }
 
-function block(host: string, port: string | number | undefined, via: string): never {
+function block(host: string, port: string | number | undefined, via: string, kind: 'connection' | 'dns' = 'connection'): never {
   const state = getState();
   let testName: string | undefined;
   try {
@@ -101,7 +129,7 @@ function block(host: string, port: string | number | undefined, via: string): ne
     testName = undefined;
   }
   state.blocked.push({ host, port, via, testName });
-  throw new RealHostConnectionBlockedError(host, port, via);
+  throw kind === 'dns' ? new RealDnsQueryBlockedError(host, via) : new RealHostConnectionBlockedError(host, port, via);
 }
 
 /** Extracts host/port/path from the overloaded net.Socket#connect arguments. */
@@ -131,9 +159,62 @@ function requestTarget(args: unknown[]): { host?: string; port?: string | number
   return {};
 }
 
+/** DNS functions that send a query (or getaddrinfo) for a name. */
+const DNS_QUERY_FNS = [
+  'lookup', 'lookupService', 'resolve', 'resolve4', 'resolve6', 'resolveAny', 'resolveCaa', 'resolveCname',
+  'resolveMx', 'resolveNaptr', 'resolveNs', 'resolvePtr', 'resolveSoa', 'resolveSrv', 'resolveTxt', 'reverse',
+] as const;
+
+/**
+ * A name lookup is allowed only when it cannot leave the machine: loopback names/addresses
+ * (`localhost`, `*.localhost`, 127.x, ::1) and IP literals (getaddrinfo answers those locally).
+ * `reverse` / `lookupService` take an address and query DNS for it, so only loopback is allowed.
+ */
+function dnsQueryAllowed(fn: string, name: unknown): boolean {
+  if (typeof name !== 'string') return true; // let dns throw its own argument error
+  if (isLoopbackHost(name)) return true;
+  if (fn === 'reverse' || fn === 'lookupService') return false;
+  return fn === 'lookup' && net.isIP(name.replace(/^\[|\]$/g, '')) !== 0;
+}
+
+function patchDns(): void {
+  const targets: Array<[string, Record<string, unknown>]> = [
+    ['dns', dns as unknown as Record<string, unknown>],
+    ['dns.promises', dns.promises as unknown as Record<string, unknown>],
+    ['dns.Resolver', dns.Resolver.prototype as unknown as Record<string, unknown>],
+    ['dns.promises.Resolver', dns.promises.Resolver.prototype as unknown as Record<string, unknown>],
+  ];
+  for (const [label, mod] of targets) {
+    for (const fn of DNS_QUERY_FNS) {
+      const orig = mod[fn];
+      if (typeof orig !== 'function') continue;
+      const patched = function patchedDnsQuery(this: unknown, ...args: unknown[]) {
+        if (!dnsQueryAllowed(fn, args[0])) {
+          const via = `${label}.${fn}`;
+          if (label.startsWith('dns.promises')) {
+            try {
+              block(String(args[0]), undefined, via, 'dns');
+            } catch (e) {
+              return Promise.reject(e);
+            }
+          }
+          block(String(args[0]), undefined, via, 'dns');
+        }
+        return (orig as (...a: unknown[]) => unknown).apply(this, args);
+      };
+      try {
+        mod[fn] = patched;
+      } catch {
+        Object.defineProperty(mod, fn, { value: patched, configurable: true, writable: true });
+      }
+    }
+  }
+}
+
 function patchCoreModules(state: GuardState): void {
   if (state.patched) return;
   state.patched = true;
+  patchDns();
 
   const origConnect = net.Socket.prototype.connect;
   net.Socket.prototype.connect = function patchedConnect(this: import('net').Socket, ...args: unknown[]) {
@@ -177,7 +258,7 @@ function install(): void {
       if (hits.length > 0) {
         const list = hits.map((h) => `${h.host}:${h.port ?? '?'} via ${h.via}`).join(', ');
         throw new Error(
-          `[no-real-hosts] This test attempted ${hits.length} real outbound connection(s): ${list}. ` +
+          `[no-real-hosts] This test attempted ${hits.length} real outbound connection(s) or DNS query(ies): ${list}. ` +
             'The error may have been swallowed by the code under test; the test is failed anyway (ADR-009).',
         );
       }

@@ -29,6 +29,7 @@ import { HyperVVmDiskEntity } from './hyperv-inventory/entities/hyperv-vm-disk.e
 import { HyperVVmNicEntity } from './hyperv-inventory/entities/hyperv-vm-nic.entity';
 import { HyperVDiscoveryRunEntity } from './hyperv-inventory/entities/hyperv-discovery-run.entity';
 import { StandaloneServerEntity } from './standalone-inventory/entities/standalone-server.entity';
+import { StandaloneDiscoveryRunEntity } from './standalone-inventory/entities/standalone-discovery-run.entity';
 import { ActivityLogEntity } from './migration-project/entities/activity-log.entity';
 import { ManagedCredentialEntity } from './credentials/entities/managed-credential.entity';
 import { AuditEventEntity } from './audit/entities/audit-event.entity';
@@ -64,7 +65,7 @@ const EnvSchema = z.object({
           MigrationCheckpointEntity, MigrationRollbackEntity,
           HyperVHostEntity, HyperVVMEntity, HyperVClusterEntity,
           HyperVSwitchEntity, HyperVVmDiskEntity, HyperVVmNicEntity, HyperVDiscoveryRunEntity,
-          StandaloneServerEntity, ActivityLogEntity,
+          StandaloneServerEntity, StandaloneDiscoveryRunEntity, ActivityLogEntity,
           ManagedCredentialEntity, AuditEventEntity,
         ],
         synchronize: false,

@@ -10,3 +10,5 @@ export * from './command-guard';
 export * from './fake-host-base';
 export * from './fake-winrm';
 export * from './fake-ssh';
+export * from './fake-shell';
+export * from './fake-physical';

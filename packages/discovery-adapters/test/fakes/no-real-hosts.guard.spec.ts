@@ -135,7 +135,7 @@ describe('no-real-hosts guard (ADR-009 §5)', () => {
       expect(byTitle['swallows a real connection attempt'].status).toBe('failed');
       // HyperVAdapter defaults to WinRM over HTTPS on 5986 (ADR-006, M1-01).
       expect(byTitle['swallows a real connection attempt'].failureMessages.join('\n')).toMatch(
-        /This test attempted \d+ real outbound connection\(s\): 10\.255\.255\.1:5986 via https\.request/,
+        /This test attempted \d+ real outbound connection\(s\) or DNS query\(ies\): 10\.255\.255\.1:5986 via https\.request/,
       );
       expect(byTitle['swallows a write sent to a source host'].status).toBe('failed');
       expect(byTitle['swallows a write sent to a source host'].failureMessages.join('\n')).toContain(

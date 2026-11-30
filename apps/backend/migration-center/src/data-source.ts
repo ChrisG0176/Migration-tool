@@ -13,6 +13,7 @@ import { HyperVVmDiskEntity } from './hyperv-inventory/entities/hyperv-vm-disk.e
 import { HyperVVmNicEntity } from './hyperv-inventory/entities/hyperv-vm-nic.entity';
 import { HyperVDiscoveryRunEntity } from './hyperv-inventory/entities/hyperv-discovery-run.entity';
 import { StandaloneServerEntity } from './standalone-inventory/entities/standalone-server.entity';
+import { StandaloneDiscoveryRunEntity } from './standalone-inventory/entities/standalone-discovery-run.entity';
 import { ActivityLogEntity } from './migration-project/entities/activity-log.entity';
 import { ManagedCredentialEntity } from './credentials/entities/managed-credential.entity';
 import { AuditEventEntity } from './audit/entities/audit-event.entity';
@@ -24,7 +25,7 @@ export const AppDataSource = new DataSource({
   database: process.env.PWT_MS_DB_NAME ?? 'pwt-migration',
   username: process.env.PWT_MS_DB_USER ?? 'pwt-migration',
   password: process.env.PWT_MS_DB_PASS ?? '',
-  entities: [MigrationProjectEntity, MigrationPhaseEntity, MigrationTaskEntity, MigrationCheckpointEntity, MigrationRollbackEntity, HyperVHostEntity, HyperVVMEntity, HyperVClusterEntity, HyperVSwitchEntity, HyperVVmDiskEntity, HyperVVmNicEntity, HyperVDiscoveryRunEntity, StandaloneServerEntity, ActivityLogEntity, ManagedCredentialEntity, AuditEventEntity],
+  entities: [MigrationProjectEntity, MigrationPhaseEntity, MigrationTaskEntity, MigrationCheckpointEntity, MigrationRollbackEntity, HyperVHostEntity, HyperVVMEntity, HyperVClusterEntity, HyperVSwitchEntity, HyperVVmDiskEntity, HyperVVmNicEntity, HyperVDiscoveryRunEntity, StandaloneServerEntity, StandaloneDiscoveryRunEntity, ActivityLogEntity, ManagedCredentialEntity, AuditEventEntity],
   migrations: ['src/migrations/**/*.ts'],
   migrationsTableName: 'typeorm_migrations_migration_center',
   synchronize: false,

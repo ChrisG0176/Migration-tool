@@ -191,6 +191,122 @@ M2 mirrors this under `/migration-center/standalone-inventory/servers`.
   - Env `PWT_MS_HYPERV_RESYNC_CRON` (default off).
   - A repeatable Bull job enqueues a discovery for every host whose `connectionStatus` is not `auth-failed`. Auth-failed hosts are skipped to avoid account lockout. M3–M6 contracts are defined in `V2V_IMPLEMENTATION.md` and `P2V_IMPLEMENTATION.md` before their milestones start.
 
+## 4b. M2 data contract (frozen 2026-11-19, Lead Architect)
+
+Same rules as §4a: values that could not be read are `null`, never defaults. Non-fatal gaps are recorded in `warnings` and make the run `partial`. Discovery never changes the source (ADR-009).
+
+### Adapter output
+`PhysicalDiscoveryResultV1` in `packages/types/src/index.ts` (schemaVersion 1). It holds:
+- OS, hardware and firmware (boot mode, Secure Boot, TPM)
+- disks with partitions and a **stable disk `key`**, plus volumes (BitLocker/LUKS)
+- LVM, software RAID and storage controllers
+- NICs and services
+- Windows roles/features
+- Linux Hyper-V guest modules
+- a utilisation sample
+- `collectedAs` (user, elevated) and `warnings` (`section`, `ref`, `reason`, `message`)
+
+New error types: `host-key-mismatch` and `unsupported-os` (classes in `packages/discovery-adapters/src/errors.ts`).
+
+| Adapter | File | Transport | Notes |
+|---|---|---|---|
+| `WindowsInventoryAdapter` | `adapters/windows-inventory.adapter.ts` | M1 `WinRmClient` (injectable factory), `-EncodedCommand` | Read-only CIM/Storage cmdlets. Windows < 6.2 (2012) → `unsupported-os`. Missing admin rights → warnings, not failure. Script version `windows-inventory/<date>.<n>` |
+| `LinuxInventoryAdapter` | `adapters/linux-inventory.adapter.ts` | `ssh2` (injectable client factory) | `LC_ALL=C`, read-only commands only. Optional `useSudo`: `sudo -n` (never prompts, never sends a password) only for an allow-list (`dmidecode`, `lvs`/`vgs`/`pvs`, `mdadm --detail`, `cryptsetup status`). A refused `sudo -n` → `insufficient-privileges` warning. `uname -s` ≠ Linux → `unsupported-os`. Host key pinning per ADR-013 |
+
+Both call `resolveAllowedTarget()` (`src/target-policy.ts`) before connecting. Both offer `discover()` and `testConnection()` → `{hostname, osName, elevated, hostKeyFingerprint (linux)}`. The legacy `ssh.adapter.ts`/`wmi.adapter.ts` are not used by M2 (only the M0 fake tests use them); they are deprecated and removed in M8.
+
+**Target policy (M2-05):** private ranges are allowed. Refused: loopback, unspecified, link-local (including 169.254.169.254), multicast, broadcast and `localhost`, checked syntactically at registration (400) and again on every connect after DNS resolution (any forbidden resolved address → `connection` error). `PWT_MS_INVENTORY_ALLOW_LOOPBACK=true` is for development only. Hyper-V hosts get the same check in M2-08.
+
+### Discovery-time findings (M2-04)
+- New package `packages/assessment-rules` (ADR-002). The interface `PhysicalRule {id, version, appliesTo:'physical', evaluate(inv) → AssessmentFindingV1[]}` and the runner `evaluatePhysical()` belong to A1. Rules live in `src/rules/physical/**` (A3).
+- Each finding has `result` (`warn`, `fail` or `unknown`; pass is implicit), `severity`, `explanation`, `evidence` (the exact facts used) and `correctiveActions`.
+
+| Rule id | Condition | Result / severity |
+|---|---|---|
+| `physical.disk.dynamic` | any `isDynamic` disk | fail / blocker |
+| `physical.disk.san-boot` | boot/system disk `isRemote` | fail / blocker |
+| `physical.raid.software` | mdadm array or dynamic mirror/RAID-5 | warn / warning ("manual") |
+| `physical.volume.encrypted` | BitLocker on / LUKS | warn / warning (operator suspends/unlocks; the platform never does) |
+| `physical.disk.mbr-over-2tib` | MBR disk > 2 TiB | warn / warning |
+| `physical.boot.gen1-ide-limit` | BIOS boot disk > 2040 GiB (Gen 1 boots from IDE) | fail / blocker |
+| `physical.os.supported` | OS outside the Hyper-V supported guest list in the rule file | fail / blocker; unknown distro → unknown |
+| `physical.already-virtual` | `isVirtual` | warn / warning (Hyper-V source → use V2V) |
+| `physical.linux.hv-drivers` | `hv_vmbus`/`hv_storvsc`/`hv_netvsc` not available | fail / blocker; not collected → unknown |
+| `physical.inventory.incomplete` | disks/volumes/firmware gaps from missing privileges | unknown / warning |
+
+Findings are recomputed after every successful or partial discovery and stored on the server row.
+
+### Database (migration-center, migration `AddPhysicalRegistrationAndInventory`)
+
+**`standalone_servers`: changes**
+- **Registration columns:**
+  - `address` varchar(255) NOT NULL, backfilled from `fqdn`, then `hostname`.
+  - `osFamily` varchar(16) NULL, CHECK in (`windows`, `linux`); backfilled from `osType` when it is one of these. Discovery refuses rows with NULL `osFamily` (409).
+  - `credentialId` uuid NULL, FK → `managed_credentials` ON DELETE RESTRICT, plus a credential reference checker (409, as in M1).
+  - `port` int NULL (NULL = family default: 5986 WinRM https / 5985 http / 22 SSH).
+  - `winrmScheme` varchar(5) NOT NULL, default `'https'`.
+  - `verifyCert` bool NOT NULL, default true.
+  - `useSudo` bool NOT NULL, default false.
+  - `sshHostKeySha256` varchar(128) NULL.
+- **Status columns** (as in M1):
+  - `connectionStatus` varchar(32) NOT NULL, default `'unknown'` (`PhysicalConnectionStatus`)
+  - `lastAttemptAt`, `lastSuccessAt`, `lastErrorType`, `lastErrorMessage`, `lastRunId`
+- **Inventory columns:**
+  - `inventory` jsonb NULL: the latest `PhysicalDiscoveryResultV1`.
+  - Summary columns, all NULL: `bootMode`, `secureBootEnabled`, `tpmPresent`, `tpmVersion`, `manufacturer`, `model`, `serialNumber`, `isVirtual`, `virtualPlatform`, `architecture`, `kernelVersion`, `hasLvm`, `hasSoftwareRaid`, `hasDynamicDisks`, `bootDiskPartitionStyle`.
+  - `findings` jsonb NOT NULL, default `'[]'`; `findingsRulesVersion` text NULL; `findingsEvaluatedAt` timestamptz NULL; `blockerCount` int NOT NULL, default 0.
+- **Nullability:**
+  - Become nullable, keeping existing values: `hostname`, `osName`, `osVersion`, `cpuModel`; `cpuCores`, `cpuLogicalProcessors`, `totalRamGb` and `totalDiskGb` also lose their defaults.
+  - `domainJoined` becomes nullable.
+  - `discoveredAt` becomes nullable with no default.
+- **Identity:** `UQ_standalone_servers_project_address` on (`migrationProjectId`, lower(`address`)). Duplicates are removed keeping the newest row, as in M1. *(Amends backlog M2-03, which said `(projectId, hostname)`: the hostname is discovered, while the address is what the user registers.)*
+- The legacy jsonb columns (`disks`, `networkInterfaces`, `runningServices`, ...) stay for manually upserted servers. Discovery does not write them.
+
+**`standalone_discovery_runs`: new.** Same shape as `hyperv_discovery_runs`:
+- `serverId` FK → `standalone_servers` ON DELETE CASCADE.
+- `migrationProjectId` uses the same type as `standalone_servers.migrationProjectId` (varchar, which avoids the M1 non-UUID risk).
+- Additional columns: `diskCount` int NULL, `findingsCount` int NULL, `blockerCount` int NULL.
+- Same CHECKs and indexes.
+
+### Sync semantics
+- **On a successful or partial discovery,** one transaction:
+  - Writes `inventory`, the summary columns and `findings`.
+  - Writes the legacy scalars: `hostname`, `fqdn`, `osName`, `osVersion`, `osBuild`, `osType` (= `osFamily`), `cpuModel`, `cpuCores`, `cpuLogicalProcessors`, `totalRamGb` (= memory / 2³⁰), `totalDiskGb` (sum of disks; NULL if any size is unknown), `ipAddresses`, `macAddresses` (from NICs), `domain`, `domainJoined`, `discoveredAt`.
+  - Updates the run row and the status columns.
+- **On failure:** the inventory is unchanged. Only the run row and the status columns change.
+- **Error mapping:**
+
+  | `errorType` | `connectionStatus` |
+  |---|---|
+  | `auth` | `auth-failed` |
+  | `timeout` | `timeout` |
+  | `connection` | `unreachable` |
+  | `host-key-mismatch` | `host-key-mismatch` |
+  | `unsupported-os` | `unsupported-os` |
+  | anything else | `error` |
+
+- **Scheduled re-sync:** `PWT_MS_PHYSICAL_RESYNC_CRON` (default off). It skips `auth-failed` and `host-key-mismatch` servers.
+
+### API (`/migration-center/standalone-inventory`)
+
+| Method | Path | Roles | Notes |
+|---|---|---|---|
+| POST | `servers` | admin, engineer | `{migrationProjectId, address, osFamily, credentialId, port?, winrmScheme?, verifyCert?, useSudo?}` → 201. 400 if the credential kind does not match the family (windows → `winrm`; linux → `ssh-password`/`ssh-key`) or the address fails the target policy. 409 on duplicate address |
+| GET | `servers?migrationProjectId=&osFamily=` | any | List view: summary columns, `connectionStatus`, `blockerCount`, finding counts by severity |
+| GET | `servers/:id` | any | Adds `inventory`, `findings` and `lastRunId` |
+| PATCH | `servers/:id` | admin, engineer | `address`, `port`, `credentialId`, `winrmScheme`, `verifyCert`, `useSudo`. `resetHostKey: true` is **admin only** and audited |
+| DELETE | `servers/:id` | admin | 204 |
+| POST | `servers/:id/test-connection` | admin, engineer | Synchronous (30 s); records a `test-connection` run. Linux: pins the host key on first success (TOFU, audited) |
+| POST | `servers/:id/discover` | admin, engineer | 202 `{runId}`. Bull queue `physical-discovery`, job data `{runId, serverId}` only, `removeOnComplete`/`removeOnFail` as M0-05 |
+| GET | `servers/:id/runs`, `runs/:runId` | any | Run history |
+| GET | `internal/inventory/physical/servers/:id` | `@InternalRoute()` | For M5 |
+
+- The legacy routes (`POST /`, `GET /`, `GET summary`, `GET /:id`, `DELETE /:id`) are kept for one release and marked deprecated. Static `servers`/`runs` routes are declared before `/:id`.
+- **Audit events:**
+  - `physical.server.create`, `.update`, `.delete`
+  - `.test-connection`, `.host-key-pinned`, `.host-key-reset`
+  - `physical.discovery.start`, `.finish`
+
 ## 5. Definition of done (every item)
 1. Analyse existing code first and reuse existing patterns.
 2. API contract documented here or in the V2V/P2V docs.

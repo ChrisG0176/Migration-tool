@@ -228,7 +228,11 @@ const SHELL_RULES: ShellRule[] = [
   { re: /^(lv|vg|pv)(create|remove|reduce|extend|resize|change|rename|convert|merge|split|import|export|move)\b/, reason: 'changes LVM configuration' },
   { re: /^mdadm\b.*(--create|--stop|--remove|--fail|--zero-superblock|--grow|--add|-[CSrfa]\b)/, reason: 'changes software RAID' },
   { re: /^(mv|cp|install|ln|chmod|chown|chgrp|chattr|setfacl|touch|mkdir|rsync|tar\s+(-\w*x|--extract|x))\b/, reason: 'writes to the filesystem' },
-  { re: /^(umount|swapoff|swapon|losetup|cryptsetup|zpool|zfs\s+(destroy|create|set|rollback))\b/, reason: 'changes storage state' },
+  { re: /^(umount|swapoff|swapon|losetup|zpool|zfs\s+(destroy|create|set|rollback))\b/, reason: 'changes storage state' },
+  // `cryptsetup status <name>` is the only read-only use the inventory needs (§4b).
+  { re: /^cryptsetup\b(?!\s+status\s+\S+\s*$)/, reason: 'changes storage state' },
+  { re: /^mokutil\b(?!\s+(--sb-state|--list-enrolled|--list-new|--list-delete)\s*$)/, reason: 'changes Secure Boot / MOK state' },
+  { re: /^realm\s+(join|leave|permit|deny|renew)\b/, reason: 'changes domain membership' },
   { re: /^mount\s+\S/, reason: 'mounts a filesystem' },
   { re: /^(useradd|userdel|usermod|groupadd|groupdel|passwd|chpasswd|visudo)\b/, reason: 'changes accounts' },
   { re: /^sed\b.*\s-(i|-in-place)\b/, reason: 'edits a file in place' },
@@ -251,6 +255,49 @@ const SHELL_RULES: ShellRule[] = [
 
 const SUDO_PREFIX = /^(sudo|doas)(\s+-[a-zA-Z]+(\s+\S+)?)*\s+/;
 const ENV_PREFIX = /^(\w+=\S*\s+)+/;
+const WRAPPER_PREFIX = /^((command|nice|ionice|nohup|env)(\s+\w+=\S*)*|timeout\s+\S+|stdbuf\s+\S+)\s+/;
+
+/** Removes `2>/dev/null`, `>&2`, `2>&1`, `> file`, `< file` from a simple command (targets are checked separately). */
+export function stripRedirections(simple: string): string {
+  return simple.replace(/\s*(?:\d|&)?>>?\s*(?:&\d|[^\s;|&)]+)/g, '').replace(/\s*<\s*\S+/g, '').trim();
+}
+
+/**
+ * Commands the Linux inventory adapter may run as `sudo -n <cmd>` (IMPLEMENTATION_PLAN.md §4b).
+ * Everything else under sudo/doas is treated as a write, so elevated rights can never be used for
+ * anything but these read-only reports.
+ */
+export const SUDO_READ_ONLY_ALLOW_LIST: ReadonlyArray<{ name: string; re: RegExp }> = [
+  // --dump-bin writes a file.
+  { name: 'dmidecode', re: /^dmidecode(?!.*--dump-bin)(\s|$)/ },
+  { name: 'lvs', re: /^lvs(\s|$)/ },
+  { name: 'vgs', re: /^vgs(\s|$)/ },
+  { name: 'pvs', re: /^pvs(\s|$)/ },
+  // Any other mdadm mode flag is rejected by the mdadm SHELL_RULE (checked in classifySudo).
+  { name: 'mdadm --detail', re: /^mdadm\s+(--detail|-D)(\s|$)/ },
+  { name: 'cryptsetup status', re: /^cryptsetup\s+status\s+\S+$/ },
+];
+
+/**
+ * Classifies a simple command that starts with sudo/doas. Returns undefined when it does not,
+ * a violation string when it is refused, or null for an allow-listed `sudo -n` read-only command.
+ */
+export function classifySudo(simple: string): string | null | undefined {
+  const cmd = stripRedirections(simple);
+  if (/^doas(\s|$)/.test(cmd)) return `'doas' is not allowed (only 'sudo -n' with an allow-listed read-only command)`;
+  if (!/^sudo(\s|$)/.test(cmd)) return undefined;
+  const m = /^sudo\s+-n\s+(?:--\s+)?(.+)$/.exec(cmd);
+  if (!m) {
+    return `'${cmd.split(/\s+/).slice(0, 3).join(' ')}' uses sudo without exactly '-n' (could prompt for or read a password)`;
+  }
+  const inner = m[1].trim();
+  if (!SUDO_READ_ONLY_ALLOW_LIST.some((a) => a.re.test(inner))) {
+    return `'sudo -n ${inner.split(/\s+/).slice(0, 2).join(' ')}' runs a command that is not on the sudo read-only allow-list`;
+  }
+  const mdadmWrite = SHELL_RULES.find((r) => r.re.source.startsWith('^mdadm'));
+  if (mdadmWrite && mdadmWrite.re.test(inner)) return `'sudo -n ${inner.split(/\s+/).slice(0, 3).join(' ')}' ${mdadmWrite.reason}`;
+  return null;
+}
 
 /** Replaces the content of quoted strings so operators inside quotes are not parsed. */
 function maskQuotes(cmd: string): string {
@@ -259,6 +306,9 @@ function maskQuotes(cmd: string): string {
 
 export function splitShellCommands(command: string): string[] {
   const masked = maskQuotes(command)
+    // `2>&1`, `>&2`, `&>/dev/null` are redirections, not the `&` operator.
+    .replace(/>&/g, '>')
+    .replace(/&>/g, '>')
     .replace(/\$\(/g, ';')
     .replace(/`/g, ';')
     .replace(/\)/g, ';');
@@ -274,16 +324,29 @@ export function classifyShell(command: string, extraReadOnly: string[] = []): Co
 
   const masked = maskQuotes(command);
   // File redirection: anything other than >/dev/null, 2>&1, >&2.
-  for (const m of masked.matchAll(/(\d?)>>?\s*(&\d|\S+)/g)) {
+  // The target stops at a command separator: `lvs 2>/dev/null; echo` redirects to '/dev/null'.
+  for (const m of masked.matchAll(/(\d?)>>?\s*(&\d|[^\s;|&)]+)/g)) {
     const target = m[2];
     if (target.startsWith('&') || target === '/dev/null') continue;
     violations.push(`redirects output to '${target}'`);
   }
 
   for (const raw of splitShellCommands(command)) {
-    let simple = raw.replace(SUDO_PREFIX, '').replace(ENV_PREFIX, '').trim();
-    simple = simple.replace(/^(command|nice|ionice|timeout\s+\S+|nohup|stdbuf\s+\S+)\s+/, '');
+    let simple = stripRedirections(raw.replace(ENV_PREFIX, '').trim());
+    // nohup / timeout 5 / env X=1 ... must not hide the real command (or a sudo).
+    for (let prev = ''; prev !== simple; ) {
+      prev = simple;
+      simple = simple.replace(WRAPPER_PREFIX, '').replace(ENV_PREFIX, '');
+    }
     if (allowed.some((a) => simple === a || simple.startsWith(a + ' '))) continue;
+    // sudo/doas: only `sudo -n <allow-listed read-only command>` (M2, §4b) is accepted.
+    const sudo = classifySudo(simple);
+    if (sudo === null) continue;
+    if (sudo !== undefined) {
+      violations.push(sudo);
+      continue;
+    }
+    simple = simple.replace(SUDO_PREFIX, '');
     for (const rule of SHELL_RULES) {
       if (rule.re.test(simple)) {
         violations.push(`'${simple.split(/\s+/).slice(0, 3).join(' ')}' ${rule.reason}`);

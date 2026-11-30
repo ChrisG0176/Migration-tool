@@ -57,7 +57,8 @@ export interface CommandLogEntry {
   command: string;
   outcome: CommandOutcome;
   exitCode?: number;
-  failure?: FakeFailureKind;
+  /** 'host-key-rejected': the client's hostVerifier refused the SSH host key (no credential sent). */
+  failure?: FakeFailureKind | 'host-key-rejected';
   rule?: string;
   violations?: string[];
 }
@@ -156,6 +157,17 @@ export interface ExecuteResult {
   stdout: string;
   stderr: string;
   exitCode: number;
+}
+
+/** What a host answers for one command: a result, or a simulated transport failure. */
+export type ResolvedCommand = { result: ExecuteResult; label: string } | { fail: FakeFailureKind; label: string };
+
+/** Turns a scripted FakeResponse into a ResolvedCommand. */
+export function applyResponse(response: FakeResponse | ((command: string) => FakeResponse), command: string, label: string): ResolvedCommand {
+  const resp = typeof response === 'function' ? response(command) : response;
+  if (resp.fail) return { fail: resp.fail, label };
+  const stdout = resp.json !== undefined ? JSON.stringify(resp.json, null, 2) : resp.stdout ?? '';
+  return { result: { stdout, stderr: resp.stderr ?? '', exitCode: resp.exitCode ?? 0 }, label };
 }
 
 export abstract class FakeHostBase {
@@ -273,32 +285,46 @@ export abstract class FakeHostBase {
       }
     }
 
-    const rule = this.findRule(command);
-    if (!rule) {
+    const resolved = this.resolve(command);
+    if (!resolved) {
       this.commandLog.push({ seq, host: this.hostname, transport, command, outcome: 'unmatched', exitCode: 1 });
       if (this.options.failOnUnmatched) {
         throw new Error(`[fake-host] No scripted response on '${this.hostname}' for: ${firstLine(command)}`);
       }
       return { stdout: '', stderr: `FakeHost(${this.hostname}): no scripted response for command`, exitCode: 1 };
     }
-    if (rule.remaining !== undefined) rule.remaining -= 1;
-    const resp = typeof rule.response === 'function' ? rule.response(command) : rule.response;
-
-    if (resp.fail) {
-      this.commandLog.push({ seq, host: this.hostname, transport, command, outcome: 'failed', failure: resp.fail, rule: rule.label });
-      throw this.failureError(resp.fail);
+    if ('fail' in resolved) {
+      this.commandLog.push({ seq, host: this.hostname, transport, command, outcome: 'failed', failure: resolved.fail, rule: resolved.label });
+      throw this.failureError(resolved.fail);
     }
-    const stdout = resp.json !== undefined ? JSON.stringify(resp.json, null, 2) : resp.stdout ?? '';
-    const exitCode = resp.exitCode ?? 0;
-    this.commandLog.push({ seq, host: this.hostname, transport, command, outcome: exitCode === 0 ? 'ok' : 'failed', exitCode, rule: rule.label });
-    return { stdout, stderr: resp.stderr ?? '', exitCode };
+    const { result, label } = resolved;
+    this.commandLog.push({ seq, host: this.hostname, transport, command, outcome: result.exitCode === 0 ? 'ok' : 'failed', exitCode: result.exitCode, rule: label });
+    return result;
+  }
+
+  /**
+   * Produces the answer for a command that passed the read-only guard. The default applies the
+   * scripted rules to the whole command text; subclasses (FakeSshHost) add sudo and shell
+   * semantics. Returns undefined when nothing answers (logged as 'unmatched').
+   */
+  protected resolve(command: string): ResolvedCommand | undefined {
+    const rule = this.takeRule(command);
+    if (!rule) return undefined;
+    return applyResponse(rule.response, command, rule.label);
+  }
+
+  /** Finds the rule for a command and consumes one use of it. */
+  protected takeRule(command: string): FakeRule | undefined {
+    const rule = this.findRule(command);
+    if (rule && rule.remaining !== undefined) rule.remaining -= 1;
+    return rule;
   }
 
   /** Builds the error a real transport would raise for this failure kind. */
   abstract failureError(kind: FakeFailureKind, ctx?: { port?: number; timeoutMs?: number }): FakeTransportError;
 
   /** Records a transport-level failure (no command reached the host). */
-  recordTransportFailure(kind: FakeFailureKind, transport = this.transportName, command = '<connect>'): void {
+  recordTransportFailure(kind: FakeFailureKind | 'host-key-rejected', transport = this.transportName, command = '<connect>'): void {
     this.commandLog.push({ seq: ++this.seq, host: this.hostname, transport, command, outcome: 'failed', failure: kind });
   }
 
