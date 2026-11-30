@@ -138,7 +138,7 @@ describe('WindowsInventoryAdapter.discover() — fixtures (synthetic)', () => {
         { id: vol('c0000000-0000-0000-0000-000000000001'), kind: 'partition', mountPoints: [], driveLetter: null, label: null, fileSystem: 'FAT32', sizeBytes: 100 * MiB, freeBytes: 68 * MiB, encryption: 'none', bitlockerProtectionStatus: null, diskKeys: [d0] },
         { id: vol('c0000000-0000-0000-0000-000000000002'), kind: 'partition', mountPoints: ['C:\\'], driveLetter: 'C', label: 'OS', fileSystem: 'NTFS', sizeBytes: size0 - 1141 * MiB, freeBytes: 1200 * GiB, encryption: 'none', bitlockerProtectionStatus: null, diskKeys: [d0] },
         { id: vol('c0000000-0000-0000-0000-000000000003'), kind: 'partition', mountPoints: [], driveLetter: null, label: 'Recovery', fileSystem: 'NTFS', sizeBytes: 1023 * MiB, freeBytes: 500 * MiB, encryption: 'none', bitlockerProtectionStatus: null, diskKeys: [d0] },
-        { id: vol('c0000000-0000-0000-0000-000000000004'), kind: 'partition', mountPoints: ['D:\\', 'C:\\Mounts\\Data\\'], driveLetter: 'D', label: 'SQLData', fileSystem: 'ReFS', sizeBytes: size1 - 18 * MiB, freeBytes: 2500 * GiB, encryption: 'bitlocker', bitlockerProtectionStatus: null, diskKeys: [d1] },
+        { id: vol('c0000000-0000-0000-0000-000000000004'), kind: 'partition', mountPoints: ['D:\\', 'C:\\Mounts\\Data\\'], driveLetter: 'D', label: 'SQLData', fileSystem: 'ReFS', sizeBytes: size1 - 18 * MiB, freeBytes: 2500 * GiB, encryption: 'bitlocker', bitlockerProtectionStatus: 'on', diskKeys: [d1] },
       ],
       lvm: null,
       softwareRaid: [],
