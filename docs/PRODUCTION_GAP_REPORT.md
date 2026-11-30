@@ -4,6 +4,8 @@
 **Target:** Production-ready MSP migration platform  
 **Constraint:** No architecture redesign; preserve existing patterns
 
+> **Historical snapshot — do not use as the current implementation inventory.** This report predates the M0–M2 work now present on `main`. In particular, the frontend auth callback/API token path, migration entity registration, internal-route HMAC usage, RBAC coverage, WebSocket JWT handling, queue processors/failure hooks, and BitLocker protection-status field have changed since this report was generated. The current verified baseline is [PROJECT_AUDIT.md](../PROJECT_AUDIT.md) and the milestone record is [IMPLEMENTATION_STATUS.md](implementation/IMPLEMENTATION_STATUS.md). The remaining rows below are retained as historical technical-debt context and require re-verification before being scheduled.
+
 ---
 
 ## Technical Debt Register

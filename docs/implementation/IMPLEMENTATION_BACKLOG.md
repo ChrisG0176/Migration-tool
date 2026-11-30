@@ -78,7 +78,7 @@ Justification: M1 acceptance ("data is persisted and displayed", "auth failures 
 | M3-04 | Dependency analysis input from discovery (listening ports/established connections from M2 collectors, optional) into `dependency` graph | A3 | todo | M2-02 | dependency service + collectors | specs | Graph built from real data where available; otherwise manual input stays |
 | M3-05 | Capacity planning: target host CPU/RAM/storage headroom per plan and per wave | A1 | todo | M3-02 | assessment-rules | unit | Overcommit flagged with numbers |
 | M3-06 | Frontend: assessment view (findings grouped, evidence, actions) | A7 | todo | M3-03 | migration-center | component tests | Real data |
-| M3-07 | `PhysicalVolumeV1` gets the BitLocker protection status (on / suspended / off) so `physical.volume.encrypted` can tell a suspended volume from a protected one (A3 question in the M2-04 review) | A1 + A3 | todo | M2-04 | `packages/types`, Windows adapter, rule | unit | Suspended volumes give no warning |
+| M3-07 | `PhysicalVolumeV1` gets the BitLocker protection status (on / suspended / off) so `physical.volume.encrypted` can tell a suspended volume from a protected one (A3 question in the M2-04 review) | A1 + A3 | **done — verified 2026-11-30** | M2-04 | `packages/types`, Windows adapter, rule | unit | `bitlockerProtectionStatus` is populated by the Windows adapter and covered by adapter/rule tests; suspended/off volumes produce no encryption warning |
 
 ## M4 — Shared engine + V2V
 | ID | Item | Owner | Status | Depends | Files (primary) | Tests | Acceptance |
