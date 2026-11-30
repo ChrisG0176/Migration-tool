@@ -7,7 +7,6 @@ const mockService = {
   findAll: jest.fn(),
   getDashboardSummary: jest.fn(),
   findOne: jest.fn(),
-  updateStatus: jest.fn(),
   getPhases: jest.fn(),
   advancePhase: jest.fn(),
   getTasks: jest.fn(),
@@ -64,14 +63,6 @@ describe('MigrationProjectController', () => {
     mockService.findOne.mockResolvedValue(proj);
     expect(await controller.findOne('p1')).toBe(proj);
     expect(mockService.findOne).toHaveBeenCalledWith('p1');
-  });
-
-  it('updateStatus() delegates dto and id', async () => {
-    const dto = { status: 'in-progress' } as any;
-    const proj = { id: 'p1', status: 'in-progress' };
-    mockService.updateStatus.mockResolvedValue(proj);
-    expect(await controller.updateStatus('p1', dto)).toBe(proj);
-    expect(mockService.updateStatus).toHaveBeenCalledWith('p1', dto);
   });
 
   it('getPhases() returns phases for project', async () => {

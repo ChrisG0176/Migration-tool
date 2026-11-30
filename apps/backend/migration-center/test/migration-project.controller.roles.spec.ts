@@ -17,7 +17,6 @@ const MUTATING = new Set<RequestMethod>([
 
 const EXPECTED_ROLES: Record<string, string[]> = {
   create: ['admin', 'engineer'],
-  updateStatus: ['admin', 'engineer'],
   advancePhase: ['admin', 'engineer'],
   createCheckpoint: ['admin', 'engineer'],
   triggerRollback: ['admin', 'engineer'],

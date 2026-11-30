@@ -8,7 +8,6 @@ import { CurrentUser, Roles } from '@pwt-ms/auth-guard';
 import type { JwtPayload } from '@pwt-ms/auth-guard';
 import { MigrationProjectService } from './migration-project.service';
 import { CreateMigrationProjectDto } from './dto/create-migration-project.dto';
-import { UpdateProjectStatusDto } from './dto/update-project-status.dto';
 import { CreateCheckpointDto } from './dto/create-checkpoint.dto';
 import { TriggerRollbackDto } from './dto/trigger-rollback.dto';
 import type { MigrationWorkflowPhase } from '@pwt-ms/types';
@@ -42,13 +41,6 @@ export class MigrationProjectController {
   @ApiOperation({ summary: 'Get migration project by ID' })
   findOne(@Param('id') id: string) {
     return this.service.findOne(id);
-  }
-
-  @Patch(':id/status')
-  @Roles('admin', 'engineer')
-  @ApiOperation({ summary: 'Update migration project status and phase' })
-  updateStatus(@Param('id') id: string, @Body() dto: UpdateProjectStatusDto) {
-    return this.service.updateStatus(id, dto);
   }
 
   @Get(':id/phases')

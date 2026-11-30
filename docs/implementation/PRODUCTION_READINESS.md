@@ -38,7 +38,6 @@ Paths are shown as the service sees them. `migration-center` routes get the `/mi
 | migration-center | POST | `/hyperv-inventory/hosts/:id/test-connection` | `HyperVInventoryController.testConnection` | admin, engineer | added (M1-06) |
 | migration-center | POST | `/hyperv-inventory/hosts/:id/discover` | `HyperVInventoryController.discoverHost` | admin, engineer | added (M1-06) |
 | migration-center | POST | `/migration-projects` | `MigrationProjectController.create` | admin, engineer | added |
-| migration-center | PATCH | `/migration-projects/:id/status` | `MigrationProjectController.updateStatus` | admin, engineer | unchanged |
 | migration-center | POST | `/migration-projects/:id/phases/:phase/advance` | `MigrationProjectController.advancePhase` | admin, engineer | unchanged |
 | migration-center | POST | `/migration-projects/:id/checkpoints` | `MigrationProjectController.createCheckpoint` | admin, engineer | unchanged |
 | migration-center | POST | `/migration-projects/:id/rollback` | `MigrationProjectController.triggerRollback` | admin, engineer | unchanged |
@@ -68,6 +67,6 @@ Paths are shown as the service sees them. `migration-center` routes get the `/mi
 | migration-center | POST | `/internal/audit-events` | `InternalAuditEventsController.ingest` | none: `@InternalRoute` (HMAC service call only; gateway 404) | new (M0-06) |
 
 **Open risks (for the owners and later milestones):**
-- `PATCH /migration-projects/:id/status` and `PATCH /validation/:id/result` still require conversion or removal under M4-11. The standalone terminal-status route has been removed; execution now proceeds through approval and the worker/state machine.
+- `PATCH /validation/:id/result` still requires conversion or removal under M4-11. The standalone and migration-center terminal-status routes have been removed; execution now proceeds through approval and the worker/state machine.
 - Credential management is `@Roles('admin')` (M0-04, rows above; `test/credentials.controller.roles.spec.ts` also pins both internal controllers to `@InternalRoute` with no `@Roles`/`@Public`). Approval is `@Roles('admin')`; cutover is not implemented yet and must be added to this matrix when delivered (M4-09). ADR-009 §3 says cutover confirmation may come from `admin` *or* `engineer`, while ADR-011 and this policy say `admin`. The Lead Architect needs to reconcile this before M4-09.
 - Roles come from the Keycloak JWT. The local `PATCH /auth/users/:id/role` has no effect (M8-02).
