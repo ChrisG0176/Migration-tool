@@ -67,6 +67,9 @@ export class RiskAnalysisService {
       targetStoragePath: input.targetStoragePath ?? null,
       requestedVcpu: input.requestedVcpu ?? null,
       requestedMemoryGb: input.requestedMemoryGb ?? null,
+      requestedGeneration: input.requestedGeneration ?? null,
+      requestedSecureBoot: input.requestedSecureBoot ?? null,
+      requestedSecureBootTemplate: input.requestedSecureBootTemplate ?? null,
       networkMappings: input.networkMappings,
       targetSwitchNames: targetSnapshot.switches.map((item) => item.name),
     });
