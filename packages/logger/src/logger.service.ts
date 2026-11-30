@@ -1,7 +1,7 @@
 import { Injectable, LoggerService, Optional, Scope } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
 import pino, { type Logger as PinoLogger, type LogFn } from 'pino';
-import { v4 as uuidv4 } from 'uuid';
 
 export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
@@ -58,7 +58,7 @@ export class NfLoggerService implements LoggerService {
     return this.child({ correlationId });
   }
 
-  withRequestId(requestId = uuidv4()): NfLoggerService {
+  withRequestId(requestId = randomUUID()): NfLoggerService {
     return this.child({ requestId });
   }
 
