@@ -96,7 +96,7 @@ describe('TroubleshootController', () => {
 
   describe('resolveSession()', () => {
     it('calls service.resolveSession with sessionId and resolution', async () => {
-      const resolved = makeSession({ status: 'resolved', resolution: 'Rebooted NIC' } as any);
+      const resolved = makeSession({ status: 'resolved', resolution: 'Rebooted NIC' });
       mockTroubleshootService.resolveSession.mockResolvedValue(resolved);
 
       const result = await controller.resolveSession('sess-1', { resolution: 'Rebooted NIC' });

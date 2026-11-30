@@ -167,7 +167,7 @@ describe('AiRunbookService', () => {
         additionalContext: 'Extra context',
       };
 
-      const result = await service.generate(dto as any);
+      const result = await service.generate(dto);
 
       expect(mockRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({ projectId: 'proj-1', title: 'Wave 1 Runbook', status: 'draft' }),
@@ -178,7 +178,7 @@ describe('AiRunbookService', () => {
 
     it('should default assets to [] when not provided', async () => {
       const dto = { projectId: 'proj-2', title: 'Minimal Runbook' };
-      const result = await service.generate(dto as any);
+      const result = await service.generate(dto);
       expect(mockRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({ projectId: 'proj-2', status: 'draft' }),
       );
@@ -192,7 +192,7 @@ describe('AiRunbookService', () => {
         return undefined;
       });
       const dto = { projectId: 'proj-3', title: 'Default Provider Test' };
-      const result = await service.generate(dto as any);
+      const result = await service.generate(dto);
       expect(result).toEqual(mockRunbooks[0]);
     });
   });

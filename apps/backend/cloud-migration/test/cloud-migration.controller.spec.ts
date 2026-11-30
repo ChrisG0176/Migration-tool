@@ -46,7 +46,7 @@ describe('CloudMigrationController', () => {
     it('should create a cloud migration plan', async () => {
       const dto = { projectId: 'proj-1', cloudProvider: 'aws', migrationStrategy: 'lift-and-shift', resourceGroups: [] };
       mockService.create.mockResolvedValue(makePlan());
-      const result = await controller.create(dto as any);
+      const result = await controller.create(dto);
       expect(mockService.create).toHaveBeenCalledWith(dto);
       expect(result.id).toBe('plan-1');
     });
@@ -75,7 +75,7 @@ describe('CloudMigrationController', () => {
       const updated = makePlan({ status: 'in-progress' });
       mockService.updateStatus.mockResolvedValue(updated);
       const dto = { status: 'in-progress' };
-      const result = await controller.updateStatus('plan-1', dto as any);
+      const result = await controller.updateStatus('plan-1', dto);
       expect(mockService.updateStatus).toHaveBeenCalledWith('plan-1', dto);
       expect(result.status).toBe('in-progress');
     });

@@ -35,7 +35,7 @@ export class TroubleshootService {
       messages: [],
       status: 'open',
     });
-    return this.sessionRepo.save(session) as Promise<TroubleshootSessionEntity>;
+    return this.sessionRepo.save(session);
   }
 
   async findAllSessions(projectId: string): Promise<TroubleshootSessionEntity[]> {

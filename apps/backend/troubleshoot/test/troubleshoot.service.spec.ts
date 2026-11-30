@@ -141,7 +141,7 @@ describe('TroubleshootService', () => {
       } as unknown as TroubleshootSessionEntity;
 
       sessionRepo.findOne.mockResolvedValue(session);
-      sessionRepo.save.mockResolvedValue({ ...session, status: 'resolved', resolution: 'Fixed it' } as TroubleshootSessionEntity);
+      sessionRepo.save.mockResolvedValue({ ...session, status: 'resolved', resolution: 'Fixed it' });
 
       const result = await service.resolveSession('uuid-1', 'Fixed it');
 

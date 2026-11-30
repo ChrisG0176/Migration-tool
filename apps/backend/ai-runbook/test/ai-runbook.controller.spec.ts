@@ -77,7 +77,7 @@ describe('AiRunbookController', () => {
 
   describe('approve()', () => {
     it('should approve a runbook', async () => {
-      mockService.approve.mockResolvedValue(makeRunbook({ status: 'approved' as any }));
+      mockService.approve.mockResolvedValue(makeRunbook({ status: 'approved' }));
       const result = await controller.approve('runbook-1');
       expect(mockService.approve).toHaveBeenCalledWith('runbook-1');
       expect(result.status).toBe('approved');
