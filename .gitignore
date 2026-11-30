@@ -11,7 +11,7 @@ out/
 .turbo/
 Anthropic.txt
 coverage/
-target/
+/target/
 src-tauri/target/
 logs/
 backups/
