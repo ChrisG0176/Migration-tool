@@ -18,7 +18,7 @@ const MUTATING = new Set<RequestMethod>([
 const EXPECTED_ROLES: Record<string, string[]> = {
   createPlan: ['admin', 'engineer'],
   execute: ['admin', 'engineer'],
-  updateStatus: ['admin', 'engineer'],
+  approve: ['admin'],
 };
 
 describe('StandaloneMigrationController RBAC (M0-07)', () => {

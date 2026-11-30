@@ -50,7 +50,7 @@ Paths are shown as the service sees them. `migration-center` routes get the `/mi
 | hyperv-migration | POST | `/hyperv-migration/plans/:id/rollback` | `HyperVMigrationController.rollback` | admin, engineer | unchanged |
 | standalone-migration | POST | `/standalone-migration/plans` | `StandaloneMigrationController.createPlan` | admin, engineer | added |
 | standalone-migration | POST | `/standalone-migration/plans/:id/execute` | `StandaloneMigrationController.execute` | admin, engineer | unchanged |
-| standalone-migration | POST | `/standalone-migration/plans/:id/status` | `StandaloneMigrationController.updateStatus` | admin, engineer | unchanged (see open risks) |
+| standalone-migration | POST | `/standalone-migration/plans/:id/approve` | `StandaloneMigrationController.approve` | admin | approval route; execution remains worker/state-machine controlled |
 | validation | POST | `/validation` | `ValidationController.create` | admin, engineer | added |
 | validation | POST | `/validation/bulk` | `ValidationController.bulkCreate` | admin, engineer | added |
 | validation | POST | `/validation/:id/run` | `ValidationController.run` | admin, engineer | added |
@@ -68,6 +68,6 @@ Paths are shown as the service sees them. `migration-center` routes get the `/mi
 | migration-center | POST | `/internal/audit-events` | `InternalAuditEventsController.ingest` | none: `@InternalRoute` (HMAC service call only; gateway 404) | new (M0-06) |
 
 **Open risks (for the owners and later milestones):**
-- `POST /standalone-migration/plans/:id/status`, `PATCH /migration-projects/:id/status` and `PATCH /validation/:id/result` let an engineer set a terminal state (for example `completed` or a passed result) by hand, with no evidence. This conflicts with ADR-009 §4. They should be removed or made admin-only overrides with an audit record once the M4/M5 state machine and the validation probes exist.
-- Credential management is `@Roles('admin')` (M0-04, rows above; `test/credentials.controller.roles.spec.ts` also pins both internal controllers to `@InternalRoute` with no `@Roles`/`@Public`). Approve and cutover endpoints do not exist yet. When they are added (M4-01 approvals, M4-09 cutover) they must be `@Roles('admin')` and get a row here. ADR-009 §3 says cutover confirmation may come from `admin` *or* `engineer`, while ADR-011 and this policy say `admin`. The Lead Architect needs to reconcile this before M4-09.
+- `PATCH /migration-projects/:id/status` and `PATCH /validation/:id/result` still require conversion or removal under M4-11. The standalone terminal-status route has been removed; execution now proceeds through approval and the worker/state machine.
+- Credential management is `@Roles('admin')` (M0-04, rows above; `test/credentials.controller.roles.spec.ts` also pins both internal controllers to `@InternalRoute` with no `@Roles`/`@Public`). Approval is `@Roles('admin')`; cutover is not implemented yet and must be added to this matrix when delivered (M4-09). ADR-009 §3 says cutover confirmation may come from `admin` *or* `engineer`, while ADR-011 and this policy say `admin`. The Lead Architect needs to reconcile this before M4-09.
 - Roles come from the Keycloak JWT. The local `PATCH /auth/users/:id/role` has no effect (M8-02).

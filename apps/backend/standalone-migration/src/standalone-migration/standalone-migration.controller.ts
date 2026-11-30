@@ -3,7 +3,6 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
 import { StandaloneMigrationService } from './standalone-migration.service';
 import { CreateStandalonePlanDto } from './dto/create-standalone-plan.dto';
-import { UpdatePlanStatusDto } from './dto/update-plan-status.dto';
 
 @ApiTags('standalone-migration')
 @ApiBearerAuth()
@@ -34,11 +33,4 @@ export class StandaloneMigrationController {
 
   @Get('jobs/:jobId/status')
   getJobStatus(@Param('jobId') jobId: string) { return this.service.getJobStatus(jobId); }
-
-  @Post('plans/:id/status')
-  @Roles('admin', 'engineer')
-  @HttpCode(HttpStatus.OK)
-  updateStatus(@Param('id') id: string, @Body() body: UpdatePlanStatusDto) {
-    return this.service.updateStatus(id, body.status);
-  }
 }

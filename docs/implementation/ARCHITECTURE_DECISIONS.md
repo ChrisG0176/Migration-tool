@@ -56,7 +56,7 @@ Every decision below is grounded in the repository analysis of 2026-11-10 (see `
 
 ## ADR-005 — Execution model: plan state machine, persisted steps, explicit resume
 **Status:** Proposed
-**Context:** Today, plan statuses are free-form (`standalone-migration` lets the client set any status). Bull retries re-run every step from scratch, and pause/rollback only change a status field.
+**Context:** Plan status transitions must be controlled by approval and the execution state machine. Bull retries re-run every step from scratch, and pause/rollback only change a status field.
 **Decision:** `packages/migration-engine` defines:
 - **Plan states:**
   - Main path: `draft → assessed → planned → dry-run-running → dry-run-passed | dry-run-failed → awaiting-approval → approved → executing → awaiting-cutover-confirmation → cutting-over → validating → completed`.
@@ -135,7 +135,7 @@ An e2e test calls one real route per service through the gateway. This is Milest
 **Status:** Proposed
 **Decision:**
 - **M0:** apply `@Roles` to every mutating endpoint. `viewer` is read-only, `engineer` can plan/execute and confirm the cutover of an admin-approved plan (ADR-009 §3), and `admin` can do everything, including approve, delete and manage credentials.
-- **Manual terminal-state endpoints:** `PATCH /migration-projects/:id/status`, `POST /standalone-migration/plans/:id/status` and `PATCH /validation/:id/result` can set `completed`/`passed` without evidence, which violates ADR-009 §4. They are removed or turned into admin-only, audited overrides as soon as the engine (M4-01) and the probes (M6-01) replace them (backlog M4-11).
+- **Manual terminal-state endpoints:** `PATCH /migration-projects/:id/status` and `PATCH /validation/:id/result` still require removal or admin-only audited overrides under M4-11. The standalone status endpoint was removed; plan execution now uses approval and the state machine.
 - **M8:**
   - Add a `tenantId` (MSP customer) to projects, inventory and credentials.
   - Set it from a Keycloak group or attribute claim.

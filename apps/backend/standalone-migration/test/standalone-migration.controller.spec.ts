@@ -9,7 +9,6 @@ const mockStandaloneMigrationService = {
   findAll: jest.fn(),
   findOne: jest.fn(),
   executePlan: jest.fn(),
-  updateStatus: jest.fn(),
 };
 
 const makePlan = (overrides: Partial<StandaloneMigrationPlanEntity> = {}): StandaloneMigrationPlanEntity =>
@@ -105,26 +104,6 @@ describe('StandaloneMigrationController', () => {
 
       expect(mockStandaloneMigrationService.executePlan).toHaveBeenCalledWith('plan-1');
       expect(result).toEqual({ jobId: 'job-99' });
-    });
-  });
-
-  describe('updateStatus()', () => {
-    it('calls updateStatus with id and status, returns updated plan', async () => {
-      const updated = makePlan({ status: 'completed' as any });
-      mockStandaloneMigrationService.updateStatus.mockResolvedValue(updated);
-
-      const result = await controller.updateStatus('plan-1', { status: 'completed' } as any);
-
-      expect(mockStandaloneMigrationService.updateStatus).toHaveBeenCalledWith('plan-1', 'completed');
-      expect(result).toBe(updated);
-    });
-
-    it('handles "failed" status transition', async () => {
-      const updated = makePlan({ status: 'failed' as any });
-      mockStandaloneMigrationService.updateStatus.mockResolvedValue(updated);
-
-      const result = await controller.updateStatus('plan-1', { status: 'failed' } as any);
-      expect(result.status).toBe('failed');
     });
   });
 });
