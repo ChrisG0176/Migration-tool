@@ -5,10 +5,13 @@ import { HyperVMigrationController } from './hyperv-migration.controller';
 import { HyperVMigrationService } from './hyperv-migration.service';
 import { HyperVMigrationProcessor } from './hyperv-migration.processor';
 import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.entity';
+import { MigrationStepEntity } from './entities/migration-step.entity';
+import { PlanApprovalEntity } from './entities/plan-approval.entity';
+import { PlanEventEntity } from './entities/plan-event.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([HyperVMigrationPlanEntity]),
+    TypeOrmModule.forFeature([HyperVMigrationPlanEntity, MigrationStepEntity, PlanApprovalEntity, PlanEventEntity]),
     BullModule.registerQueue({ name: 'hyperv-migration' }),
   ],
   controllers: [HyperVMigrationController],
