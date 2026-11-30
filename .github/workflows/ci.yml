@@ -45,6 +45,8 @@ jobs:
             echo "Type-checking $svc"
             npx tsc --noEmit -p "$svc/tsconfig.json" 2>/dev/null || true
           done
+      - name: Build workspace packages for frontend declarations
+        run: npx turbo build --filter=./packages/*
       - name: Type-check (frontend)
         run: cd apps/frontend/web && npx tsc --noEmit
 
