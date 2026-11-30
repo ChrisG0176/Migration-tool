@@ -7,6 +7,11 @@ on:
         description: 'Pinned image tag to deploy (for example sha-<commit>)'
         required: true
         type: string
+      deploy_production:
+        description: 'Deploy to the protected production environment after CI passes'
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [main, develop]
   pull_request:
@@ -509,7 +514,7 @@ jobs:
   deploy-production:
     name: Deploy to Production
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_production == true
     environment:
       name: production
       url: ${{ vars.PRODUCTION_URL }}
