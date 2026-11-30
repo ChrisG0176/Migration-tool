@@ -17,6 +17,8 @@ const MUTATING = new Set<RequestMethod>([
 
 const EXPECTED_ROLES: Record<string, string[]> = {
   analyze: ['admin', 'engineer'],
+  assess: ['admin', 'engineer'],
+  assessInventory: ['admin', 'engineer'],
 };
 
 describe('RiskAnalysisController RBAC (M0-07)', () => {

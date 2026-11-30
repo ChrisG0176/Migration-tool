@@ -5,6 +5,8 @@ export class InventoryAssessmentDto {
   @ApiProperty() @IsUUID() sourceServerId!: string;
   @ApiProperty() @IsUUID() targetHostId!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() targetStoragePath?: string;
+  @ApiPropertyOptional({ description: 'Reserved storage growth percentage; defaults to 20.' })
+  @IsOptional() @IsNumber() storageGrowthHeadroomPercent?: number;
   @ApiPropertyOptional() @IsOptional() @IsNumber() requestedVcpu?: number;
   @ApiPropertyOptional() @IsOptional() @IsNumber() requestedMemoryGb?: number;
   @ApiPropertyOptional({ enum: [1, 2] }) @IsOptional() @IsNumber() requestedGeneration?: 1 | 2;

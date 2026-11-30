@@ -65,6 +65,7 @@ export class RiskAnalysisService {
       source: sourceSnapshot.server.inventory,
       target,
       targetStoragePath: input.targetStoragePath ?? null,
+      storageGrowthHeadroomPercent: input.storageGrowthHeadroomPercent ?? null,
       requestedVcpu: input.requestedVcpu ?? null,
       requestedMemoryGb: input.requestedMemoryGb ?? null,
       requestedGeneration: input.requestedGeneration ?? null,

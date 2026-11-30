@@ -5,6 +5,8 @@ import { RiskAssessmentEntity } from '../src/risk-analysis/entities/risk-assessm
 
 const mockRiskAnalysisService = {
   analyzeRisk: jest.fn(),
+  assessDeterministically: jest.fn(),
+  assessFromInventory: jest.fn(),
   getLatest: jest.fn(),
   getAll: jest.fn(),
 };
@@ -50,6 +52,19 @@ describe('RiskAnalysisController', () => {
     it('returns null when no assessment found', async () => {
       mockRiskAnalysisService.getLatest.mockResolvedValue(null);
       expect(await controller.getLatest('proj-none')).toBeNull();
+    });
+  });
+
+  describe('assessInventory()', () => {
+    it('runs the deterministic inventory assessment with the project and input', async () => {
+      const input = { sourceServerId: 'source-1', targetHostId: 'host-1' } as any;
+      const entity = { id: 'risk-1', migrationProjectId: 'proj-1', overallScore: 0 } as RiskAssessmentEntity;
+      mockRiskAnalysisService.assessFromInventory.mockResolvedValue(entity);
+
+      const result = await controller.assessInventory('proj-1', input);
+
+      expect(mockRiskAnalysisService.assessFromInventory).toHaveBeenCalledWith('proj-1', input);
+      expect(result).toBe(entity);
     });
   });
 

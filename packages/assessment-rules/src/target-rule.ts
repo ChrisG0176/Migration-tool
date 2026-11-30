@@ -6,6 +6,8 @@ export interface TargetAssessmentInput {
   target: HyperVHostInventoryV1;
   /** Optional target storage location selected by the operator. */
   targetStoragePath?: string | null;
+  /** Percentage of additional storage reserved for growth; defaults to 20%. */
+  storageGrowthHeadroomPercent?: number | null;
   /** Optional requested VM shape; defaults to discovered source resources. */
   requestedVcpu?: number | null;
   requestedMemoryGb?: number | null;

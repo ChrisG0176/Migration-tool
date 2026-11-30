@@ -75,6 +75,32 @@ describe('RiskAnalysisService', () => {
     );
   });
 
+  it('persists storage capacity evidence including the default growth headroom', async () => {
+    mockInternalClient.get
+      .mockResolvedValueOnce({ server: { inventory: windowsServer2022() } })
+      .mockResolvedValueOnce({
+        host: {
+          hostname: 'hv01', cpuLogicalProcessors: 128, totalRamGb: 512, freeRamGb: 512,
+          storagePools: [{ name: 'data', path: 'D:\\VMs', type: 'Local', totalGb: 2000, freeGb: 1000 }],
+        },
+        switches: [],
+      });
+
+    await service.assessFromInventory('proj-1', {
+      sourceServerId: 'source-1', targetHostId: 'host-1', targetStoragePath: 'D:\\VMs',
+    });
+
+    const rows = mockFindingsRepo.save.mock.calls[0][0] as Array<Record<string, any>>;
+    const storage = rows.find((row) => row.ruleId === 'target.storage.capacity');
+    expect(storage?.evidence).toEqual(expect.objectContaining({
+      rawRequiredDiskGb: 980,
+      storageGrowthHeadroomPercent: 20,
+      requiredDiskGbWithHeadroom: 1176,
+      targetFreeGb: 1000,
+    }));
+    expect(storage?.result).toBe('fail');
+  });
+
   describe('scoreToLevel — private method accessed via cast', () => {
     it('maps 0-39 to low', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
