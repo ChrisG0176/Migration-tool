@@ -9,6 +9,7 @@ const mockRiskAnalysisService = {
   assessFromInventory: jest.fn(),
   getLatest: jest.fn(),
   getAll: jest.fn(),
+  getLatestFindings: jest.fn(),
 };
 
 describe('RiskAnalysisController', () => {
@@ -85,6 +86,16 @@ describe('RiskAnalysisController', () => {
     it('returns empty array when project has no assessments', async () => {
       mockRiskAnalysisService.getAll.mockResolvedValue([]);
       expect(await controller.getAll('proj-new')).toEqual([]);
+    });
+  });
+
+  describe('getLatestFindings()', () => {
+    it('returns normalized findings for the latest assessment', async () => {
+      const findings = [{ id: 'f1', ruleId: 'target.cpu.capacity' }];
+      mockRiskAnalysisService.getLatestFindings.mockResolvedValue(findings);
+
+      await expect(controller.getLatestFindings('proj-1')).resolves.toBe(findings);
+      expect(mockRiskAnalysisService.getLatestFindings).toHaveBeenCalledWith('proj-1');
     });
   });
 });

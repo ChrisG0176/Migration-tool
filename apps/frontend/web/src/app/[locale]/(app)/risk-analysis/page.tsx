@@ -26,6 +26,18 @@ interface RiskAssessment {
   generatedBy: string;
 }
 
+interface AssessmentFinding {
+  id: string;
+  ruleId: string;
+  result: 'pass' | 'warn' | 'fail' | 'unknown';
+  severity: 'blocker' | 'warning' | 'info';
+  title: string;
+  explanation: string;
+  evidence: Record<string, unknown>;
+  correctiveActions: string[];
+  ref: string | null;
+}
+
 export default function RiskAnalysisPage() {
   const t = useTranslations('riskAnalysis');
   const qc = useQueryClient();
@@ -37,6 +49,13 @@ export default function RiskAnalysisPage() {
     queryKey: ['risk-assessment-latest', activeProjectId],
     queryFn: () => api.get(`/risk-analysis/${activeProjectId}/latest`),
     enabled: !!activeProjectId,
+    retry: false,
+  });
+
+  const findingsQuery = useQuery<AssessmentFinding[]>({
+    queryKey: ['risk-assessment-findings', activeProjectId],
+    queryFn: () => api.get(`/risk-analysis/${activeProjectId}/latest/findings`),
+    enabled: !!activeProjectId && !!latestQuery.data,
     retry: false,
   });
 
@@ -142,6 +161,42 @@ export default function RiskAnalysisPage() {
             <p className="mt-3 text-xs text-gray-400">
               {t('generatedAt')}: {new Date(assessment.generatedAt).toLocaleString()} — {t('generatedBy')}: {assessment.generatedBy}
             </p>
+          </div>
+
+          <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+            <h3 className="mb-3 font-semibold text-gray-900 dark:text-white">Assessment findings</h3>
+            {findingsQuery.isLoading ? (
+              <p className="text-sm text-gray-500">Loading findings…</p>
+            ) : findingsQuery.data && findingsQuery.data.length > 0 ? (
+              <div className="space-y-3">
+                {findingsQuery.data.map((finding) => (
+                  <details key={finding.id} className="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
+                    <summary className="cursor-pointer list-none">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge status={finding.severity} />
+                        <span className="font-medium text-gray-900 dark:text-white">{finding.title}</span>
+                        <code className="text-xs text-gray-500">{finding.ruleId}</code>
+                      </div>
+                    </summary>
+                    <div className="mt-3 space-y-2 text-sm text-gray-600 dark:text-gray-400">
+                      <p>{finding.explanation}</p>
+                      <div>
+                        <p className="font-medium text-gray-700 dark:text-gray-300">Evidence</p>
+                        <pre className="mt-1 overflow-x-auto rounded bg-gray-50 p-2 text-xs dark:bg-gray-950">{JSON.stringify(finding.evidence, null, 2)}</pre>
+                      </div>
+                      {finding.correctiveActions.length > 0 && (
+                        <div>
+                          <p className="font-medium text-gray-700 dark:text-gray-300">Corrective actions</p>
+                          <ul className="list-disc pl-5">{finding.correctiveActions.map((action) => <li key={action}>{action}</li>)}</ul>
+                        </div>
+                      )}
+                    </div>
+                  </details>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-gray-400">No normalized findings are available for this assessment.</p>
+            )}
           </div>
 
           {/* Risk factors */}

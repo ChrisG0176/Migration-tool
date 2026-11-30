@@ -44,4 +44,9 @@ export class RiskAnalysisController {
   getAll(@Param('migrationProjectId') migrationProjectId: string) {
     return this.service.getAll(migrationProjectId);
   }
+
+  @Get(':migrationProjectId/latest/findings')
+  getLatestFindings(@Param('migrationProjectId') migrationProjectId: string) {
+    return this.service.getLatestFindings(migrationProjectId);
+  }
 }

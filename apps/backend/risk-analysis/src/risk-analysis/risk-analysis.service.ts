@@ -198,6 +198,12 @@ export class RiskAnalysisService {
     return this.repo.find({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
   }
 
+  async getLatestFindings(migrationProjectId: string): Promise<AssessmentFindingEntity[]> {
+    const assessment = await this.getLatest(migrationProjectId);
+    if (!assessment) return [];
+    return this.findingsRepo.find({ where: { assessmentId: assessment.id }, order: { severity: 'ASC', ruleId: 'ASC' } });
+  }
+
   private extractScoreFromMarkdown(md: string): number {
     const match = /(?:overall risk score|risk score)[:\s]+(\d+)/i.exec(md);
     if (match) return Math.min(100, parseInt(match[1], 10));
