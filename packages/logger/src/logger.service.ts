@@ -58,7 +58,7 @@ export class NfLoggerService implements LoggerService {
     return this.child({ correlationId });
   }
 
-  withRequestId(requestId = randomUUID()): NfLoggerService {
+  withRequestId(requestId: string = randomUUID()): NfLoggerService {
     return this.child({ requestId });
   }
 
