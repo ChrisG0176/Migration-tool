@@ -12,6 +12,8 @@ export interface PlanApproval { approverId: string; role: 'admin'; approvedAt: D
 export interface ValidationEvidence { id: string; probe: string; result: FindingResult; observedAt: Date; details: Record<string, unknown>; }
 export interface MigrationStep { ordinal: number; kind: string; status: StepState; attempt: number; checkpoint: Record<string, unknown> | null; evidence: Record<string, unknown> | null; error: string | null; }
 export interface EnginePlan { id: string; state: PlanState; planHash: string; approval: PlanApproval | null; steps: MigrationStep[]; validationEvidence: ValidationEvidence[]; }
+export interface StepExecutionResult { evidence: Record<string, unknown>; checkpoint?: Record<string, unknown> | null; }
+export type StepExecutor = (step: MigrationStep, checkpoint: Record<string, unknown> | null) => Promise<StepExecutionResult>;
 
 export class InvalidTransitionError extends Error {}
 export class ApprovalRequiredError extends Error {}
@@ -31,6 +33,11 @@ export function assertTransition(from: PlanState, to: PlanState): void {
 
 export function hashPlan(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value, (_key, v) => v instanceof Date ? v.toISOString() : v)).digest('hex');
+}
+
+/** Reject shell/script execution unless the exact command is explicitly approved. */
+export function assertAllowedScript(script: string, allowList: readonly string[]): void {
+  if (!allowList.includes(script)) throw new Error(`Script is not on the migration allow-list: ${script}`);
 }
 
 export class MigrationEngine {
@@ -64,7 +71,23 @@ export class MigrationEngine {
   }
 
   failStep(plan: EnginePlan, ordinal: number, error: string, checkpoint: Record<string, unknown> | null = null): EnginePlan {
+    if (!plan.steps.some((s) => s.ordinal === ordinal)) throw new Error(`Migration step ${ordinal} not found`);
     return { ...plan, state: 'failed', steps: plan.steps.map((s) => s.ordinal === ordinal ? { ...s, status: 'failed', checkpoint, error } : s) };
+  }
+
+  /** Run one idempotent step and retain a resumable checkpoint on failure. */
+  async runStep(plan: EnginePlan, ordinal: number, executor: StepExecutor): Promise<EnginePlan> {
+    const step = plan.steps.find((candidate) => candidate.ordinal === ordinal);
+    if (!step) throw new Error(`Migration step ${ordinal} not found`);
+    if (step.status === 'succeeded') return plan;
+    const running = this.startStep(plan, ordinal);
+    const runningStep = running.steps.find((candidate) => candidate.ordinal === ordinal)!;
+    try {
+      const result = await executor(runningStep, runningStep.checkpoint);
+      return this.completeStep(running, ordinal, result.evidence, result.checkpoint ?? null);
+    } catch (error: unknown) {
+      return this.failStep(running, ordinal, error instanceof Error ? error.message : String(error), runningStep.checkpoint);
+    }
   }
 }
 

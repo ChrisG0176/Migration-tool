@@ -1,4 +1,4 @@
-import { ApprovalRequiredError, EvidenceRequiredError, InvalidTransitionError, MigrationEngine, assertTransition, hashPlan, type EnginePlan } from '../src';
+import { ApprovalRequiredError, EvidenceRequiredError, InvalidTransitionError, MigrationEngine, assertAllowedScript, assertTransition, hashPlan, type EnginePlan } from '../src';
 
 const plan = (overrides: Partial<EnginePlan> = {}): EnginePlan => ({ id: 'p1', state: 'draft', planHash: hashPlan({ source: 's1', target: 't1' }), approval: null, steps: [{ ordinal: 1, kind: 'create-vm', status: 'pending', attempt: 0, checkpoint: null, evidence: null, error: null }], validationEvidence: [], ...overrides });
 
@@ -28,5 +28,20 @@ describe('MigrationEngine', () => {
     const failed = engine.failStep(engine.startStep(plan({ state: 'executing' }), 1), 1, 'target unavailable', { created: false });
     expect(failed.state).toBe('failed');
     expect(failed.steps[0]).toMatchObject({ status: 'failed', checkpoint: { created: false } });
+  });
+
+  it('runs an idempotent step and preserves the checkpoint on executor failure', async () => {
+    const executing = plan({ state: 'executing' });
+    const succeeded = await engine.runStep(executing, 1, async (_step, checkpoint) => ({ evidence: { ok: true }, checkpoint: { ...checkpoint, created: true } }));
+    expect(succeeded.steps[0]).toMatchObject({ status: 'succeeded', evidence: { ok: true }, checkpoint: { created: true }, attempt: 1 });
+    expect(await engine.runStep(succeeded, 1, async () => { throw new Error('must not run'); })).toEqual(succeeded);
+
+    const failed = await engine.runStep(executing, 1, async () => { throw new Error('target unavailable'); });
+    expect(failed).toMatchObject({ state: 'failed', steps: [{ status: 'failed', error: 'target unavailable' }] });
+  });
+
+  it('requires exact script allow-list membership', () => {
+    expect(() => assertAllowedScript('Move-VM', ['Move-VM'])).not.toThrow();
+    expect(() => assertAllowedScript('Invoke-Expression Move-VM', ['Move-VM'])).toThrow(/allow-list/);
   });
 });
