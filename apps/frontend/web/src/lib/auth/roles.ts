@@ -17,6 +17,12 @@ export const PERMISSIONS = {
   operateHosts: ['admin', 'engineer'],
   /** DELETE /hosts/:id */
   deleteHosts: ['admin'],
+  /** POST/PATCH standalone-inventory servers, test-connection, discover (§4b) */
+  operateServers: ['admin', 'engineer'],
+  /** DELETE standalone-inventory/servers/:id (§4b) */
+  deleteServers: ['admin'],
+  /** PATCH servers/:id {resetHostKey:true} (§4b, ADR-013) */
+  resetHostKey: ['admin'],
 } as const satisfies Record<string, readonly AppRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

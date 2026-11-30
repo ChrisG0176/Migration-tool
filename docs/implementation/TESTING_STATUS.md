@@ -34,9 +34,14 @@ This rule is implemented by M0-08 (section 3): `test/setup/no-real-hosts.ts` and
 - **Error:** any connection to a non-loopback address throws `[no-real-hosts] Blocked outbound connection to <host>:<port> (<via>)`.
 - **Allowed:** `127.0.0.0/8`, `::1`, `::ffff:127.x`, `localhost`, `*.localhost`, and IPC/unix sockets. In-process servers (supertest) keep working.
 - **Swallowed errors still fail:** every blocked attempt is recorded, and an `afterEach` hook fails the test even when the code under test swallowed the error. For example, `HyperVAdapter.health()` returns `{reachable:false}` instead of throwing.
+- **DNS (since M2, 2026-11-30):**
+  - **Blocked:** `dns.lookup`, `lookupService`, `reverse` and `resolve*` for non-loopback names. The same functions are blocked on `dns.promises` (also loaded as `dns/promises`) and on both `Resolver` prototypes.
+  - **Failure:** the call throws or rejects with `RealDnsQueryBlockedError`, and swallowed queries are still failed by the `afterEach` hook.
+  - **Fix:** tests must inject a resolver, for example `fakeTargetResolver`.
+  - **Allowed:** loopback names and IP literals.
+  - **Spec:** `test/fakes/no-real-hosts.dns.spec.ts`.
 - **No opt-out switch.**
 - **Not covered:**
-  - DNS lookups (`dns.lookup` runs in the libuv thread pool).
   - UDP (`dgram`).
   - Child processes.
   - The root `jest.integration.config.js` and `jest.e2e.config.js`. They are deliberately unguarded because they legitimately call containers or the gateway.

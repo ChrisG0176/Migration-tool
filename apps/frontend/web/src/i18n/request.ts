@@ -31,8 +31,14 @@ export default getRequestConfig(async ({ requestLocale }) => {
 
   const loader = messageLoaders[locale as SupportedLocale] ?? messageLoaders[routing.defaultLocale as SupportedLocale];
   const mod = await loader();
+  // `@pwt-ms/i18n/locales/<l>` is CommonJS with a *named* export (`exports.en = {...}`), so
+  // the interop default is `{ en: {...} }`, not the messages. Unwrap the locale key first;
+  // without this every shared namespace (nav, migrationCenter, ...) is MISSING_MESSAGE.
+  const raw = mod as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
+  const pick = (o: Record<string, unknown> | undefined) =>
+    o && typeof o[locale as string] === 'object' ? (o[locale as string] as Record<string, unknown>) : undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const baseMessages = (mod.default ?? mod) as any;
+  const baseMessages = (pick(raw) ?? pick(raw.default) ?? raw.default ?? raw) as any;
   const overlay = appMessages[locale as SupportedLocale] ?? appMessages.en;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const messages = mergeMessages(baseMessages, overlay) as any;

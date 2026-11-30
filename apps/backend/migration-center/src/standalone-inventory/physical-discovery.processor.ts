@@ -1,0 +1,52 @@
+import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
+import { Logger } from '@nestjs/common';
+import type { Job } from 'bull';
+import { MetricsService } from '@pwt-ms/metrics';
+import { StandaloneInventoryService, type PhysicalResyncSummary } from './standalone-inventory.service';
+import {
+  PHYSICAL_DISCOVERY_QUEUE, PHYSICAL_JOB_DISCOVER_SERVER, PHYSICAL_JOB_RESYNC_ALL, type PhysicalDiscoveryJobData,
+} from './standalone-inventory.constants';
+
+/**
+ * Physical discovery worker. Job data is `{runId, serverId}` only; the service loads the server and
+ * its credentialId from the DB and resolves the secret in-process right before connecting.
+ * Discovery failures are recorded on the run (the job still completes); only infrastructure
+ * errors (DB down) fail the job.
+ */
+@Processor(PHYSICAL_DISCOVERY_QUEUE)
+export class PhysicalDiscoveryProcessor {
+  private readonly logger = new Logger(PhysicalDiscoveryProcessor.name);
+
+  constructor(
+    private readonly inventoryService: StandaloneInventoryService,
+    private readonly metrics: MetricsService,
+  ) {}
+
+  @Process(PHYSICAL_JOB_DISCOVER_SERVER)
+  async handleDiscover(job: Job<PhysicalDiscoveryJobData>): Promise<{ runId: string; status: string | null }> {
+    const startedAt = Date.now();
+    const { runId } = job.data ?? ({} as PhysicalDiscoveryJobData);
+    this.logger.log(`Processing physical discovery job ${job.id} run=${runId}`);
+    await job.progress(10);
+    const run = await this.inventoryService.runDiscovery(runId);
+    await job.progress(100);
+    this.metrics.observeQueueJob(PHYSICAL_DISCOVERY_QUEUE, run?.status === 'failed' ? 'failed' : 'completed', (Date.now() - startedAt) / 1000, run?.errorType ?? undefined);
+    return { runId, status: run?.status ?? null };
+  }
+
+  @Process(PHYSICAL_JOB_RESYNC_ALL)
+  async handleResync(): Promise<PhysicalResyncSummary> {
+    return this.inventoryService.enqueueScheduledResync();
+  }
+
+  @OnQueueFailed()
+  onFailed(job: Job<Partial<PhysicalDiscoveryJobData>>, error: Error): void {
+    this.logger.error(`Physical job ${job.id} (${job.name}) failed run=${job.data?.runId ?? '-'}: ${error.name}`);
+    this.metrics.observeQueueJob(PHYSICAL_DISCOVERY_QUEUE, 'failed', 0, error.name || 'unknown');
+  }
+
+  @OnQueueStalled()
+  onStalled(job: Job<Partial<PhysicalDiscoveryJobData>>): void {
+    this.logger.warn(`Physical job ${job.id} (${job.name}) run=${job.data?.runId ?? '-'} stalled and will be retried by Bull`);
+  }
+}

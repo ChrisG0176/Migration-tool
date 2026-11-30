@@ -26,7 +26,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-11-10.
 | Planning (this document set) | done | Approved by the product owner 2026-11-12; open decisions in `IMPLEMENTATION_PLAN.md` §6 remain (ADR-008 blocks M5) |
 | M0 Foundations | **conditionally passed** (see §2a) | Code complete and unit-verified; Docker-stack checks deferred to M0-10 |
 | M1 Hyper-V discovery | **conditionally passed — fake-verified** (see §2b) | Lab verification against real Hyper-V hosts (M1-08) and the Docker-stack checks are still open |
-| M2 Physical discovery | todo | – |
+| M2 Physical discovery | **conditionally passed — fake-verified** (see §2c) | Lab verification against real Windows and Linux servers (M2-07), A9 security review and Postgres/Redis checks still open |
 | M3 Assessment | todo | – |
 | M4 Engine + V2V | todo | – |
 | M5 P2V | blocked (ADR-008) | – |
@@ -132,6 +132,79 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-11-10.
 - `node:22-alpine` is unpinned. `require()` of the ESM `node-fetch` (vCenter adapter) needs Node ≥ 22.12, so pin the image to ≥ 22.12.
 - NTLM over http needs `AllowUnencrypted` on the host; HTTPS is the supported path.
 
+## 2c. M2 gate review (Lead Architect, 2026-11-30)
+**Verdict: conditionally passed (fake-verified).** M3 may start. M2 counts as `done` only after all of these:
+- **M2-07:** a recorded run against at least one real Windows server and at least one real Linux server. It must cover registration, test connection, discovery and findings; a wrong password giving `auth-failed` after one attempt; host key pinning, and a mismatch after the key is rotated.
+- **A9 security review** of the target policy and the host key reset.
+- **Postgres/Redis checks:** the M0-10 Docker-stack checks, run for the new migration and the `physical-discovery` queue.
+
+Docker Desktop was not running at the gate. The migration itself was drilled up/down/up against a disposable Postgres 16 container by A8 on 2026-11-30.
+
+**Phase A was committed and pushed as `ed7b20a`** on the user's request while phase B was still in progress. That commit only contains phase A files plus a one-line type fix in the old service. Its tree was verified in isolation: migration-center 295, discovery-adapters 768 and assessment-rules 91 tests.
+
+**Independent re-run by the architect (2026-11-30).** Every package passed both jest and `tsc --noEmit`:
+
+| Package | jest |
+|---|---|
+| credential-vault | 29 |
+| audit | 22 |
+| internal-auth | 63 |
+| auth-guard | 33 |
+| discovery-adapters | 768 |
+| assessment-rules (new) | 91 |
+| gateway | 97 |
+| migration-center | 371 |
+| discovery | 80 |
+| hyperv-migration | 51 |
+| standalone-migration | 81 |
+| validation | 58 |
+| risk-analysis | 35 |
+| dependency | 22 |
+| planning | 55 |
+| reports | 20 |
+| **Total** | **1,876 tests** |
+
+- Frontend: vitest 103/103, `tsc` clean. `next build` OK (reported by A7).
+- `validate-migrations` OK; guard wiring OK.
+
+**Spot checks by the architect:**
+- The Bull job data is exactly `{runId, serverId}`.
+- The secret is resolved in-process right before connecting, and scrubbed from messages.
+- `resetHostKey` is admin-only, using the same role source as `RolesGuard`.
+- The frontend's contract assumptions (test-connection response, `port: null`, run shape, finding counts) match the backend.
+
+| Item | Result | Note |
+|---|---|---|
+| M2-01 Windows provider | pass (fake) | 124 tests on 8 synthetic fixtures. The behaviour of real cmdlets (enum names vs numbers, AccessDenied shapes, LDM markers, `$env:firmware_type` over WinRM) still has to be checked in M2-07 |
+| M2-02 Linux provider | pass (fake) | 100 tests. Host key mismatch sends no credential. Needs a POSIX login shell. lsblk and lvm column cascades must be confirmed on real hosts |
+| M2-03 schema | pass (parity spec + real Postgres drill) | Identity is on (project, lower(address)), as amended in §4b |
+| M2-04 rules | pass (unit) | 10 rules. Unknown is never treated as a pass |
+| M2-05 API/sync/worker | pass (fake, in-memory DB) | e2e uses the real adapters on fake transports. A9 review is open |
+| M2-06 UI | pass (unit; not run against a live backend) | Findings come first. The host key reset is admin-only and needs confirmation |
+| M2-07 lab | **open** | Needs lab servers |
+| Fakes and guard | pass | ssh2-exact host key rejection (compared with a real ssh2 server on loopback), `sudo -n` modes, DNS now blocked in unit tests |
+
+**Architect decisions in M2:**
+- Contract frozen in §4b, amended on 2026-11-30 (see there).
+- ADR-013: host key pinning on first use.
+- `domainJoined` loses its default; unknown is NULL.
+- Session-only PowerShell cmdlets (`New-Object`, `Set-StrictMode`) stay classified as writes in the fakes.
+- **New backlog items:**
+  - M2-08: target policy for Hyper-V.
+  - M2-09: race when the host key is first pinned.
+  - M2-10: split the adapter package so tests need no jest mock.
+  - M2-11: i18n keys missing on other pages.
+  - M3-07: BitLocker protection status.
+
+**Open risks:**
+- **Pin race:** two concurrent first connections could pin different keys (M2-09).
+- **DNS rebinding:** the WinRM adapter checks the resolved addresses, but connects by name so that TLS and NTLM work. That leaves a small DNS-rebinding window.
+- **Linux limitations:**
+  - A non-POSIX login shell (csh, fish) fails as `remote-script`, not as `unsupported-os`.
+  - Multipath disks show once per path.
+- **Windows:** a spanned dynamic volume cannot be told apart from software RAID without VDS or diskpart, so it is flagged as RAID with `level: null`.
+- **Test timeout:** a test connection that times out abandons the adapter call rather than cancelling it (same as M1).
+
 ## 3. Already completed before this plan (this session)
 | Commit | Change | Evidence |
 |---|---|---|
@@ -142,3 +215,4 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-11-10.
 - 2026-11-10 — Plan, backlog, ADRs, agent definitions created (A1).
 - 2026-11-12 — M0 implemented by A1, A8, A9 and A10 in two phases; gate conditionally passed.
 - 2026-11-19 — M1 implemented by A1, A2, A7, A8 and A10 in two phases plus a gate clean-up; gate conditionally passed (fake-verified). Not committed.
+- 2026-11-30 — M2 implemented by A1, A3 (three instances), A7, A8 and A10 in two phases. Phase A committed as `ed7b20a`. Gate conditionally passed (fake-verified); phase B not committed.

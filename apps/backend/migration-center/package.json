@@ -47,7 +47,8 @@
     "@pwt-ms/tracing": "*",
     "@pwt-ms/discovery-adapters": "*",
     "@pwt-ms/credential-vault": "*",
-    "@pwt-ms/audit": "*"
+    "@pwt-ms/audit": "*",
+    "@pwt-ms/assessment-rules": "*"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.0.0",

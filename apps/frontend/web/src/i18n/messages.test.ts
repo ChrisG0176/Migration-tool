@@ -35,6 +35,18 @@ const SAME_AS_EN_ALLOWED = new Set([
   'credentials.kinds.winrm', 'hyperv.vms.title', 'hyperv.nav.vms', 'hyperv.detail.inventory',
   'hyperv.detail.storagePath', 'hyperv.vmDetail.general', 'hyperv.detail.ipAddress', 'hyperv.detail.osBuild',
   'hyperv.vms.gen1', 'hyperv.vms.gen2',
+  // M2-06 physical servers: product names, protocols and cognates.
+  'physical.bootMode.uefi',
+  'physical.detail.controllerName', 'physical.detail.dhcp', 'physical.detail.distribution',
+  'physical.detail.firmware', 'physical.detail.fqdn', 'physical.detail.gateways', 'physical.detail.hardware',
+  'physical.detail.kernel', 'physical.detail.message', 'physical.detail.nicName', 'physical.detail.optional',
+  'physical.detail.osBuild', 'physical.detail.osVersion', 'physical.detail.raidLevel',
+  'physical.detail.remote', 'physical.detail.section', 'physical.detail.serviceName',
+  'physical.detail.system', 'physical.detail.vlan', 'physical.detail.volume', 'physical.detail.volumes',
+  'physical.encryption.bitlocker', 'physical.encryption.luks', 'physical.findings.kind.blocker',
+  'physical.list.server', 'physical.osFamily.linux', 'physical.osFamily.windows',
+  'physical.partitionStyle.gpt', 'physical.partitionStyle.mbr', 'physical.status.ok',
+  'physical.volumeKind.partition',
 ]);
 
 describe('app messages', () => {
@@ -56,6 +68,7 @@ describe('app messages', () => {
         const out = t(key, {
           status: 409, id: 'x', count: 2, address: 'h', running: 1, total: 2, shown: 1,
           sockets: 2, cores: 8, logical: 32, free: '1 GB', name: 'n', project: 'p',
+          port: 22, used: '1 GiB', number: 0,
         });
         expect(out, `${name}:${key}`).not.toContain('{');
       }

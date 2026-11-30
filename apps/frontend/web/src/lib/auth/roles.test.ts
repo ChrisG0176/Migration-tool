@@ -23,6 +23,17 @@ describe('role gating (mirrors backend @Roles)', () => {
     }
   });
 
+  it('physical servers (§4b): engineer operates but cannot delete or reset host keys; viewer nothing', () => {
+    for (const p of ['operateServers', 'deleteServers', 'resetHostKey'] as const) {
+      expect(can(['admin'], p)).toBe(true);
+      expect(can(['viewer'], p)).toBe(false);
+      expect(can([], p)).toBe(false);
+    }
+    expect(can(['engineer'], 'operateServers')).toBe(true);
+    expect(can(['engineer'], 'deleteServers')).toBe(false);
+    expect(can(['engineer'], 'resetHostKey')).toBe(false);
+  });
+
   it('ignores unrelated Keycloak realm roles', () => {
     expect(hasAnyRole(['offline_access', 'uma_authorization'], ['admin'])).toBe(false);
     expect(hasAnyRole(['offline_access', 'admin'], ['admin'])).toBe(true);

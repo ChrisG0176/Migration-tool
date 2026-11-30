@@ -307,6 +307,22 @@ Findings are recomputed after every successful or partial discovery and stored o
   - `.test-connection`, `.host-key-pinned`, `.host-key-reset`
   - `physical.discovery.start`, `.finish`
 
+### Contract amendments and decisions (2026-11-30, M2 gate)
+- **Run status:** `partial` only when at least one warning has a reason other than `not-applicable`; otherwise `succeeded`.
+- **Unknown findings** have severity `warning`. `blockerCount` therefore counts confirmed failures only.
+- **`PATCH servers/:id` accepts `osFamily` only while the stored value is NULL** (legacy rows):
+  - Changing an already-set family → 400 (re-register instead).
+  - The credential kind is checked against the new family.
+  - `osType` follows `osFamily`.
+- **Responses:**
+  - `test-connection` returns `{ok, runId, connectionStatus, hostname, osName, elevated, hostKeyFingerprint, hostKeyPinned}` on success.
+  - On failure it returns `{ok:false, runId, connectionStatus, errorType, message, hostKeyFingerprint?}`; the observed key is included on a mismatch.
+  - `PATCH` accepts `port: null`, meaning the family default.
+  - Runs carry `serverId` and `PhysicalDiscoveryWarning[]`.
+- **Normalisation:** MACs are upper-case and colon-separated (`AA:BB:CC:DD:EE:FF`). IPv6 link-local addresses are dropped. A Windows workgroup is reported as `domain: null`. Windows `kernelVersion` holds the NT version.
+- **`resetHostKey`:** admin-only, enforced in the service from `realm_access.roles`, the same source the global `RolesGuard` uses. It returns 400 for Windows servers.
+- **Dev-only target switch:** `PWT_MS_INVENTORY_ALLOW_LOOPBACK` is documented in `.env.example` and `DEPLOYMENT.md`.
+
 ## 5. Definition of done (every item)
 1. Analyse existing code first and reuse existing patterns.
 2. API contract documented here or in the V2V/P2V docs.

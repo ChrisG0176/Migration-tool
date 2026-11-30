@@ -10,6 +10,7 @@ const TABS = [
   { key: 'discovery', href: '/migration-center/discovery' },
   { key: 'hosts', href: '/migration-center/hosts', ns: 'hyperv' },
   { key: 'vms', href: '/migration-center/vms', ns: 'hyperv' },
+  { key: 'servers', href: '/migration-center/servers', ns: 'hyperv' },
   { key: 'credentials', href: '/migration-center/credentials', ns: 'hyperv' },
   { key: 'projects', href: '/migration-center/projects' },
   { key: 'validation', href: '/migration-center/validation' },
