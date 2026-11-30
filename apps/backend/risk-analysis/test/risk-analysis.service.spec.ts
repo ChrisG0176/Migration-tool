@@ -10,6 +10,8 @@ import { AiAdapterFactory } from '@pwt-ms/ai-adapters';
 import { RiskAnalysisService } from '../src/risk-analysis/risk-analysis.service';
 import { RiskAssessmentEntity } from '../src/risk-analysis/entities/risk-assessment.entity';
 import { AssessmentFindingEntity } from '../src/risk-analysis/entities/assessment-finding.entity';
+import { InternalServiceClient } from '@pwt-ms/internal-auth';
+import { windowsServer2022 } from '../../../../packages/assessment-rules/test/rules/helpers';
 
 const mockRepo = {
   create: jest.fn((v: unknown) => v),
@@ -18,6 +20,7 @@ const mockRepo = {
   findOne: jest.fn(() => Promise.resolve(null)),
 };
 const mockFindingsRepo = { save: jest.fn((value: unknown) => Promise.resolve(value)) };
+const mockInternalClient = { get: jest.fn() };
 
 const mockConfig = {
   get: jest.fn((key: string) => {
@@ -37,6 +40,7 @@ describe('RiskAnalysisService', () => {
         { provide: getRepositoryToken(RiskAssessmentEntity), useValue: mockRepo },
         { provide: getRepositoryToken(AssessmentFindingEntity), useValue: mockFindingsRepo },
         { provide: ConfigService, useValue: mockConfig },
+        { provide: InternalServiceClient, useValue: mockInternalClient },
       ],
     }).compile();
     service = module.get<RiskAnalysisService>(RiskAnalysisService);
@@ -45,6 +49,30 @@ describe('RiskAnalysisService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('persists exact inventory findings, including rule evidence', async () => {
+    mockInternalClient.get
+      .mockResolvedValueOnce({ server: { inventory: windowsServer2022() } })
+      .mockResolvedValueOnce({
+        host: {
+          hostname: 'hv01', cpuLogicalProcessors: 128, totalRamGb: 512, freeRamGb: 512,
+          storagePools: [{ name: 'data', path: 'D:\\VMs', type: 'Local', totalGb: 2000, freeGb: 1200 }],
+        },
+        switches: [],
+      });
+
+    await service.assessFromInventory('proj-1', {
+      sourceServerId: 'source-1', targetHostId: 'host-1', targetStoragePath: 'D:\\VMs', requestedVcpu: 256,
+    });
+
+    const rows = mockFindingsRepo.save.mock.calls[0][0] as Array<Record<string, unknown>>;
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: 'target.cpu.capacity', result: 'fail', severity: 'blocker' }),
+    ]));
+    expect(rows.find((row) => row.ruleId === 'target.cpu.capacity')?.evidence).toEqual(
+      expect.objectContaining({ requiredVcpu: 256, targetLogicalProcessors: 128 }),
+    );
   });
 
   describe('scoreToLevel — private method accessed via cast', () => {

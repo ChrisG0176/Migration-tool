@@ -1,11 +1,11 @@
 // ProWinTech Migration Suite — risk-analysis service
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, type DeepPartial } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { evaluatePhysicalToHyperV } from '@pwt-ms/assessment-rules';
-import type { HyperVHostInventoryV1, PhysicalDiscoveryResultV1 } from '@pwt-ms/types';
+import type { AssessmentFindingV1, HyperVHostInventoryV1, PhysicalDiscoveryResultV1 } from '@pwt-ms/types';
 import { RiskAssessmentEntity } from './entities/risk-assessment.entity';
 import { AssessmentFindingEntity } from './entities/assessment-finding.entity';
 import { AiAdapterFactory } from '@pwt-ms/ai-adapters';
@@ -83,7 +83,14 @@ export class RiskAnalysisService {
         score, level, mitigations: finding.correctiveActions, affectedAssets: [],
       };
     });
-    return this.saveAssessment(migrationProjectId, factors, findings.reduce((sum, finding) => sum + (finding.severity === 'blocker' ? 40 : finding.severity === 'warning' ? 15 : 5), 0), 0, 'deterministic-inventory');
+    return this.saveAssessment(
+      migrationProjectId,
+      factors,
+      Math.min(100, findings.reduce((sum, finding) => sum + (finding.severity === 'blocker' ? 40 : finding.severity === 'warning' ? 15 : 5), 0)),
+      0,
+      'deterministic-inventory',
+      findings,
+    );
   }
 
   /**
@@ -109,6 +116,7 @@ export class RiskAnalysisService {
     score: number,
     estimatedDowntimeMinutes: number,
     generatedBy: string,
+    findings?: AssessmentFindingV1[],
   ): Promise<RiskAssessmentEntity> {
     const level = this.scoreToLevel(score);
     const blockers = factors.filter((factor) => factor.level === 'critical').map((factor) => factor.title);
@@ -125,18 +133,21 @@ export class RiskAnalysisService {
     });
     const saved = await this.repo.save(entity);
     if (this.findingsRepo && saved.id) {
-      await this.findingsRepo.save(factors.map((factor) => ({
-        assessmentId: saved.id,
-        ruleId: factor.id,
-        ruleVersion: 1,
-        result: factor.level === 'critical' || factor.level === 'high' ? 'fail' : 'warn',
-        severity: factor.level === 'critical' ? 'blocker' : factor.level === 'high' ? 'warning' : 'info',
-        title: factor.title,
-        explanation: factor.description,
-        evidence: { likelihood: factor.likelihood, impact: factor.impact, score: factor.score },
-        correctiveActions: factor.mitigations,
-        ref: null,
-      })));
+      const rows: DeepPartial<AssessmentFindingEntity>[] = findings
+        ? findings.map((finding) => ({ assessmentId: saved.id, ...finding }))
+        : factors.map((factor) => ({
+          assessmentId: saved.id,
+          ruleId: factor.id,
+          ruleVersion: 1,
+          result: (factor.level === 'critical' || factor.level === 'high' ? 'fail' : 'warn') as AssessmentFindingEntity['result'],
+          severity: (factor.level === 'critical' ? 'blocker' : factor.level === 'high' ? 'warning' : 'info') as AssessmentFindingEntity['severity'],
+          title: factor.title,
+          explanation: factor.description,
+          evidence: { likelihood: factor.likelihood, impact: factor.impact, score: factor.score },
+          correctiveActions: factor.mitigations,
+          ref: null,
+        }));
+      await this.findingsRepo.save(rows);
     }
     return saved;
   }
