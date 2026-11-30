@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Roles } from '@pwt-ms/auth-guard';
+import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
 import { HyperVMigrationService } from './hyperv-migration.service';
 import { CreateHyperVPlanDto } from './dto/create-hyperv-plan.dto';
 
@@ -35,6 +35,13 @@ export class HyperVMigrationController {
   @ApiOperation({ summary: 'Execute a Hyper-V migration plan' })
   execute(@Param('id') id: string) {
     return this.service.executePlan(id);
+  }
+
+  @Post('plans/:id/approve')
+  @Roles('admin')
+  @ApiOperation({ summary: 'Approve a Hyper-V migration plan as an administrator' })
+  approve(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
+    return this.service.approvePlan(id, user.sub, 'admin');
   }
 
   @Post('plans/:id/pause')

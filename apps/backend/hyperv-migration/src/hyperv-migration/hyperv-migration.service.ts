@@ -7,6 +7,8 @@ import { Queue } from 'bull';
 import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.entity';
 import { CreateHyperVPlanDto } from './dto/create-hyperv-plan.dto';
 import { PlanEventEntity } from './entities/plan-event.entity';
+import { PlanApprovalEntity } from './entities/plan-approval.entity';
+import { hashPlan } from '@pwt-ms/migration-engine';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -24,6 +26,8 @@ export class HyperVMigrationService {
     @InjectQueue('hyperv-migration') private readonly migrationQueue: Queue,
     @Optional() @InjectRepository(PlanEventEntity)
     private readonly eventRepo?: Repository<PlanEventEntity>,
+    @Optional() @InjectRepository(PlanApprovalEntity)
+    private readonly approvalRepo?: Repository<PlanApprovalEntity>,
   ) {}
 
   async createPlan(dto: CreateHyperVPlanDto): Promise<HyperVMigrationPlanEntity> {
@@ -65,6 +69,16 @@ export class HyperVMigrationService {
     });
     this.logger.log(`Hyper-V migration plan ${planId} queued for execution, jobId=${job.id}`);
     return { jobId: String(job.id) };
+  }
+
+  async approvePlan(planId: string, approverId: string, role: string): Promise<PlanApprovalEntity> {
+    if (role !== 'admin') throw new ConflictException('Only an admin can approve a migration plan');
+    const plan = await this.findOne(planId);
+    if (!this.approvalRepo) throw new Error('Plan approval repository is not configured');
+    const planHash = hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
+    const approval = await this.approvalRepo.save({ planId, approverId, role, approvedAt: new Date(), planHash });
+    await this.recordEvent(planId, plan.status, plan.status, 'plan-approved');
+    return approval;
   }
 
   private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string): Promise<void> {

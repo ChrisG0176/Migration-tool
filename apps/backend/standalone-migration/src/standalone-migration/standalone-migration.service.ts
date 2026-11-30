@@ -8,6 +8,8 @@ import { StandaloneMigrationPlanEntity } from './entities/standalone-migration-p
 import { CreateStandalonePlanDto } from './dto/create-standalone-plan.dto';
 import type { MigrationPhaseStatus, RollbackStep } from '@pwt-ms/types';
 import { PlanEventEntity } from './entities/plan-event.entity';
+import { PlanApprovalEntity } from './entities/plan-approval.entity';
+import { hashPlan } from '@pwt-ms/migration-engine';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -33,6 +35,8 @@ export class StandaloneMigrationService {
     @InjectQueue('standalone-migration') private readonly queue: Queue,
     @Optional() @InjectRepository(PlanEventEntity)
     private readonly eventRepo?: Repository<PlanEventEntity>,
+    @Optional() @InjectRepository(PlanApprovalEntity)
+    private readonly approvalRepo?: Repository<PlanApprovalEntity>,
   ) {}
 
   async createPlan(dto: CreateStandalonePlanDto): Promise<StandaloneMigrationPlanEntity> {
@@ -79,6 +83,16 @@ export class StandaloneMigrationService {
   private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string): Promise<void> {
     if (!this.eventRepo) return;
     await this.eventRepo.save({ planId, fromState, toState, eventType, actorId: null, details: {} });
+  }
+
+  async approvePlan(planId: string, approverId: string, role: string): Promise<PlanApprovalEntity> {
+    if (role !== 'admin') throw new ConflictException('Only an admin can approve a migration plan');
+    const plan = await this.findOne(planId);
+    if (!this.approvalRepo) throw new Error('Plan approval repository is not configured');
+    const planHash = hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceServerId: plan.sourceServerId, targetType: plan.targetType, targetSpec: plan.targetSpec, rolesToMigrate: plan.rolesToMigrate, applicationsToMigrate: plan.applicationsToMigrate, networkMapping: plan.networkMapping });
+    const approval = await this.approvalRepo.save({ planId, approverId, role, approvedAt: new Date(), planHash });
+    await this.recordEvent(planId, plan.status, plan.status, 'plan-approved');
+    return approval;
   }
 
   async getJobStatus(jobId: string): Promise<JobStatusResult> {

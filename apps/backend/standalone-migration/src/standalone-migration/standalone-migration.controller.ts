@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import { Roles } from '@pwt-ms/auth-guard';
+import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
 import { StandaloneMigrationService } from './standalone-migration.service';
 import { CreateStandalonePlanDto } from './dto/create-standalone-plan.dto';
 import { UpdatePlanStatusDto } from './dto/update-plan-status.dto';
@@ -25,6 +25,12 @@ export class StandaloneMigrationController {
   @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
   execute(@Param('id') id: string) { return this.service.executePlan(id); }
+
+  @Post('plans/:id/approve')
+  @Roles('admin')
+  approve(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
+    return this.service.approvePlan(id, user.sub, 'admin');
+  }
 
   @Get('jobs/:jobId/status')
   getJobStatus(@Param('jobId') jobId: string) { return this.service.getJobStatus(jobId); }
