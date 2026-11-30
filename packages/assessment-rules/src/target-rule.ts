@@ -9,6 +9,10 @@ export interface TargetAssessmentInput {
   /** Optional requested VM shape; defaults to discovered source resources. */
   requestedVcpu?: number | null;
   requestedMemoryGb?: number | null;
+  /** Requested target VM generation; required to evaluate BIOS/UEFI compatibility. */
+  requestedGeneration?: 1 | 2 | null;
+  requestedSecureBoot?: boolean | null;
+  requestedSecureBootTemplate?: string | null;
   /** Source NIC name → target Hyper-V switch name; absent entries are unknown. */
   networkMappings?: Record<string, string | null>;
   targetSwitchNames?: string[];

@@ -2,11 +2,20 @@ export { targetCpuCapacityRule } from './cpu.rule';
 export { targetMemoryCapacityRule } from './memory.rule';
 export { targetStorageCapacityRule } from './storage.rule';
 export { targetNetworkMappingRule } from './network.rule';
+export { targetBootGenerationRule } from './boot-generation.rule';
+export { targetSecureBootRule } from './secure-boot.rule';
+export { targetLinuxDriversRule } from './linux-drivers.rule';
 
 import type { TargetRule } from '../../target-rule';
 import { targetCpuCapacityRule } from './cpu.rule';
 import { targetMemoryCapacityRule } from './memory.rule';
 import { targetStorageCapacityRule } from './storage.rule';
 import { targetNetworkMappingRule } from './network.rule';
+import { targetBootGenerationRule } from './boot-generation.rule';
+import { targetSecureBootRule } from './secure-boot.rule';
+import { targetLinuxDriversRule } from './linux-drivers.rule';
 
-export const TARGET_RULES: readonly TargetRule[] = [targetCpuCapacityRule, targetMemoryCapacityRule, targetStorageCapacityRule, targetNetworkMappingRule];
+export const TARGET_RULES: readonly TargetRule[] = [
+  targetCpuCapacityRule, targetMemoryCapacityRule, targetStorageCapacityRule, targetNetworkMappingRule,
+  targetBootGenerationRule, targetSecureBootRule, targetLinuxDriversRule,
+];

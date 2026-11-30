@@ -1,6 +1,6 @@
 import type { HyperVHostInventoryV1 } from '@pwt-ms/types';
 import { evaluatePhysicalToHyperV } from '../src';
-import { windowsServer2022, GIB } from './rules/helpers';
+import { ubuntu2204, windowsServer2022, GIB } from './rules/helpers';
 
 function host(overrides: Partial<HyperVHostInventoryV1> = {}): HyperVHostInventoryV1 {
   return {
@@ -36,5 +36,29 @@ describe('M3 target-aware physical-to-Hyper-V rules', () => {
     const source = windowsServer2022({ nics: [{ name: 'Ethernet0', description: null, macAddress: '00:11:22:33:44:55', ipAddresses: [], gateways: [], dnsServers: [], dhcpEnabled: false, speedMbps: 1000, connected: true, driver: null, vlanId: null }] });
     const result = evaluatePhysicalToHyperV({ source, target: host(), targetStoragePath: 'D:\\VMs', networkMappings: {}, targetSwitchNames: ['External'] });
     expect(result.find((x) => x.ruleId === 'target.network.mapping')).toMatchObject({ result: 'fail', severity: 'blocker' });
+  });
+
+  it('enforces the BIOS/UEFI to VM-generation mapping', () => {
+    const result = evaluatePhysicalToHyperV({ source: windowsServer2022(), target: host(), requestedGeneration: 1 });
+    expect(result.find((x) => x.ruleId === 'target.boot.generation')).toMatchObject({ result: 'fail', severity: 'blocker' });
+  });
+
+  it('requires the approved Linux Secure Boot template and guest drivers', () => {
+    const source = ubuntu2204({
+      hypervGuestSupport: { modulesLoaded: [], modulesAvailable: ['hv_vmbus'] },
+    });
+    const result = evaluatePhysicalToHyperV({
+      source, target: host(), requestedGeneration: 2, requestedSecureBoot: true,
+    });
+    expect(result.map((x) => x.ruleId)).toEqual(expect.arrayContaining([
+      'target.boot.generation', 'target.boot.secure-boot', 'target.linux.hyperv-drivers',
+    ]));
+    expect(result.find((x) => x.ruleId === 'target.linux.hyperv-drivers')).toMatchObject({ result: 'fail' });
+    expect(result.find((x) => x.ruleId === 'target.boot.secure-boot')).toMatchObject({ result: 'fail' });
+  });
+
+  it('returns unknown when Linux driver evidence is absent', () => {
+    const result = evaluatePhysicalToHyperV({ source: ubuntu2204({ hypervGuestSupport: null }), target: host() });
+    expect(result.find((x) => x.ruleId === 'target.linux.hyperv-drivers')).toMatchObject({ result: 'unknown' });
   });
 });
