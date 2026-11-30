@@ -61,4 +61,18 @@ describe('M3 target-aware physical-to-Hyper-V rules', () => {
     const result = evaluatePhysicalToHyperV({ source: ubuntu2204({ hypervGuestSupport: null }), target: host() });
     expect(result.find((x) => x.ruleId === 'target.linux.hyperv-drivers')).toMatchObject({ result: 'unknown' });
   });
+
+  it('rejects an unsupported target VM configuration version', () => {
+    const result = evaluatePhysicalToHyperV({
+      source: windowsServer2022(), target: host(), requestedVmConfigVersion: '12.0',
+    });
+    expect(result.find((x) => x.ruleId === 'target.vm.config-version')).toMatchObject({ result: 'fail', severity: 'blocker' });
+  });
+
+  it('does not claim Windows storage compatibility when a driver is missing', () => {
+    const result = evaluatePhysicalToHyperV({
+      source: windowsServer2022({ storageControllers: [{ name: 'controller', driver: null, type: 'RAID' }] }), target: host(),
+    });
+    expect(result.find((x) => x.ruleId === 'target.windows.storage-driver')).toMatchObject({ result: 'unknown' });
+  });
 });

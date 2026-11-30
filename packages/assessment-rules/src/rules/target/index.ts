@@ -5,6 +5,8 @@ export { targetNetworkMappingRule } from './network.rule';
 export { targetBootGenerationRule } from './boot-generation.rule';
 export { targetSecureBootRule } from './secure-boot.rule';
 export { targetLinuxDriversRule } from './linux-drivers.rule';
+export { targetConfigVersionRule } from './config-version.rule';
+export { targetWindowsStorageDriverRule } from './windows-storage-driver.rule';
 
 import type { TargetRule } from '../../target-rule';
 import { targetCpuCapacityRule } from './cpu.rule';
@@ -14,8 +16,11 @@ import { targetNetworkMappingRule } from './network.rule';
 import { targetBootGenerationRule } from './boot-generation.rule';
 import { targetSecureBootRule } from './secure-boot.rule';
 import { targetLinuxDriversRule } from './linux-drivers.rule';
+import { targetConfigVersionRule } from './config-version.rule';
+import { targetWindowsStorageDriverRule } from './windows-storage-driver.rule';
 
 export const TARGET_RULES: readonly TargetRule[] = [
   targetCpuCapacityRule, targetMemoryCapacityRule, targetStorageCapacityRule, targetNetworkMappingRule,
   targetBootGenerationRule, targetSecureBootRule, targetLinuxDriversRule,
+  targetConfigVersionRule, targetWindowsStorageDriverRule,
 ];

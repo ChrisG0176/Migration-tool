@@ -70,6 +70,7 @@ export class RiskAnalysisService {
       requestedGeneration: input.requestedGeneration ?? null,
       requestedSecureBoot: input.requestedSecureBoot ?? null,
       requestedSecureBootTemplate: input.requestedSecureBootTemplate ?? null,
+      requestedVmConfigVersion: input.requestedVmConfigVersion ?? null,
       networkMappings: input.networkMappings,
       targetSwitchNames: targetSnapshot.switches.map((item) => item.name),
     });

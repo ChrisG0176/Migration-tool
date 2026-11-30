@@ -10,6 +10,7 @@ export class InventoryAssessmentDto {
   @ApiPropertyOptional({ enum: [1, 2] }) @IsOptional() @IsNumber() requestedGeneration?: 1 | 2;
   @ApiPropertyOptional() @IsOptional() requestedSecureBoot?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsString() requestedSecureBootTemplate?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() requestedVmConfigVersion?: string;
   @ApiPropertyOptional({ type: 'object', additionalProperties: { type: 'string', nullable: true } })
   @IsOptional() @IsObject() networkMappings?: Record<string, string | null>;
 }

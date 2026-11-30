@@ -13,6 +13,7 @@ export interface TargetAssessmentInput {
   requestedGeneration?: 1 | 2 | null;
   requestedSecureBoot?: boolean | null;
   requestedSecureBootTemplate?: string | null;
+  requestedVmConfigVersion?: string | null;
   /** Source NIC name → target Hyper-V switch name; absent entries are unknown. */
   networkMappings?: Record<string, string | null>;
   targetSwitchNames?: string[];
