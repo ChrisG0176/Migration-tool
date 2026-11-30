@@ -1,10 +1,11 @@
-import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
-import { Logger } from '@nestjs/common';
+import { OnQueueFailed, OnQueueStalled, Process, Processor } from '@nestjs/bull';
+import { Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bull';
 import { MetricsService } from '@pwt-ms/metrics';
 import { StandaloneMigrationPlanEntity } from './entities/standalone-migration-plan.entity';
+import { MigrationStepEntity } from './entities/migration-step.entity';
 
 export interface ExecuteStandaloneJobData {
   planId: string;
@@ -18,6 +19,8 @@ export class StandaloneMigrationProcessor {
     @InjectRepository(StandaloneMigrationPlanEntity)
     private readonly planRepo: Repository<StandaloneMigrationPlanEntity>,
     private readonly metrics: MetricsService,
+    @Optional() @InjectRepository(MigrationStepEntity)
+    private readonly stepRepo?: Repository<MigrationStepEntity>,
   ) {}
 
   @Process('execute-standalone')
@@ -30,6 +33,7 @@ export class StandaloneMigrationProcessor {
     if (!plan) throw new Error(`Plan ${planId} not found`);
 
     try {
+      await this.markStep(planId, 'running', 1, null, null);
       await job.progress(0);
       await this.stepPreValidate(plan);
       await job.progress(25);
@@ -45,6 +49,7 @@ export class StandaloneMigrationProcessor {
 
       plan.status = 'completed';
       await this.planRepo.save(plan);
+      await this.markStep(planId, 'succeeded', 1, { completed: true }, null);
       this.logger.log(`Migration plan ${planId} completed successfully`);
       this.metrics.observeQueueJob('standalone-migration', 'completed', (Date.now() - startedAt) / 1000);
     } catch (err: unknown) {
@@ -52,9 +57,22 @@ export class StandaloneMigrationProcessor {
       this.logger.error(`Migration plan ${planId} failed: ${message}`);
       plan.status = 'failed';
       await this.planRepo.save(plan);
+      await this.markStep(planId, 'failed', 1, null, message);
       this.metrics.observeQueueJob('standalone-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
       throw err;
     }
+  }
+
+  private async markStep(planId: string, status: string, ordinal: number, checkpoint: Record<string, unknown> | null, error: string | null): Promise<void> {
+    if (!this.stepRepo) return;
+    const existing = await this.stepRepo.findOne({ where: { planId, ordinal } });
+    const step = existing ?? this.stepRepo.create({ planId, ordinal, kind: 'execute-standalone', attempt: 0, checkpoint: null, evidence: null, error: null });
+    step.status = status;
+    if (status === 'running') step.attempt += 1;
+    step.checkpoint = checkpoint;
+    step.evidence = status === 'succeeded' ? { completed: true } : null;
+    step.error = error;
+    await this.stepRepo.save(step);
   }
 
   // Covers the case handleExecute's own try/catch cannot: a worker process

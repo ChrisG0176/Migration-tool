@@ -1,5 +1,5 @@
 // ProWinTech Migration Suite — standalone-migration service
-import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -7,6 +7,7 @@ import { Queue } from 'bull';
 import { StandaloneMigrationPlanEntity } from './entities/standalone-migration-plan.entity';
 import { CreateStandalonePlanDto } from './dto/create-standalone-plan.dto';
 import type { MigrationPhaseStatus, RollbackStep } from '@pwt-ms/types';
+import { PlanEventEntity } from './entities/plan-event.entity';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -30,6 +31,8 @@ export class StandaloneMigrationService {
     @InjectRepository(StandaloneMigrationPlanEntity)
     private readonly planRepo: Repository<StandaloneMigrationPlanEntity>,
     @InjectQueue('standalone-migration') private readonly queue: Queue,
+    @Optional() @InjectRepository(PlanEventEntity)
+    private readonly eventRepo?: Repository<PlanEventEntity>,
   ) {}
 
   async createPlan(dto: CreateStandalonePlanDto): Promise<StandaloneMigrationPlanEntity> {
@@ -50,6 +53,7 @@ export class StandaloneMigrationService {
     });
 
     const saved = await this.planRepo.save(plan);
+    await this.recordEvent(saved.id, null, 'pending', 'plan-created');
     this.logger.log(`Standalone migration plan created: ${saved.id}`);
     return saved;
   }
@@ -67,8 +71,14 @@ export class StandaloneMigrationService {
     }
     plan.status = 'in-progress';
     await this.planRepo.save(plan);
+    await this.recordEvent(plan.id, 'pending', 'in-progress', 'execution-requested');
     const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1, ...JOB_RETENTION });
     return { jobId: String(job.id) };
+  }
+
+  private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string): Promise<void> {
+    if (!this.eventRepo) return;
+    await this.eventRepo.save({ planId, fromState, toState, eventType, actorId: null, details: {} });
   }
 
   async getJobStatus(jobId: string): Promise<JobStatusResult> {
