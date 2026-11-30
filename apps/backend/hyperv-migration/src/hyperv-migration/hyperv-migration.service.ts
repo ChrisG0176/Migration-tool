@@ -1,5 +1,5 @@
 // ProWinTech Migration Suite — hyperv-migration — service
-import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -9,6 +9,7 @@ import { CreateHyperVPlanDto } from './dto/create-hyperv-plan.dto';
 import { PlanEventEntity } from './entities/plan-event.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
 import { hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
+import { InternalServiceClient } from '@pwt-ms/internal-auth';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -29,9 +30,11 @@ export class HyperVMigrationService {
     private readonly eventRepo?: Repository<PlanEventEntity>,
     @Optional() @InjectRepository(PlanApprovalEntity)
     private readonly approvalRepo?: Repository<PlanApprovalEntity>,
+    @Optional() private readonly inventoryClient?: InternalServiceClient,
   ) {}
 
   async createPlan(dto: CreateHyperVPlanDto): Promise<HyperVMigrationPlanEntity> {
+    await this.validateInventoryReferences(dto);
     const plan = this.planRepo.create({
       migrationProjectId: dto.migrationProjectId,
       sourceHostId: dto.sourceHostId,
@@ -50,6 +53,21 @@ export class HyperVMigrationService {
     await this.recordEvent(saved.id, null, 'pending', 'plan-created');
     this.logger.log(`Hyper-V migration plan created: ${saved.id}`);
     return saved;
+  }
+
+  /** Resolve all inventory references before a plan is persisted. */
+  private async validateInventoryReferences(dto: CreateHyperVPlanDto): Promise<void> {
+    // Isolated unit tests can exercise persistence without a migration-center process.
+    if (!this.inventoryClient) return;
+    try {
+      await Promise.all([
+        this.inventoryClient.get('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(dto.sourceHostId)}`),
+        this.inventoryClient.get('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(dto.targetHostId)}`),
+        ...dto.vmIds.map((vmId) => this.inventoryClient!.get('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(vmId)}`)),
+      ]);
+    } catch {
+      throw new BadRequestException('The migration plan references an unknown or unavailable Hyper-V host or VM');
+    }
   }
 
   async executePlan(planId: string): Promise<{ jobId: string }> {

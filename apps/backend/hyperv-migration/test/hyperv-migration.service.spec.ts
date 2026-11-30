@@ -8,6 +8,7 @@ import { HyperVMigrationService } from '../src/hyperv-migration/hyperv-migration
 import { hashPlan } from '@pwt-ms/migration-engine';
 import { HyperVMigrationPlanEntity } from '../src/hyperv-migration/entities/hyperv-migration-plan.entity';
 import { CreateHyperVPlanDto } from '../src/hyperv-migration/dto/create-hyperv-plan.dto';
+import { InternalServiceClient } from '@pwt-ms/internal-auth';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -92,6 +93,13 @@ describe('HyperVMigrationService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('rejects unknown inventory references before saving when the internal client is configured', async () => {
+    const client = { get: jest.fn().mockRejectedValue(new Error('not found')) } as unknown as InternalServiceClient;
+    const guarded = new HyperVMigrationService(mockRepo as never, mockQueue as never, undefined, undefined, client);
+    await expect(guarded.createPlan(BASE_DTO)).rejects.toThrow('unknown or unavailable Hyper-V host or VM');
+    expect(mockRepo.create).not.toHaveBeenCalled();
   });
 
   // -------------------------------------------------------------------------
