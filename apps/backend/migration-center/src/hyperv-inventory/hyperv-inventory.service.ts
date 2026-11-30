@@ -19,7 +19,7 @@ import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialE
 import { InjectQueue } from '@nestjs/bull';
 import type { Queue } from 'bull';
 import { AuditService, auditActorFromJwt, type AuditJwtLike } from '@pwt-ms/audit';
-import { HyperVAdapter, discoveryErrorTypeOf, type HyperVCredentials } from '@pwt-ms/discovery-adapters';
+import { checkTargetAddress, HyperVAdapter, discoveryErrorTypeOf, type HyperVCredentials } from '@pwt-ms/discovery-adapters';
 import type {
   DiscoveryErrorType, DiscoveryRunTrigger, HyperVConnectionStatus, HyperVDiscoveryResultV1,
 } from '@pwt-ms/types';
@@ -134,6 +134,8 @@ export class HyperVInventoryService {
   async registerHost(dto: RegisterHyperVHostDto, user: AuditJwtLike, correlationId?: string): Promise<HyperVHostView> {
     const actor = auditActorFromJwt(user);
     const address = dto.address.trim();
+    const target = checkTargetAddress(address, { allowLoopback: process.env.PWT_MS_INVENTORY_ALLOW_LOOPBACK === 'true' });
+    if (!target.ok) throw new BadRequestException(`address ${address} is not a permitted inventory target: ${target.reason}`);
     const auditFail = (reason: string) => this.audit.record({
       actor, action: 'hyperv.host.register', target: { type: 'hyperv-host' }, outcome: 'failure', correlationId,
       details: { reason, migrationProjectId: dto.migrationProjectId, address },
@@ -206,6 +208,8 @@ export class HyperVInventoryService {
 
     if (dto.address !== undefined && dto.address.trim() !== host.address) {
       const address = dto.address.trim();
+      const target = checkTargetAddress(address, { allowLoopback: process.env.PWT_MS_INVENTORY_ALLOW_LOOPBACK === 'true' });
+      if (!target.ok) throw new BadRequestException(`address ${address} is not a permitted inventory target: ${target.reason}`);
       const other = await this.findHostByAddress(host.migrationProjectId, address);
       if (other && other.id !== id) {
         await auditFail('duplicate-address');

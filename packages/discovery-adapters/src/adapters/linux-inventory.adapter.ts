@@ -1516,6 +1516,7 @@ export class LinuxInventoryAdapter {
         sizeBytes: d.size,
         freeBytes: d.fstype === 'swap' ? null : free,
         encryption,
+        bitlockerProtectionStatus: null,
         diskKeys: diskKeysOf(d.kname),
       });
       for (const k of anc) if (devs.get(k)?.type === 'part') volumeOfPartition.set(k, [...(volumeOfPartition.get(k) ?? []), d.path]);

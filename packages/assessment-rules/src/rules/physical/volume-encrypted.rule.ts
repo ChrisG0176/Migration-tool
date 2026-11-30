@@ -21,8 +21,9 @@ export const volumeEncryptedRule: PhysicalRule = {
     if (inv.volumes.length === 0) return [noVolumesFinding(META, 'Volume encryption check could not run')];
     const out: AssessmentFindingV1[] = [];
     for (const v of inv.volumes) {
-      const evidence = { ...volumeEvidence(v), osFamily: inv.os.family, tpmPresent: inv.firmware.tpmPresent };
+      const evidence = { ...volumeEvidence(v), osFamily: inv.os.family, tpmPresent: inv.firmware.tpmPresent, bitlockerProtectionStatus: v.bitlockerProtectionStatus };
       if (v.encryption === 'bitlocker') {
+        if (v.bitlockerProtectionStatus === 'suspended' || v.bitlockerProtectionStatus === 'off') continue;
         out.push(
           finding(META, {
             result: 'warn',

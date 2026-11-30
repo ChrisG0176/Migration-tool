@@ -819,11 +819,14 @@ export class WindowsInventoryAdapter {
     const blReason = blErr ? (vv.optStr(blErr.Reason, 'BitLockerError.Reason') as PhysicalCollectionGapReason | null) : null;
     // Get-BitLockerVolume missing on a server whose feature list proves BitLocker is not installed → no BitLocker volumes.
     const bitlockerAbsent = blList === null && blReason === 'command-missing' && installedFeatures !== null && !installedFeatures.includes('BitLocker');
-    const blByMount = new Map<string, string | null>();
+    const blByMount = new Map<string, { volumeStatus: string | null; protectionStatus: string | null }>();
     (blList ?? []).forEach((x, i) => {
       const o = vv.obj(x, `BitLocker[${i}]`);
       const mp = vv.optStr(o.MountPoint, `BitLocker[${i}].MountPoint`);
-      if (mp) blByMount.set(mp.toLowerCase().replace(/\\$/, ''), vv.optStr(o.VolumeStatus, `BitLocker[${i}].VolumeStatus`));
+      if (mp) blByMount.set(mp.toLowerCase().replace(/\\$/, ''), {
+        volumeStatus: vv.optStr(o.VolumeStatus, `BitLocker[${i}].VolumeStatus`),
+        protectionStatus: vv.optStr(o.ProtectionStatus, `BitLocker[${i}].ProtectionStatus`),
+      });
     });
     for (const w of volumeWarnings) warn(w.section, w.ref, w.reason, w.message);
     if (blErr && !bitlockerAbsent) {
@@ -856,6 +859,7 @@ export class WindowsInventoryAdapter {
       }
 
       let encryption: PhysicalVolumeEncryption = 'unknown';
+      let bitlockerProtectionStatus: PhysicalVolumeV1['bitlockerProtectionStatus'] = null;
       if (blList !== null) {
         const status = x.letter && blByMount.has(`${x.letter.toLowerCase()}:`)
           ? blByMount.get(`${x.letter.toLowerCase()}:`)
@@ -863,7 +867,15 @@ export class WindowsInventoryAdapter {
             ? blByMount.get(x.uniqueId.toLowerCase().replace(/\\$/, ''))
             : undefined;
         // Not listed by Get-BitLockerVolume → not an encryptable (hence not a BitLocker) volume.
-        encryption = status === undefined ? 'none' : status === null ? 'unknown' : status === 'FullyDecrypted' ? 'none' : 'bitlocker';
+        const state = status;
+        encryption = state === undefined ? 'none' : state === null ? 'unknown' : state.volumeStatus === 'FullyDecrypted' ? 'none' : 'bitlocker';
+        if (state && encryption === 'bitlocker') {
+          bitlockerProtectionStatus = state.protectionStatus === 'On'
+            ? 'on'
+            : state.protectionStatus === 'Off'
+              ? 'suspended'
+              : state.protectionStatus === 'Unknown' ? 'unknown' : null;
+        }
       } else if (bitlockerAbsent) {
         encryption = 'none';
       }
@@ -878,6 +890,7 @@ export class WindowsInventoryAdapter {
         sizeBytes: x.size,
         freeBytes: x.free,
         encryption,
+        bitlockerProtectionStatus,
         diskKeys,
       };
     });

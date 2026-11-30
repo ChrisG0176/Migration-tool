@@ -47,8 +47,12 @@ function isIn(v: unknown): v is { _type: 'in'; _value: unknown[] } {
   return !!v && typeof v === 'object' && (v as { _type?: string })._type === 'in';
 }
 
+function isNull(v: unknown): boolean {
+  return !!v && typeof v === 'object' && (v as { _type?: string })._type === 'isNull';
+}
+
 function matches(row: Row, where: Record<string, unknown> | undefined): boolean {
-  return Object.entries(where ?? {}).every(([k, v]) => (isIn(v) ? v._value.includes(row[k]) : row[k] === v));
+  return Object.entries(where ?? {}).every(([k, v]) => (isIn(v) ? v._value.includes(row[k]) : isNull(v) ? row[k] === null : row[k] === v));
 }
 
 const clone = <T>(v: T): T => (v === undefined ? v : structuredClone(v));

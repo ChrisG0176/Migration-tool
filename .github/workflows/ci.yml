@@ -1,6 +1,12 @@
 name: CI / CD
 
 on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Pinned image tag to deploy (for example sha-<commit>)'
+        required: true
+        type: string
   push:
     branches: [main, develop]
   pull_request:
@@ -495,3 +501,37 @@ jobs:
         env:
           SERVICE_HOST: ${{ secrets.STAGING_HOST }}
         continue-on-error: true
+
+  # Production is an explicit, protected, manually-approved deployment. The GitHub
+  # environment should require reviewers and provide PROD_* secrets/variables.
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy pinned images and run migrations
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          script: |
+            set -eu
+            cd /opt/prowintech-migration-suite
+            export IMAGE_TAG=${{ inputs.image_tag }}
+            docker compose -f docker-compose.prod.yml pull
+            npm run migrate:all
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Production health smoke tests
+        run: npx jest --config jest.e2e.config.js --runInBand --testPathPattern=health
+        env:
+          SERVICE_HOST: ${{ secrets.PROD_HOST }}

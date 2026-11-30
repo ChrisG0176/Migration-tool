@@ -1,0 +1,71 @@
+import { createHash } from 'crypto';
+
+export type PlanState =
+  | 'draft' | 'assessed' | 'planned' | 'dry-run-running' | 'dry-run-passed' | 'dry-run-failed'
+  | 'awaiting-approval' | 'approved' | 'executing' | 'awaiting-cutover-confirmation' | 'cutting-over'
+  | 'validating' | 'completed' | 'failed' | 'recovering' | 'recovery-verified' | 'recovery-failed' | 'cancelled';
+
+export type StepState = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
+export type FindingResult = 'pass' | 'warn' | 'fail' | 'unknown';
+
+export interface PlanApproval { approverId: string; role: 'admin'; approvedAt: Date; planHash: string; }
+export interface ValidationEvidence { id: string; probe: string; result: FindingResult; observedAt: Date; details: Record<string, unknown>; }
+export interface MigrationStep { ordinal: number; kind: string; status: StepState; attempt: number; checkpoint: Record<string, unknown> | null; evidence: Record<string, unknown> | null; error: string | null; }
+export interface EnginePlan { id: string; state: PlanState; planHash: string; approval: PlanApproval | null; steps: MigrationStep[]; validationEvidence: ValidationEvidence[]; }
+
+export class InvalidTransitionError extends Error {}
+export class ApprovalRequiredError extends Error {}
+export class EvidenceRequiredError extends Error {}
+
+const transitions: Record<PlanState, readonly PlanState[]> = {
+  draft: ['assessed', 'cancelled'], assessed: ['planned', 'cancelled'], planned: ['dry-run-running', 'cancelled'],
+  'dry-run-running': ['dry-run-passed', 'dry-run-failed', 'failed'], 'dry-run-passed': ['awaiting-approval', 'cancelled'], 'dry-run-failed': ['planned', 'cancelled'],
+  'awaiting-approval': ['approved', 'cancelled'], approved: ['executing', 'cancelled'], executing: ['awaiting-cutover-confirmation', 'failed', 'recovering'],
+  'awaiting-cutover-confirmation': ['cutting-over', 'cancelled'], 'cutting-over': ['validating', 'failed', 'recovering'], validating: ['completed', 'failed', 'recovering'],
+  completed: [], failed: ['executing', 'recovering', 'cancelled'], recovering: ['recovery-verified', 'recovery-failed'], 'recovery-verified': ['planned', 'cancelled'], 'recovery-failed': ['recovering', 'cancelled'], cancelled: [],
+};
+
+export function assertTransition(from: PlanState, to: PlanState): void {
+  if (!transitions[from].includes(to)) throw new InvalidTransitionError(`Invalid migration plan transition: ${from} → ${to}`);
+}
+
+export function hashPlan(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value, (_key, v) => v instanceof Date ? v.toISOString() : v)).digest('hex');
+}
+
+export class MigrationEngine {
+  transition(plan: EnginePlan, to: PlanState): EnginePlan {
+    assertTransition(plan.state, to);
+    if (to === 'approved' && !plan.approval) throw new ApprovalRequiredError('An admin approval is required');
+    if (to === 'completed' && !plan.validationEvidence.some((e) => e.result === 'pass')) throw new EvidenceRequiredError('Completion requires validation evidence');
+    return { ...plan, state: to };
+  }
+
+  approve(plan: EnginePlan, approverId: string, role: string, now = new Date()): EnginePlan {
+    if (role !== 'admin') throw new ApprovalRequiredError('Only an admin can approve a migration plan');
+    if (plan.state !== 'awaiting-approval') throw new InvalidTransitionError(`Cannot approve plan in state ${plan.state}`);
+    return { ...plan, approval: { approverId, role: 'admin', approvedAt: now, planHash: plan.planHash }, state: 'approved' };
+  }
+
+  assertApprovalCurrent(plan: EnginePlan): void {
+    if (!plan.approval || plan.approval.planHash !== plan.planHash) throw new ApprovalRequiredError('Plan approval is missing or stale');
+  }
+
+  startStep(plan: EnginePlan, ordinal: number): EnginePlan {
+    const step = plan.steps.find((s) => s.ordinal === ordinal);
+    if (!step) throw new Error(`Migration step ${ordinal} not found`);
+    if (step.status === 'succeeded') return plan;
+    if (plan.state !== 'executing' && plan.state !== 'cutting-over' && plan.state !== 'validating') throw new InvalidTransitionError('Steps can only run during execution');
+    return { ...plan, steps: plan.steps.map((s) => s.ordinal === ordinal ? { ...s, status: 'running', attempt: s.attempt + 1, error: null } : s) };
+  }
+
+  completeStep(plan: EnginePlan, ordinal: number, evidence: Record<string, unknown>, checkpoint: Record<string, unknown> | null = null): EnginePlan {
+    return { ...plan, steps: plan.steps.map((s) => s.ordinal === ordinal ? { ...s, status: 'succeeded', evidence, checkpoint, error: null } : s) };
+  }
+
+  failStep(plan: EnginePlan, ordinal: number, error: string, checkpoint: Record<string, unknown> | null = null): EnginePlan {
+    return { ...plan, state: 'failed', steps: plan.steps.map((s) => s.ordinal === ordinal ? { ...s, status: 'failed', checkpoint, error } : s) };
+  }
+}
+
+export { transitions as PLAN_TRANSITIONS };

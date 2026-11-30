@@ -10,6 +10,7 @@
  * with the exact facts it used in `evidence`.
  */
 import type { AssessmentFindingV1, PhysicalDiscoveryResultV1 } from '@pwt-ms/types';
+export type { TargetAssessmentInput, TargetRule } from './target-rule';
 
 export interface PhysicalRule {
   /** Stable id, 'physical.<area>.<what>' (e.g. 'physical.disk.dynamic'). Never reused. */

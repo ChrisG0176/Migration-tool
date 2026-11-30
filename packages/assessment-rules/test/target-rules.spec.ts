@@ -1,0 +1,40 @@
+import type { HyperVHostInventoryV1 } from '@pwt-ms/types';
+import { evaluatePhysicalToHyperV } from '../src';
+import { windowsServer2022, GIB } from './rules/helpers';
+
+function host(overrides: Partial<HyperVHostInventoryV1> = {}): HyperVHostInventoryV1 {
+  return {
+    hostname: 'hv01', fqdn: null, osCaption: 'Windows Server 2022', osBuild: '20348', cpuModel: 'Xeon',
+    cpuSockets: 2, cpuCoresPerSocket: 64, cpuLogicalProcessors: 128, totalRamGb: 512, freeRamGb: 512,
+    numaNodes: 2, hypervVersion: '10.0', clusterName: null,
+    capabilities: { liveMigrationEnabled: true, liveMigrationAuthType: 'Kerberos', maxSimultaneousLiveMigrations: 2, useAnyNetworkForMigration: false, migrationNetworks: [], supportedVmConfigVersions: ['10.0'], defaultVmConfigVersion: '10.0', defaultVirtualMachinePath: null, defaultVirtualHardDiskPath: null },
+    storage: [{ name: 'data', path: 'D:\\VMs', type: 'Local', totalGb: 2000, freeGb: 1200 }], ...overrides,
+  };
+}
+
+describe('M3 target-aware physical-to-Hyper-V rules', () => {
+  it('passes when CPU, memory, and selected storage fit', () => {
+    expect(evaluatePhysicalToHyperV({ source: windowsServer2022(), target: host(), targetStoragePath: 'D:\\VMs' })).toEqual([]);
+  });
+
+  it('returns deterministic blockers for CPU, memory, and storage overcommit', () => {
+    const result = evaluatePhysicalToHyperV({
+      source: windowsServer2022({ disks: [{ ...windowsServer2022().disks[0], sizeBytes: 900 * GIB }] }),
+      target: host({ cpuLogicalProcessors: 4, freeRamGb: 1, storage: [{ name: 'data', path: 'D:\\VMs', type: 'Local', totalGb: 1000, freeGb: 10 }] }),
+      targetStoragePath: 'D:\\VMs',
+    });
+    expect(result.map((x) => x.ruleId)).toEqual(['target.cpu.capacity', 'target.memory.capacity', 'target.storage.capacity']);
+    expect(result.every((x) => x.result === 'fail' && x.severity === 'blocker')).toBe(true);
+  });
+
+  it('does not guess when target storage or source capacity is unknown', () => {
+    const result = evaluatePhysicalToHyperV({ source: windowsServer2022({ disks: [{ ...windowsServer2022().disks[0], sizeBytes: null }] }), target: host() });
+    expect(result.map((x) => x.result)).toEqual(['unknown']);
+  });
+
+  it('blocks an unmapped connected NIC', () => {
+    const source = windowsServer2022({ nics: [{ name: 'Ethernet0', description: null, macAddress: '00:11:22:33:44:55', ipAddresses: [], gateways: [], dnsServers: [], dhcpEnabled: false, speedMbps: 1000, connected: true, driver: null, vlanId: null }] });
+    const result = evaluatePhysicalToHyperV({ source, target: host(), targetStoragePath: 'D:\\VMs', networkMappings: {}, targetSwitchNames: ['External'] });
+    expect(result.find((x) => x.ruleId === 'target.network.mapping')).toMatchObject({ result: 'fail', severity: 'blocker' });
+  });
+});

@@ -558,6 +558,8 @@ export type PhysicalConnectionStatus =
 export type PhysicalBootMode = 'uefi' | 'bios' | 'unknown';
 export type PhysicalPartitionStyle = 'gpt' | 'mbr' | 'raw' | 'unknown';
 export type PhysicalVolumeEncryption = 'bitlocker' | 'luks' | 'none' | 'unknown';
+/** Windows BitLocker protection state; null for non-BitLocker or non-Windows volumes. */
+export type PhysicalBitLockerProtectionStatus = 'on' | 'suspended' | 'off' | 'unknown';
 
 /** Why a section of the inventory is missing or incomplete. */
 export type PhysicalCollectionGapReason =
@@ -673,6 +675,8 @@ export interface PhysicalVolumeV1 {
   sizeBytes: number | null;
   freeBytes: number | null;
   encryption: PhysicalVolumeEncryption;
+  /** Optional for compatibility with inventories captured before M3-07. */
+  bitlockerProtectionStatus?: PhysicalBitLockerProtectionStatus | null;
   /** Disk keys this volume is built on (several for LVM spanning / RAID). */
   diskKeys: string[];
 }

@@ -4,7 +4,7 @@
 // caller runs it inside a single transaction, so a failure part-way leaves the inventory exactly as
 // it was. The server row keeps its id: re-discovery replaces `inventory`, the summary columns and
 // the findings in place. Values that could not be read stay NULL; nothing is invented.
-import type { EntityManager } from 'typeorm';
+import { IsNull, type EntityManager } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { evaluatePhysical, physicalRulesVersion } from '@pwt-ms/assessment-rules';
 import type {
@@ -156,7 +156,6 @@ export async function applyPhysicalDiscoveryResult(
 
   await m.update(StandaloneServerEntity, { id: server.id }, {
     ...inventoryColumns(result, findings, ctx),
-    ...(pinnedHostKey ? { sshHostKeySha256: pinnedHostKey } : {}),
     connectionStatus: 'ok',
     lastAttemptAt: now,
     lastSuccessAt: now,
@@ -164,6 +163,21 @@ export async function applyPhysicalDiscoveryResult(
     lastErrorMessage: null,
     lastRunId: runId,
   });
+
+  // Pinning is deliberately conditional. Two first-use connections can finish at the same
+  // time; only the one that observes the NULL pin may claim it (ADR-013 / M2-09).
+  let appliedPin: string | null = null;
+  if (pinnedHostKey) {
+    const pinUpdate = await m.update(
+      StandaloneServerEntity,
+      { id: server.id, sshHostKeySha256: IsNull() },
+      { sshHostKeySha256: pinnedHostKey },
+    );
+    // Some lightweight unit EntityManagers return void from update(); real TypeORM returns an
+    // affected count. Treat void as success for those fakes, but honour an explicit zero as the
+    // concurrent pin loser.
+    if (pinUpdate.affected === undefined || pinUpdate.affected > 0) appliedPin = pinnedHostKey;
+  }
 
   await m.update(StandaloneDiscoveryRunEntity, { id: runId }, {
     status,
@@ -179,5 +193,5 @@ export async function applyPhysicalDiscoveryResult(
     warnings: warnings as unknown as QueryDeepPartialEntity<StandaloneDiscoveryRunEntity>['warnings'],
   });
 
-  return { status, findings, findingsCount: findings.length, blockerCount, diskCount: result.disks.length, warnings, pinnedHostKey };
+  return { status, findings, findingsCount: findings.length, blockerCount, diskCount: result.disks.length, warnings, pinnedHostKey: appliedPin };
 }

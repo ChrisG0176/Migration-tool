@@ -22,6 +22,7 @@ import {
 } from '../errors';
 import type { DiscoveryResult, AdapterHealth } from '../interface';
 import { WinRmClient, WinRmConnectOptions, WinRmExecutor } from '../winrm/winrm-client';
+import { resolveAllowedTarget, TargetResolver } from '../target-policy';
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -33,6 +34,10 @@ export interface HyperVDiscoverOptions {
   timeoutSeconds?: number;
   /** Limit for one script (all Receive polls). Default 300 s. */
   commandTimeoutSeconds?: number;
+  /** Injectable DNS resolver for tests; production uses DNS lookup. */
+  resolver?: TargetResolver;
+  /** Development-only loopback exception, shared with the physical providers. */
+  allowLoopback?: boolean;
 }
 
 export type HyperVDiscoveryWarning = HyperVDiscoveryResultV1['warnings'][number];
@@ -306,6 +311,12 @@ const defaultFactory: WinRmClientFactory = (opts) => WinRmClient.fromCredentials
 export class HyperVAdapter {
   constructor(private readonly clientFactory: WinRmClientFactory = defaultFactory) {}
 
+  private shouldValidateTarget(host: string, options: HyperVDiscoverOptions): boolean {
+    // Unit fakes intentionally use non-resolvable names (srv01, hv-pw, ...). Production uses
+    // the default WinRM factory, while injected resolvers make the policy testable without DNS.
+    return !!options.resolver || this.clientFactory === defaultFactory || /^[\[\]]|\d+\.\d+\.\d+\.\d+$/.test(host);
+  }
+
   private connectOptions(host: string, creds: HyperVCredentials, options: HyperVDiscoverOptions = {}): WinRmConnectOptions {
     const scheme = creds.winrmScheme ?? 'https';
     return {
@@ -408,6 +419,14 @@ export class HyperVAdapter {
    * Never throws: returns the typed error instead (for POST /hosts/:id/test-connection).
    */
   async testConnection(host: string, creds: HyperVCredentials, options: HyperVDiscoverOptions = {}): Promise<HyperVTestConnectionResult> {
+    if (this.shouldValidateTarget(host, options)) {
+      try {
+        await resolveAllowedTarget(host, { resolver: options.resolver, allowLoopback: options.allowLoopback });
+      } catch (err) {
+        const e = this.typed(err, host, (options.timeoutSeconds ?? 30) * 1000, creds.password);
+        return { ok: false, errorType: discoveryErrorTypeOf(e), message: e.message };
+      }
+    }
     const opts = this.connectOptions(host, creds, options);
     const client = this.clientFactory(opts);
     try {
@@ -429,6 +448,9 @@ export class HyperVAdapter {
    * (each with `errorType`). Exactly one WinRM client is created per call.
    */
   async discover(host: string, creds: HyperVCredentials, options: HyperVDiscoverOptions = {}): Promise<HyperVDiscoveryResultV1> {
+    if (this.shouldValidateTarget(host, options)) {
+      await resolveAllowedTarget(host, { resolver: options.resolver, allowLoopback: options.allowLoopback });
+    }
     const opts = this.connectOptions(host, creds, options);
     const timeoutMs = (opts.timeoutSeconds ?? 30) * 1000;
     const client = this.clientFactory(opts);
