@@ -5,6 +5,7 @@ import { ValidationController } from './validation.controller';
 import { ValidationService } from './validation.service';
 import { ValidationProcessor } from './validation.processor';
 import { MigrationValidationEntity } from './entities/migration-validation.entity';
+import { ValidationProbeRegistry } from './probes/validation-probe.registry';
 
 @Module({
   imports: [
@@ -12,6 +13,6 @@ import { MigrationValidationEntity } from './entities/migration-validation.entit
     BullModule.registerQueue({ name: 'validation-jobs' }),
   ],
   controllers: [ValidationController],
-  providers: [ValidationService, ValidationProcessor],
+  providers: [ValidationService, ValidationProcessor, ValidationProbeRegistry],
 })
 export class ValidationModule {}

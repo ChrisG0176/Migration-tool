@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { MetricsService } from '@pwt-ms/metrics';
 import { ValidationProcessor } from '../src/validation/validation.processor';
 import { MigrationValidationEntity } from '../src/validation/entities/migration-validation.entity';
+import { ValidationProbeRegistry } from '../src/validation/probes/validation-probe.registry';
 
 const mockRepo = {
   findOne: jest.fn(),
@@ -66,6 +67,17 @@ describe('ValidationProcessor', () => {
     const result = await processor.handleRunCheck(makeJob('val-2') as any);
     expect(result.status).toBe('failed');
     expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('validation-jobs', 'failed', expect.any(Number), 'check_failed');
+  });
+
+  it('accepts a registered probe result only when it carries evidence', async () => {
+    const registry = new ValidationProbeRegistry();
+    registry.register('connectivity', async () => ({ status: 'passed', result: 'reachable', evidence: { observed: true }, actualValue: '200 OK' }));
+    const guarded = new ValidationProcessor(mockRepo as never, mockMetrics as never, registry);
+    mockRepo.findOne.mockResolvedValue({ id: 'val-registered', validationType: 'connectivity', description: 'Reach target', status: 'running' });
+    mockRepo.save.mockImplementation(async (v) => v);
+
+    await expect(guarded.handleRunCheck(makeJob('val-registered') as any)).resolves.toMatchObject({ status: 'passed' });
+    expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'passed', actualValue: '200 OK', evidence: expect.objectContaining({ observed: true }) }));
   });
 
   describe('onFailed()', () => {

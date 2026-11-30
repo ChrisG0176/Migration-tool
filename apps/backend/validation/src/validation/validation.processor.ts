@@ -1,11 +1,12 @@
 import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
-import { Logger } from '@nestjs/common';
+import { Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bull';
 import { MetricsService } from '@pwt-ms/metrics';
 import { MigrationValidationEntity } from './entities/migration-validation.entity';
 import type { ValidationStatus } from '@pwt-ms/types';
+import { ValidationProbeRegistry } from './probes/validation-probe.registry';
 
 interface RunCheckJobData {
   validationId: string;
@@ -19,6 +20,7 @@ export class ValidationProcessor {
     @InjectRepository(MigrationValidationEntity)
     private readonly validationRepo: Repository<MigrationValidationEntity>,
     private readonly metrics: MetricsService,
+    @Optional() private readonly probes?: ValidationProbeRegistry,
   ) {}
 
   @Process('run-check')
@@ -32,17 +34,25 @@ export class ValidationProcessor {
     const started = Date.now();
     await job.progress(25);
 
-    const status = await this.executeCheck(validation);
+    const probeResult = validation.description?.trim()
+      ? await (this.probes?.run(validation) ?? new ValidationProbeRegistry().run(validation))
+      : { status: 'failed' as const, result: `Check failed: ${validation.description}`, evidence: { reason: 'empty-description' } };
+    const status = probeResult.status === 'passed' && Object.keys(probeResult.evidence).length === 0
+      ? 'failed'
+      : probeResult.status;
     const durationMs = Date.now() - started;
 
     validation.status = status;
-    validation.result = this.describeResult(validation, status);
+    validation.result = status === 'failed' && probeResult.status === 'passed'
+      ? 'Check failed: probe returned passed without evidence.'
+      : probeResult.result;
     validation.evidence = {
-      probeImplemented: false,
+      ...probeResult.evidence,
       validationType: validation.validationType,
       observedStatus: status,
       recordedAt: new Date().toISOString(),
     };
+    validation.actualValue = probeResult.actualValue;
     validation.runAt = new Date();
     validation.durationMs = durationMs;
     await this.validationRepo.save(validation);
@@ -80,27 +90,4 @@ export class ValidationProcessor {
     this.logger.warn(`Validation job ${job.id} (validationId=${job.data?.validationId}) stalled and will be retried by Bull`);
   }
 
-  private async executeCheck(validation: MigrationValidationEntity): Promise<ValidationStatus> {
-    if (!validation.description?.trim()) {
-      return 'failed';
-    }
-
-    // No real probe (ping, DNS lookup, service health, storage, Hyper-V state)
-    // is implemented for any validation type yet. This previously returned
-    // 'passed' for every type without probing anything, so the UI showed green
-    // checks for validations that never ran. Until a probe exists for a type,
-    // report it honestly as 'skipped' (not performed) — never 'passed'.
-    return 'skipped';
-  }
-
-  private describeResult(validation: MigrationValidationEntity, status: ValidationStatus): string {
-    switch (status) {
-      case 'passed':
-        return `Check passed: ${validation.description}`;
-      case 'skipped':
-        return `Not performed: no automated probe is implemented for validation type '${validation.validationType}'. Verify manually.`;
-      default:
-        return `Check failed: ${validation.description}`;
-    }
-  }
 }
