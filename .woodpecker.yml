@@ -1,0 +1,172 @@
+kind: pipeline
+type: docker
+name: migration-suite
+
+clone:
+  depth: 50
+
+services:
+  - name: postgres
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pwt-migration_test
+      POSTGRES_PASSWORD: pwt-migration_test
+      POSTGRES_DB: pwt-migration_test
+  - name: redis
+    image: redis:7-alpine
+
+steps:
+  - name: lint-and-typecheck
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npm run lint
+      - npm run migrate:validate
+      - npx turbo build --filter=./packages/*
+      - |
+        for svc in apps/backend/*/; do
+          echo "Type-checking $svc"
+          npx tsc --noEmit -p "$svc/tsconfig.json"
+        done
+      - cd apps/frontend/web && npx tsc --noEmit
+    when:
+      event: [push, pull_request, manual]
+      branch: [main, develop]
+
+  - name: unit-tests
+    image: node:22-bookworm
+    environment:
+      CI: 'true'
+      PWT_MS_INTERNAL_AUTH_SECRET:
+        from_secret: pwt_ms_internal_auth_secret
+    commands:
+      - npm ci
+      - npx turbo build --filter=./packages/*
+      - node test/setup/check-guard-wiring.js
+      - npx turbo run test:cov
+    depends_on: [lint-and-typecheck]
+    when:
+      event: [push, pull_request, manual]
+      branch: [main, develop]
+
+  - name: integration-tests
+    image: node:22-bookworm
+    environment:
+      CI: 'true'
+      DATABASE_URL: postgresql://pwt-migration_test:pwt-migration_test@postgres:5432/pwt-migration_test
+      REDIS_URL: redis://redis:6379
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_PORT: '5432'
+      PWT_MS_DB_USER: pwt-migration_test
+      PWT_MS_DB_PASS: pwt-migration_test
+      PWT_MS_DB_NAME: pwt-migration_test
+      PWT_MS_REDIS_URL: redis://redis:6379/0
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+      PWT_MS_INTERNAL_AUTH_SECRET:
+        from_secret: pwt_ms_internal_auth_secret
+    commands:
+      - npm ci
+      - npx turbo build --filter=./packages/*
+      - npx jest --config jest.integration.config.js --runInBand
+    depends_on: [lint-and-typecheck]
+    when:
+      event: [push, pull_request, manual]
+      branch: [main, develop]
+
+  - name: migration-validation
+    image: node:22-bookworm
+    environment:
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_PORT: '5432'
+      PWT_MS_DB_USER: pwt-migration_test
+      PWT_MS_DB_PASS: pwt-migration_test
+      PWT_MS_DB_NAME: pwt-migration_test
+      PWT_MS_INTERNAL_AUTH_SECRET:
+        from_secret: pwt_ms_internal_auth_secret
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+    commands:
+      - npm ci
+      - npx turbo build --filter=./packages/*
+      - npx turbo build --filter=./apps/backend/*
+      - npm run migrate:all
+    depends_on: [lint-and-typecheck]
+    when:
+      event: [push, pull_request, manual]
+      branch: [main, develop]
+
+  - name: rollback-validation
+    image: node:22-bookworm
+    environment:
+      CI: 'true'
+      PWT_MS_DB_HOST: postgres
+      PWT_MS_DB_PORT: '5432'
+      PWT_MS_DB_USER: pwt-migration_test
+      PWT_MS_DB_PASS: pwt-migration_test
+      PWT_MS_DB_NAME: pwt-migration_test
+      PWT_MS_INTERNAL_AUTH_SECRET:
+        from_secret: pwt_ms_internal_auth_secret
+      PWT_MS_KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs
+      PWT_MS_KEYCLOAK_ISSUER: http://keycloak:8080/realms/pwt-migration
+    commands:
+      - npm ci
+      - npx turbo build --filter=./packages/*
+      - npx turbo build --filter=./apps/backend/*
+      - npm run migrate:all
+      - node scripts/verify-rollback.mjs
+    depends_on: [lint-and-typecheck]
+    when:
+      event: [push, pull_request, manual]
+      branch: [main, develop]
+
+  - name: security-scan
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npm audit --audit-level=critical
+      - npx --yes @cyclonedx/cyclonedx-npm --output-file sbom.cdx.json --output-format json --ignore-npm-errors
+    depends_on: [unit-tests]
+    when:
+      event: [push, pull_request, manual]
+      branch: [main, develop]
+
+  - name: build-all
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npx turbo run build --filter=!@pwt-ms/desktop
+    depends_on:
+      [unit-tests, integration-tests, migration-validation, rollback-validation, security-scan]
+    when:
+      event: [push, pull_request, manual]
+      branch: [main, develop]
+
+  # Production is intentionally opt-in. Configure DEPLOY_PRODUCTION as a
+  # protected Woodpecker repository variable/secret and invoke a manual build.
+  # The SSH and database settings must be provisioned in Woodpecker first.
+  - name: deploy-production
+    image: appleboy/drone-ssh
+    settings:
+      host:
+        from_secret: prod_host
+      username:
+        from_secret: prod_user
+      key:
+        from_secret: prod_ssh_key
+      script:
+        - test "${DEPLOY_PRODUCTION:-false}" = "true"
+        - cd /opt/prowintech-migration-suite
+        - export IMAGE_TAG="${IMAGE_TAG}"
+        - docker compose -f docker-compose.prod.yml pull
+        - npm run migrate:all
+        - docker compose -f docker-compose.prod.yml up -d --remove-orphans
+    environment:
+      DEPLOY_PRODUCTION:
+        from_secret: deploy_production
+      IMAGE_TAG:
+        from_secret: production_image_tag
+    depends_on: [build-all]
+    when:
+      event: manual
+      branch: main
