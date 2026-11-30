@@ -73,7 +73,7 @@ describe('LinuxInventoryAdapter mapping (synthetic fixtures)', () => {
     );
     expect(vol(r, '/dev/mapper/rhel-root')).toEqual({
       id: '/dev/mapper/rhel-root', kind: 'lvm-lv', mountPoints: ['/'], driveLetter: null, label: null, fileSystem: 'xfs',
-      sizeBytes: 75161927680, freeBytes: 75125227520 - 10737418240, encryption: 'none', diskKeys: [nvme.key],
+      sizeBytes: 75161927680, freeBytes: 75125227520 - 10737418240, encryption: 'none', bitlockerProtectionStatus: null, diskKeys: [nvme.key],
     });
     expect(vol(r, '/dev/mapper/rhel-swap')).toMatchObject({ mountPoints: [], fileSystem: 'swap', freeBytes: null });
     expect(vol(r, '/dev/mapper/data-pgdata').diskKeys).toEqual([sas.key]);
