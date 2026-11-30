@@ -55,5 +55,5 @@ export class ValidationController {
   updateResult(
     @Param('id') id: string,
     @Body() body: UpdateResultDto,
-  ) { return this.service.updateResult(id, body.status, body.result, body.actualValue, body.durationMs); }
+  ) { return this.service.updateResult(id, body.status, body.result, body.actualValue, body.durationMs, body.evidence); }
 }

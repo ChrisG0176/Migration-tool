@@ -135,10 +135,16 @@ describe('ValidationService', () => {
       const entity = mockEntity({ status: 'running' });
       mockRepo.findOne.mockResolvedValueOnce(entity);
       mockRepo.save.mockImplementation(async (e: unknown) => e);
-      const result = await service.updateResult('vc-1', 'passed', 'All checks OK', '100ms', 350);
+      const result = await service.updateResult('vc-1', 'passed', 'All checks OK', '100ms', 350, { probe: 'tcp', observed: true });
       expect(result.status).toBe('passed');
       expect(result.result).toBe('All checks OK');
       expect(result.durationMs).toBe(350);
+      expect(result.evidence).toEqual({ probe: 'tcp', observed: true });
+    });
+
+    it('rejects a passed result without evidence', async () => {
+      mockRepo.findOne.mockResolvedValueOnce(mockEntity({ status: 'running' }));
+      await expect(service.updateResult('vc-1', 'passed', 'All checks OK')).rejects.toThrow(/requires evidence/);
     });
 
     it('updates without optional actualValue and durationMs', async () => {

@@ -35,6 +35,9 @@ export class MigrationValidationEntity {
   @Column({ type: 'text', nullable: true })
   actualValue?: string;
 
+  @Column({ type: 'jsonb', nullable: true })
+  evidence?: Record<string, unknown>;
+
   @Column({ type: 'timestamptz', nullable: true })
   runAt?: Date;
 

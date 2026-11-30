@@ -1,5 +1,5 @@
 // ProWinTech Migration Suite — validation service — update validation result DTO
-import { IsIn, IsString, IsOptional, IsInt, Min } from 'class-validator';
+import { IsIn, IsString, IsOptional, IsInt, Min, IsObject } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { ValidationStatus } from '@pwt-ms/types';
 
@@ -15,4 +15,6 @@ export class UpdateResultDto {
   @ApiPropertyOptional() @IsOptional() @IsString() actualValue?: string;
 
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) durationMs?: number;
+
+  @ApiPropertyOptional({ type: Object }) @IsOptional() @IsObject() evidence?: Record<string, unknown>;
 }

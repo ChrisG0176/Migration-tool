@@ -1,5 +1,5 @@
 // ProWinTech Migration Suite — validation service — business logic
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -65,13 +65,18 @@ export class ValidationService {
     result: string,
     actualValue?: string,
     durationMs?: number,
+    evidence?: Record<string, unknown>,
   ): Promise<MigrationValidationEntity> {
     const validation = await this.findOne(id);
+    if (status === 'passed' && (!evidence || Object.keys(evidence).length === 0)) {
+      throw new BadRequestException('A passed validation requires evidence');
+    }
     validation.status = status;
     validation.result = result;
     validation.actualValue = actualValue;
     validation.runAt = new Date();
     validation.durationMs = durationMs;
+    validation.evidence = evidence;
     return this.validationRepo.save(validation);
   }
 

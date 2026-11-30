@@ -37,6 +37,12 @@ export class ValidationProcessor {
 
     validation.status = status;
     validation.result = this.describeResult(validation, status);
+    validation.evidence = {
+      probeImplemented: false,
+      validationType: validation.validationType,
+      observedStatus: status,
+      recordedAt: new Date().toISOString(),
+    };
     validation.runAt = new Date();
     validation.durationMs = durationMs;
     await this.validationRepo.save(validation);
