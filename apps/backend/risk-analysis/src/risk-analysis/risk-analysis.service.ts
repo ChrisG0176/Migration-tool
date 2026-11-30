@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { RiskAssessmentEntity } from './entities/risk-assessment.entity';
+import { AssessmentFindingEntity } from './entities/assessment-finding.entity';
 import { AiAdapterFactory } from '@pwt-ms/ai-adapters';
 import type { MigrationRiskAnalysisParams } from '@pwt-ms/ai-adapters';
 import type { RiskFactor, RiskLevel } from '@pwt-ms/types';
@@ -16,6 +17,8 @@ export class RiskAnalysisService {
     @InjectRepository(RiskAssessmentEntity)
     private readonly repo: Repository<RiskAssessmentEntity>,
     private readonly config: ConfigService,
+    @InjectRepository(AssessmentFindingEntity)
+    private readonly findingsRepo: Repository<AssessmentFindingEntity>,
   ) {}
 
   /**
@@ -48,7 +51,22 @@ export class RiskAnalysisService {
       estimatedDowntimeMinutes: params.estimatedDowntimeMinutes,
       generatedBy: 'deterministic-rules',
     });
-    return this.repo.save(entity);
+    const saved = await this.repo.save(entity);
+    if (this.findingsRepo && saved.id) {
+      await this.findingsRepo.save(factors.map((factor) => ({
+        assessmentId: saved.id,
+        ruleId: factor.id,
+        ruleVersion: 1,
+        result: factor.level === 'critical' || factor.level === 'high' ? 'fail' : 'warn',
+        severity: factor.level === 'critical' ? 'blocker' : factor.level === 'high' ? 'warning' : 'info',
+        title: factor.title,
+        explanation: factor.description,
+        evidence: { likelihood: factor.likelihood, impact: factor.impact, score: factor.score },
+        correctiveActions: factor.mitigations,
+        ref: null,
+      })));
+    }
+    return saved;
   }
 
   async analyzeRisk(

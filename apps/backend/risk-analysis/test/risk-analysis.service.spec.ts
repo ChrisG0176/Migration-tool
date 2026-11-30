@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { AiAdapterFactory } from '@pwt-ms/ai-adapters';
 import { RiskAnalysisService } from '../src/risk-analysis/risk-analysis.service';
 import { RiskAssessmentEntity } from '../src/risk-analysis/entities/risk-assessment.entity';
+import { AssessmentFindingEntity } from '../src/risk-analysis/entities/assessment-finding.entity';
 
 const mockRepo = {
   create: jest.fn((v: unknown) => v),
@@ -16,6 +17,7 @@ const mockRepo = {
   find: jest.fn(() => Promise.resolve([])),
   findOne: jest.fn(() => Promise.resolve(null)),
 };
+const mockFindingsRepo = { save: jest.fn((value: unknown) => Promise.resolve(value)) };
 
 const mockConfig = {
   get: jest.fn((key: string) => {
@@ -33,6 +35,7 @@ describe('RiskAnalysisService', () => {
       providers: [
         RiskAnalysisService,
         { provide: getRepositoryToken(RiskAssessmentEntity), useValue: mockRepo },
+        { provide: getRepositoryToken(AssessmentFindingEntity), useValue: mockFindingsRepo },
         { provide: ConfigService, useValue: mockConfig },
       ],
     }).compile();
@@ -117,7 +120,9 @@ describe('RiskAnalysisService', () => {
   describe('assessDeterministically', () => {
     it('scores migration facts without invoking an AI provider', async () => {
       mockRepo.create.mockImplementation((value: unknown) => value);
-      mockRepo.save.mockImplementation((value: unknown) => Promise.resolve(value as { id: string; createdAt: Date }));
+      mockRepo.save.mockImplementationOnce((value: unknown) => Promise.resolve({
+        ...(value as object), id: 'risk-1', createdAt: new Date(),
+      } as RiskAssessmentEntity));
       const result = await service.assessDeterministically('proj-1', {
         projectName: 'Production', scenario: 'server-migration', subScenario: 'physical-to-hyperv',
         assets: [{ hostname: 'app-1', assetType: 'server', roles: ['web'], criticality: 'high' }],
@@ -129,6 +134,9 @@ describe('RiskAnalysisService', () => {
       expect(result.overallLevel).toBe('critical');
       expect(result.generatedBy).toBe('deterministic-rules');
       expect(result.factors[0].id).toBe('traffic.production');
+      expect(mockFindingsRepo.save).toHaveBeenCalledWith(expect.arrayContaining([
+        expect.objectContaining({ assessmentId: 'risk-1', ruleId: 'traffic.production', result: 'fail' }),
+      ]));
       expect(AiAdapterFactory.create).not.toHaveBeenCalled();
     });
 

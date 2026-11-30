@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { RiskAssessmentEntity } from './risk-analysis/entities/risk-assessment.entity';
+import { AssessmentFindingEntity } from './risk-analysis/entities/assessment-finding.entity';
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
@@ -9,7 +10,7 @@ export const AppDataSource = new DataSource({
   database: process.env.PWT_MS_DB_NAME ?? 'pwt-migration',
   username: process.env.PWT_MS_DB_USER ?? 'pwt-migration',
   password: process.env.PWT_MS_DB_PASS ?? '',
-  entities: [RiskAssessmentEntity],
+  entities: [RiskAssessmentEntity, AssessmentFindingEntity],
   migrations: ['src/migrations/**/*.ts'],
   migrationsTableName: 'typeorm_migrations_risk_analysis',
   synchronize: false,

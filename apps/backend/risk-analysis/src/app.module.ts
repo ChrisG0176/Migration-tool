@@ -10,6 +10,7 @@ import { NfThrottlerModule } from '@pwt-ms/throttler';
 import { InternalAuthModule } from '@pwt-ms/internal-auth';
 import { RiskAnalysisModule } from './risk-analysis/risk-analysis.module';
 import { RiskAssessmentEntity } from './risk-analysis/entities/risk-assessment.entity';
+import { AssessmentFindingEntity } from './risk-analysis/entities/assessment-finding.entity';
 
 const EnvSchema = z.object({
   PWT_MS_DB_HOST: z.string(), PWT_MS_DB_PORT: z.coerce.number().default(5432),
@@ -38,7 +39,7 @@ const EnvSchema = z.object({
         type: 'postgres',
         host: cs.get('PWT_MS_DB_HOST'), port: cs.get<number>('PWT_MS_DB_PORT'),
         database: cs.get('PWT_MS_DB_NAME'), username: cs.get('PWT_MS_DB_USER'), password: cs.get('PWT_MS_DB_PASS'),
-        entities: [RiskAssessmentEntity], synchronize: false,
+        entities: [RiskAssessmentEntity, AssessmentFindingEntity], synchronize: false,
         ssl: cs.get('PWT_MS_DB_SSL') === 'true' ? { rejectUnauthorized: cs.get('PWT_MS_DB_SSL_REJECT_UNAUTHORIZED') !== 'false' } : false,
         extra: { max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 },
         retryAttempts: 10,

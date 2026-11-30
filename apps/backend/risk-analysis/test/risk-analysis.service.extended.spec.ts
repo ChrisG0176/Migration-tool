@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { AiAdapterFactory } from '@pwt-ms/ai-adapters';
 import { RiskAnalysisService } from '../src/risk-analysis/risk-analysis.service';
 import { RiskAssessmentEntity } from '../src/risk-analysis/entities/risk-assessment.entity';
+import { AssessmentFindingEntity } from '../src/risk-analysis/entities/assessment-finding.entity';
 
 const mockRepo = {
   create: jest.fn(),
@@ -17,6 +18,7 @@ const mockRepo = {
   find: jest.fn(),
   findOne: jest.fn(),
 };
+const mockFindingsRepo = { save: jest.fn((value: unknown) => Promise.resolve(value)) };
 
 const mockConfig = {
   get: jest.fn((key: string) => {
@@ -37,6 +39,7 @@ describe('RiskAnalysisService (extended)', () => {
       providers: [
         RiskAnalysisService,
         { provide: getRepositoryToken(RiskAssessmentEntity), useValue: mockRepo },
+        { provide: getRepositoryToken(AssessmentFindingEntity), useValue: mockFindingsRepo },
         { provide: ConfigService, useValue: mockConfig },
       ],
     }).compile();
