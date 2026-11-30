@@ -53,6 +53,7 @@ export class HyperVMigrationService {
 
   async executePlan(planId: string): Promise<{ jobId: string }> {
     const plan = await this.findOne(planId);
+    await this.requireCurrentApproval(plan);
     // See standalone-migration.service.ts#executePlan for the rationale: a
     // duplicate/retried request must not enqueue a second job against a plan
     // that is already running.
@@ -75,10 +76,22 @@ export class HyperVMigrationService {
     if (role !== 'admin') throw new ConflictException('Only an admin can approve a migration plan');
     const plan = await this.findOne(planId);
     if (!this.approvalRepo) throw new Error('Plan approval repository is not configured');
-    const planHash = hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
+    const planHash = this.planHash(plan);
     const approval = await this.approvalRepo.save({ planId, approverId, role, approvedAt: new Date(), planHash });
     await this.recordEvent(planId, plan.status, plan.status, 'plan-approved');
     return approval;
+  }
+
+  private async requireCurrentApproval(plan: HyperVMigrationPlanEntity): Promise<void> {
+    if (!this.approvalRepo) return;
+    const approval = await this.approvalRepo.findOne({ where: { planId: plan.id }, order: { approvedAt: 'DESC' } });
+    if (!approval || approval.planHash !== this.planHash(plan)) {
+      throw new ConflictException(`Plan ${plan.id} requires a current administrator approval`);
+    }
+  }
+
+  private planHash(plan: HyperVMigrationPlanEntity): string {
+    return hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
   }
 
   private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string): Promise<void> {

@@ -5,6 +5,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { getQueueToken } from '@nestjs/bull';
 import { NotFoundException, ConflictException } from '@nestjs/common';
 import { HyperVMigrationService } from '../src/hyperv-migration/hyperv-migration.service';
+import { hashPlan } from '@pwt-ms/migration-engine';
 import { HyperVMigrationPlanEntity } from '../src/hyperv-migration/entities/hyperv-migration-plan.entity';
 import { CreateHyperVPlanDto } from '../src/hyperv-migration/dto/create-hyperv-plan.dto';
 
@@ -318,6 +319,26 @@ describe('HyperVMigrationService', () => {
       await expect(service.executePlan('plan-1')).rejects.toThrow(ConflictException);
       expect(mockRepo.save).not.toHaveBeenCalled();
       expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('rejects execution when a configured approval is missing or stale', async () => {
+      const plan = makePlan({ status: 'pending' as any });
+      mockRepo.findOne.mockResolvedValue(plan);
+      const approvalRepo = { findOne: jest.fn().mockResolvedValue(null) };
+      (service as unknown as { approvalRepo: typeof approvalRepo }).approvalRepo = approvalRepo;
+      await expect(service.executePlan('plan-1')).rejects.toThrow(/current administrator approval/);
+      expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('executes with a current approval hash', async () => {
+      const plan = makePlan({ status: 'pending' as any });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockResolvedValue(plan);
+      const planHash = hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
+      const approvalRepo = { findOne: jest.fn().mockResolvedValue({ planId: plan.id, planHash, approvedAt: new Date() }) };
+      (service as unknown as { approvalRepo: typeof approvalRepo }).approvalRepo = approvalRepo;
+      await service.executePlan('plan-1');
+      expect(mockQueue.add).toHaveBeenCalled();
     });
   });
 

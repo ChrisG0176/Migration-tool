@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { getQueueToken } from '@nestjs/bull';
 import { NotFoundException, ConflictException } from '@nestjs/common';
 import { StandaloneMigrationService } from '../src/standalone-migration/standalone-migration.service';
+import { hashPlan } from '@pwt-ms/migration-engine';
 import { CreateStandalonePlanDto } from '../src/standalone-migration/dto/create-standalone-plan.dto';
 import { StandaloneMigrationPlanEntity } from '../src/standalone-migration/entities/standalone-migration-plan.entity';
 
@@ -350,6 +351,26 @@ describe('StandaloneMigrationService', () => {
       await expect(service.executePlan('plan-1')).rejects.toThrow(ConflictException);
       expect(mockRepo.save).not.toHaveBeenCalled();
       expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('rejects execution when a configured approval is missing', async () => {
+      const plan = makePlan({ status: 'pending' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      const approvalRepo = { findOne: jest.fn().mockResolvedValue(null) };
+      (service as unknown as { approvalRepo: typeof approvalRepo }).approvalRepo = approvalRepo;
+      await expect(service.executePlan('plan-1')).rejects.toThrow(/current administrator approval/);
+      expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('executes when the stored approval hash matches the plan', async () => {
+      const plan = makePlan({ status: 'pending' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockResolvedValue(plan);
+      const planHash = hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceServerId: plan.sourceServerId, targetType: plan.targetType, targetSpec: plan.targetSpec, rolesToMigrate: plan.rolesToMigrate, applicationsToMigrate: plan.applicationsToMigrate, networkMapping: plan.networkMapping });
+      const approvalRepo = { findOne: jest.fn().mockResolvedValue({ planId: plan.id, planHash, approvedAt: new Date() }) };
+      (service as unknown as { approvalRepo: typeof approvalRepo }).approvalRepo = approvalRepo;
+      await service.executePlan('plan-1');
+      expect(mockQueue.add).toHaveBeenCalled();
     });
   });
 

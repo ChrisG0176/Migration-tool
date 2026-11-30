@@ -64,6 +64,7 @@ export class StandaloneMigrationService {
 
   async executePlan(planId: string): Promise<{ jobId: string }> {
     const plan = await this.findOne(planId);
+    await this.requireCurrentApproval(plan);
     // Without this check, a double-click, a retried request from a flaky
     // client, or two browser tabs each calling execute in quick succession
     // would enqueue two independent jobs against the same plan — both
@@ -89,10 +90,22 @@ export class StandaloneMigrationService {
     if (role !== 'admin') throw new ConflictException('Only an admin can approve a migration plan');
     const plan = await this.findOne(planId);
     if (!this.approvalRepo) throw new Error('Plan approval repository is not configured');
-    const planHash = hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceServerId: plan.sourceServerId, targetType: plan.targetType, targetSpec: plan.targetSpec, rolesToMigrate: plan.rolesToMigrate, applicationsToMigrate: plan.applicationsToMigrate, networkMapping: plan.networkMapping });
+    const planHash = this.planHash(plan);
     const approval = await this.approvalRepo.save({ planId, approverId, role, approvedAt: new Date(), planHash });
     await this.recordEvent(planId, plan.status, plan.status, 'plan-approved');
     return approval;
+  }
+
+  private async requireCurrentApproval(plan: StandaloneMigrationPlanEntity): Promise<void> {
+    if (!this.approvalRepo) return;
+    const approval = await this.approvalRepo.findOne({ where: { planId: plan.id }, order: { approvedAt: 'DESC' } });
+    if (!approval || approval.planHash !== this.planHash(plan)) {
+      throw new ConflictException(`Plan ${plan.id} requires a current administrator approval`);
+    }
+  }
+
+  private planHash(plan: StandaloneMigrationPlanEntity): string {
+    return hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceServerId: plan.sourceServerId, targetType: plan.targetType, targetSpec: plan.targetSpec, rolesToMigrate: plan.rolesToMigrate, applicationsToMigrate: plan.applicationsToMigrate, networkMapping: plan.networkMapping });
   }
 
   async getJobStatus(jobId: string): Promise<JobStatusResult> {
