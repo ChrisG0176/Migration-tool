@@ -9,7 +9,7 @@ import { CreateStandalonePlanDto } from './dto/create-standalone-plan.dto';
 import type { MigrationPhaseStatus, RollbackStep } from '@pwt-ms/types';
 import { PlanEventEntity } from './entities/plan-event.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
-import { hashPlan } from '@pwt-ms/migration-engine';
+import { hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -28,6 +28,7 @@ export interface JobStatusResult {
 @Injectable()
 export class StandaloneMigrationService {
   private readonly logger = new Logger(StandaloneMigrationService.name);
+  private readonly engine = new MigrationEngine();
 
   constructor(
     @InjectRepository(StandaloneMigrationPlanEntity)
@@ -65,6 +66,9 @@ export class StandaloneMigrationService {
   async executePlan(planId: string): Promise<{ jobId: string }> {
     const plan = await this.findOne(planId);
     await this.requireCurrentApproval(plan);
+    if (plan.engineState && plan.engineState !== 'approved') {
+      throw new ConflictException(`Plan ${planId} is not approved for execution (state=${plan.engineState})`);
+    }
     // Without this check, a double-click, a retried request from a flaky
     // client, or two browser tabs each calling execute in quick succession
     // would enqueue two independent jobs against the same plan — both
@@ -75,6 +79,7 @@ export class StandaloneMigrationService {
       throw new ConflictException(`Plan ${planId} is already executing`);
     }
     plan.status = 'in-progress';
+    if (plan.engineState) plan.engineState = this.engine.transition(this.enginePlan(plan), 'executing').state;
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, 'pending', 'in-progress', 'execution-requested');
     const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1, ...JOB_RETENTION });
@@ -91,7 +96,10 @@ export class StandaloneMigrationService {
     const plan = await this.findOne(planId);
     if (!this.approvalRepo) throw new Error('Plan approval repository is not configured');
     const planHash = this.planHash(plan);
+    const approved = this.engine.approve(this.enginePlan(plan, planHash), approverId, role);
+    plan.engineState = approved.state;
     const approval = await this.approvalRepo.save({ planId, approverId, role, approvedAt: new Date(), planHash });
+    await this.planRepo.save(plan);
     await this.recordEvent(planId, plan.status, plan.status, 'plan-approved');
     return approval;
   }
@@ -106,6 +114,10 @@ export class StandaloneMigrationService {
 
   private planHash(plan: StandaloneMigrationPlanEntity): string {
     return hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceServerId: plan.sourceServerId, targetType: plan.targetType, targetSpec: plan.targetSpec, rolesToMigrate: plan.rolesToMigrate, applicationsToMigrate: plan.applicationsToMigrate, networkMapping: plan.networkMapping });
+  }
+
+  private enginePlan(plan: StandaloneMigrationPlanEntity, planHash = this.planHash(plan)) {
+    return { id: plan.id, state: (plan.engineState ?? 'awaiting-approval') as PlanState, planHash, approval: null, steps: [], validationEvidence: [] };
   }
 
   async getJobStatus(jobId: string): Promise<JobStatusResult> {

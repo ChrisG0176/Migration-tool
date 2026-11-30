@@ -4,6 +4,8 @@ export class AddEnginePersistence1796048400000 implements MigrationInterface {
   name = 'AddEnginePersistence1796048400000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`ALTER TABLE "standalone_migration_plans" ADD COLUMN "engineState" VARCHAR NOT NULL DEFAULT 'awaiting-approval'`);
+    await queryRunner.query(`CREATE INDEX "IDX_standalone_migration_plans_engineState" ON "standalone_migration_plans" ("engineState")`);
     await queryRunner.query(`
       CREATE TABLE "standalone_migration_steps" (
         "id" UUID NOT NULL DEFAULT uuid_generate_v4(),
@@ -55,5 +57,7 @@ export class AddEnginePersistence1796048400000 implements MigrationInterface {
     await queryRunner.query(`DROP TABLE "standalone_plan_events"`);
     await queryRunner.query(`DROP TABLE "standalone_plan_approvals"`);
     await queryRunner.query(`DROP TABLE "standalone_migration_steps"`);
+    await queryRunner.query(`DROP INDEX "IDX_standalone_migration_plans_engineState"`);
+    await queryRunner.query(`ALTER TABLE "standalone_migration_plans" DROP COLUMN "engineState"`);
   }
 }

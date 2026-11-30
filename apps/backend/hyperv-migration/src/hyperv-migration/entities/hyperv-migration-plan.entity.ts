@@ -3,6 +3,7 @@ import {
   CreateDateColumn, UpdateDateColumn, Index,
 } from 'typeorm';
 import type { HyperVMigrationMethod, MigrationPhaseStatus, StorageMapping, NetworkMapping, RollbackStep } from '@pwt-ms/types';
+import type { PlanState } from '@pwt-ms/migration-engine';
 
 @Entity('hyperv_migration_plans')
 export class HyperVMigrationPlanEntity {
@@ -46,6 +47,10 @@ export class HyperVMigrationPlanEntity {
   @Index()
   @Column({ default: 'pending' })
   status!: MigrationPhaseStatus;
+
+  @Index()
+  @Column({ default: 'awaiting-approval' })
+  engineState!: PlanState;
 
   @CreateDateColumn()
   createdAt!: Date;

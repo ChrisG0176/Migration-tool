@@ -8,7 +8,7 @@ import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.enti
 import { CreateHyperVPlanDto } from './dto/create-hyperv-plan.dto';
 import { PlanEventEntity } from './entities/plan-event.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
-import { hashPlan } from '@pwt-ms/migration-engine';
+import { hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -19,6 +19,7 @@ export const JOB_RETENTION = {
 @Injectable()
 export class HyperVMigrationService {
   private readonly logger = new Logger(HyperVMigrationService.name);
+  private readonly engine = new MigrationEngine();
 
   constructor(
     @InjectRepository(HyperVMigrationPlanEntity)
@@ -54,6 +55,9 @@ export class HyperVMigrationService {
   async executePlan(planId: string): Promise<{ jobId: string }> {
     const plan = await this.findOne(planId);
     await this.requireCurrentApproval(plan);
+    if (plan.engineState && plan.engineState !== 'approved') {
+      throw new ConflictException(`Plan ${planId} is not approved for execution (state=${plan.engineState})`);
+    }
     // See standalone-migration.service.ts#executePlan for the rationale: a
     // duplicate/retried request must not enqueue a second job against a plan
     // that is already running.
@@ -61,6 +65,7 @@ export class HyperVMigrationService {
       throw new ConflictException(`Plan ${planId} is already executing`);
     }
     plan.status = 'in-progress';
+    if (plan.engineState) plan.engineState = this.engine.transition(this.enginePlan(plan), 'executing').state;
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, 'pending', 'in-progress', 'execution-requested');
     const job = await this.migrationQueue.add('execute-plan', { planId }, {
@@ -77,7 +82,10 @@ export class HyperVMigrationService {
     const plan = await this.findOne(planId);
     if (!this.approvalRepo) throw new Error('Plan approval repository is not configured');
     const planHash = this.planHash(plan);
+    const approved = this.engine.approve(this.enginePlan(plan, planHash), approverId, role);
+    if (plan.engineState) plan.engineState = approved.state;
     const approval = await this.approvalRepo.save({ planId, approverId, role, approvedAt: new Date(), planHash });
+    if (plan.engineState) await this.planRepo.save(plan);
     await this.recordEvent(planId, plan.status, plan.status, 'plan-approved');
     return approval;
   }
@@ -88,6 +96,10 @@ export class HyperVMigrationService {
     if (!approval || approval.planHash !== this.planHash(plan)) {
       throw new ConflictException(`Plan ${plan.id} requires a current administrator approval`);
     }
+  }
+
+  private enginePlan(plan: HyperVMigrationPlanEntity, planHash = this.planHash(plan)) {
+    return { id: plan.id, state: (plan.engineState ?? 'awaiting-approval') as PlanState, planHash, approval: null, steps: [], validationEvidence: [] };
   }
 
   private planHash(plan: HyperVMigrationPlanEntity): string {

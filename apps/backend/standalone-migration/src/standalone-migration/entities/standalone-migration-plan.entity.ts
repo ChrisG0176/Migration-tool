@@ -3,6 +3,7 @@ import {
   CreateDateColumn, UpdateDateColumn, Index,
 } from 'typeorm';
 import type { MigrationPhaseStatus, NetworkMapping, RollbackStep, TargetServerSpec } from '@pwt-ms/types';
+import type { PlanState } from '@pwt-ms/migration-engine';
 
 @Entity('standalone_migration_plans')
 export class StandaloneMigrationPlanEntity {
@@ -49,6 +50,10 @@ export class StandaloneMigrationPlanEntity {
   @Index()
   @Column({ default: 'pending' })
   status!: MigrationPhaseStatus;
+
+  @Index()
+  @Column({ type: 'varchar', default: 'awaiting-approval' })
+  engineState!: PlanState;
 
   @CreateDateColumn()
   createdAt!: Date;
