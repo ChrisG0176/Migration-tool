@@ -135,4 +135,4 @@ Justification: M1 acceptance ("data is persisted and displayed", "auth failures 
 | M8-05 | Credential master-key rotation script + runbook | A9 | todo | M0-03 | Rotation drill documented |
 | M8-06 | Automated backups (pg, MinIO, Keycloak) schedule + restore drill | A9 | todo | – | Restore evidence |
 | M8-07 | Deployment docs for Hyper-V prerequisites (WinRM HTTPS, groups, firewall, LM auth), staging share | A1 | todo | M4, M5 | Doc reviewed |
-| M8-08 | `.gitattributes` `*.sh text eol=lf`; fix ESLint typed-rule crash in services | A10 | todo | – | Lint runs in CI for these services |
+| M8-08 | `.gitattributes` `*.sh text eol=lf`; fix ESLint typed-rule crash in services | A10 | **in progress — line-ending policy added and typed lint verified 0 errors / 97 legacy warnings on migration-center** | – | `.gitattributes`, `eslint.config.js`; `npx eslint apps/backend/migration-center/src --no-warn-ignored` completes without the former crash; warning debt remains visible |
