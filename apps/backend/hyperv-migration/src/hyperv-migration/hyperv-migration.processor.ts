@@ -1,10 +1,11 @@
-import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
-import { Logger } from '@nestjs/common';
+import { OnQueueFailed, OnQueueStalled, Process, Processor } from '@nestjs/bull';
+import { Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bull';
 import { MetricsService } from '@pwt-ms/metrics';
 import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.entity';
+import { MigrationStepEntity } from './entities/migration-step.entity';
 
 interface ExecutePlanJobData {
   planId: string;
@@ -18,6 +19,8 @@ export class HyperVMigrationProcessor {
     @InjectRepository(HyperVMigrationPlanEntity)
     private readonly planRepo: Repository<HyperVMigrationPlanEntity>,
     private readonly metrics: MetricsService,
+    @Optional() @InjectRepository(MigrationStepEntity)
+    private readonly stepRepo?: Repository<MigrationStepEntity>,
   ) {}
 
   @Process('execute-plan')
@@ -28,6 +31,7 @@ export class HyperVMigrationProcessor {
     if (!plan) throw new Error(`Hyper-V migration plan ${planId} not found`);
 
     try {
+      await this.markStep(planId, 'running', 1, null, null);
       await job.progress(0);
       await this.stepPreValidate(plan);
       await job.progress(25);
@@ -40,6 +44,7 @@ export class HyperVMigrationProcessor {
 
       plan.status = 'completed';
       await this.planRepo.save(plan);
+      await this.markStep(planId, 'succeeded', 1, { completed: true }, null);
       this.logger.log(`Hyper-V migration plan ${planId} completed`);
       this.metrics.observeQueueJob('hyperv-migration', 'completed', (Date.now() - startedAt) / 1000);
     } catch (err: unknown) {
@@ -47,9 +52,22 @@ export class HyperVMigrationProcessor {
       this.logger.error(`Hyper-V migration plan ${planId} failed: ${message}`);
       plan.status = 'failed';
       await this.planRepo.save(plan);
+      await this.markStep(planId, 'failed', 1, null, message);
       this.metrics.observeQueueJob('hyperv-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
       throw err;
     }
+  }
+
+  private async markStep(planId: string, status: string, ordinal: number, checkpoint: Record<string, unknown> | null, error: string | null): Promise<void> {
+    if (!this.stepRepo) return;
+    const existing = await this.stepRepo.findOne({ where: { planId, ordinal } });
+    const step = existing ?? this.stepRepo.create({ planId, ordinal, kind: 'execute-plan', attempt: 0, checkpoint: null, evidence: null, error: null });
+    step.status = status;
+    if (status === 'running') step.attempt += 1;
+    step.checkpoint = checkpoint;
+    step.evidence = status === 'succeeded' ? { completed: true } : null;
+    step.error = error;
+    await this.stepRepo.save(step);
   }
 
   @OnQueueFailed()

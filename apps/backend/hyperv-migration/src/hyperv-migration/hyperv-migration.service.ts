@@ -1,11 +1,12 @@
 // ProWinTech Migration Suite — hyperv-migration — service
-import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.entity';
 import { CreateHyperVPlanDto } from './dto/create-hyperv-plan.dto';
+import { PlanEventEntity } from './entities/plan-event.entity';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -21,6 +22,8 @@ export class HyperVMigrationService {
     @InjectRepository(HyperVMigrationPlanEntity)
     private readonly planRepo: Repository<HyperVMigrationPlanEntity>,
     @InjectQueue('hyperv-migration') private readonly migrationQueue: Queue,
+    @Optional() @InjectRepository(PlanEventEntity)
+    private readonly eventRepo?: Repository<PlanEventEntity>,
   ) {}
 
   async createPlan(dto: CreateHyperVPlanDto): Promise<HyperVMigrationPlanEntity> {
@@ -39,6 +42,7 @@ export class HyperVMigrationService {
       status: 'pending',
     });
     const saved = await this.planRepo.save(plan);
+    await this.recordEvent(saved.id, null, 'pending', 'plan-created');
     this.logger.log(`Hyper-V migration plan created: ${saved.id}`);
     return saved;
   }
@@ -53,6 +57,7 @@ export class HyperVMigrationService {
     }
     plan.status = 'in-progress';
     await this.planRepo.save(plan);
+    await this.recordEvent(plan.id, 'pending', 'in-progress', 'execution-requested');
     const job = await this.migrationQueue.add('execute-plan', { planId }, {
       attempts: 3,
       backoff: { type: 'exponential', delay: 5000 },
@@ -60,6 +65,11 @@ export class HyperVMigrationService {
     });
     this.logger.log(`Hyper-V migration plan ${planId} queued for execution, jobId=${job.id}`);
     return { jobId: String(job.id) };
+  }
+
+  private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string): Promise<void> {
+    if (!this.eventRepo) return;
+    await this.eventRepo.save({ planId, fromState, toState, eventType, actorId: null, details: {} });
   }
 
   async pausePlan(planId: string): Promise<HyperVMigrationPlanEntity> {
