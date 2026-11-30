@@ -1000,6 +1000,16 @@ export interface DependencyEdge {
   protocol?: string;
 }
 
+/** Optional connection evidence emitted by discovery collectors. */
+export interface DependencyConnectionObservation {
+  sourceId: string;
+  targetId: string;
+  dependencyType?: DependencyType;
+  port?: number;
+  protocol?: string;
+  confidence?: number;
+}
+
 export interface DependencyGraph {
   id: string;
   migrationProjectId: string;

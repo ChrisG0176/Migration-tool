@@ -27,7 +27,7 @@ describe('DependencyController', () => {
       const graph = { id: 'g-1', migrationProjectId: 'proj-1', nodes: [], edges: [] };
       mockService.buildGraph.mockResolvedValue(graph);
       const result = await controller.buildGraph('proj-1', { nodes: [], edges: [] });
-      expect(mockService.buildGraph).toHaveBeenCalledWith('proj-1', [], []);
+      expect(mockService.buildGraph).toHaveBeenCalledWith('proj-1', [], [], []);
       expect(result.id).toBe('g-1');
     });
   });

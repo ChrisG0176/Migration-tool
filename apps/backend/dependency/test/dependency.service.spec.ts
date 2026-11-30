@@ -48,6 +48,21 @@ describe('DependencyService', () => {
       expect(result.circularDependencies).toHaveLength(0);
     });
 
+    it('merges optional discovery connection observations without duplicating manual edges', async () => {
+      const nodes = ['A', 'B', 'C'].map(makeNode);
+      const manual = [makeEdge('A', 'B')];
+      const result = await service.buildGraph('observed', nodes, manual, [
+        { sourceId: 'A', targetId: 'B', port: 443, protocol: 'tcp' },
+        { sourceId: 'B', targetId: 'C', port: 5432, protocol: 'tcp', dependencyType: 'database', confidence: 0.9 },
+      ]);
+      expect(result.edges).toEqual(expect.arrayContaining([
+        manual[0],
+        expect.objectContaining({ sourceId: 'A', targetId: 'B', port: 443, protocol: 'tcp', dependencyType: 'network' }),
+        expect.objectContaining({ sourceId: 'B', targetId: 'C', port: 5432, protocol: 'tcp', dependencyType: 'database' }),
+      ]));
+      expect(result.edges).toHaveLength(3);
+    });
+
     it('detects a 2-node cycle', async () => {
       const nodes = ['A', 'B'].map(makeNode);
       const edges = [makeEdge('A', 'B'), makeEdge('B', 'A')];

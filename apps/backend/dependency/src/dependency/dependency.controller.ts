@@ -16,7 +16,7 @@ export class DependencyController {
   buildGraph(
     @Param('migrationProjectId') migrationProjectId: string,
     @Body() body: BuildGraphDto,
-  ) { return this.service.buildGraph(migrationProjectId, body.nodes, body.edges); }
+  ) { return this.service.buildGraph(migrationProjectId, body.nodes, body.edges, body.connections ?? []); }
 
   @Get(':migrationProjectId/latest')
   getLatest(@Param('migrationProjectId') migrationProjectId: string) {

@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DependencyGraphEntity } from './entities/dependency-graph.entity';
-import type { DependencyNode, DependencyEdge } from '@pwt-ms/types';
+import type { DependencyNode, DependencyEdge, DependencyConnectionObservation } from '@pwt-ms/types';
 
 @Injectable()
 export class DependencyService {
@@ -18,14 +18,16 @@ export class DependencyService {
     migrationProjectId: string,
     nodes: DependencyNode[],
     edges: DependencyEdge[],
+    connections: DependencyConnectionObservation[] = [],
   ): Promise<DependencyGraphEntity> {
-    const circular = this.detectCircularDependencies(nodes, edges);
-    const isolated = this.detectIsolatedNodes(nodes, edges);
+    const graphEdges = this.mergeObservedConnections(edges, connections);
+    const circular = this.detectCircularDependencies(nodes, graphEdges);
+    const isolated = this.detectIsolatedNodes(nodes, graphEdges);
 
     const entity = this.repo.create({
       migrationProjectId,
       nodes,
-      edges,
+      edges: graphEdges,
       circularDependencies: circular,
       isolatedNodes: isolated,
       generatedAt: new Date(),
@@ -34,6 +36,25 @@ export class DependencyService {
     const saved = await this.repo.save(entity);
     this.logger.log(`Dependency graph built for project ${migrationProjectId}: ${nodes.length} nodes, ${edges.length} edges, ${circular.length} circular deps`);
     return saved;
+  }
+
+  private mergeObservedConnections(edges: DependencyEdge[], connections: DependencyConnectionObservation[]): DependencyEdge[] {
+    const merged = [...edges];
+    const keys = new Set(merged.map((edge) => `${edge.sourceId}|${edge.targetId}|${edge.port ?? ''}|${edge.protocol ?? ''}`));
+    for (const connection of connections) {
+      const key = `${connection.sourceId}|${connection.targetId}|${connection.port ?? ''}|${connection.protocol ?? ''}`;
+      if (keys.has(key)) continue;
+      keys.add(key);
+      merged.push({
+        sourceId: connection.sourceId,
+        targetId: connection.targetId,
+        dependencyType: connection.dependencyType ?? 'network',
+        port: connection.port,
+        protocol: connection.protocol,
+        description: connection.confidence === undefined ? 'Observed by discovery' : `Observed by discovery (confidence ${connection.confidence})`,
+      });
+    }
+    return merged;
   }
 
   async getLatest(migrationProjectId: string): Promise<DependencyGraphEntity | null> {
