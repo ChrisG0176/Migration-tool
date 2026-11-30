@@ -1,0 +1,12 @@
+import { IsNumber, IsObject, IsOptional, IsString, IsUUID } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export class InventoryAssessmentDto {
+  @ApiProperty() @IsUUID() sourceServerId!: string;
+  @ApiProperty() @IsUUID() targetHostId!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() targetStoragePath?: string;
+  @ApiPropertyOptional() @IsOptional() @IsNumber() requestedVcpu?: number;
+  @ApiPropertyOptional() @IsOptional() @IsNumber() requestedMemoryGb?: number;
+  @ApiPropertyOptional({ type: 'object', additionalProperties: { type: 'string', nullable: true } })
+  @IsOptional() @IsObject() networkMappings?: Record<string, string | null>;
+}

@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Roles } from '@pwt-ms/auth-guard';
 import { RiskAnalysisService } from './risk-analysis.service';
 import { MigrationRiskAnalysisDto } from './dto/migration-risk-analysis.dto';
+import { InventoryAssessmentDto } from './dto/inventory-assessment.dto';
 
 @ApiTags('risk-analysis')
 @ApiBearerAuth()
@@ -25,6 +26,14 @@ export class RiskAnalysisController {
     @Param('migrationProjectId') migrationProjectId: string,
     @Body() params: MigrationRiskAnalysisDto,
   ) { return this.service.assessDeterministically(migrationProjectId, params); }
+
+  @Post(':migrationProjectId/assess/inventory')
+  @Roles('admin', 'engineer')
+  @ApiOperation({ summary: 'Assess a physical inventory against a Hyper-V host snapshot' })
+  assessInventory(
+    @Param('migrationProjectId') migrationProjectId: string,
+    @Body() input: InventoryAssessmentDto,
+  ) { return this.service.assessFromInventory(migrationProjectId, input); }
 
   @Get(':migrationProjectId/latest')
   getLatest(@Param('migrationProjectId') migrationProjectId: string) {

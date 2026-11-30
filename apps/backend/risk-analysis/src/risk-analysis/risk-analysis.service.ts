@@ -1,13 +1,17 @@
 // ProWinTech Migration Suite — risk-analysis service
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
+import { InternalServiceClient } from '@pwt-ms/internal-auth';
+import { evaluatePhysicalToHyperV } from '@pwt-ms/assessment-rules';
+import type { HyperVHostInventoryV1, PhysicalDiscoveryResultV1 } from '@pwt-ms/types';
 import { RiskAssessmentEntity } from './entities/risk-assessment.entity';
 import { AssessmentFindingEntity } from './entities/assessment-finding.entity';
 import { AiAdapterFactory } from '@pwt-ms/ai-adapters';
 import type { MigrationRiskAnalysisParams } from '@pwt-ms/ai-adapters';
 import type { RiskFactor, RiskLevel } from '@pwt-ms/types';
+import type { InventoryAssessmentDto } from './dto/inventory-assessment.dto';
 
 @Injectable()
 export class RiskAnalysisService {
@@ -19,7 +23,64 @@ export class RiskAnalysisService {
     private readonly config: ConfigService,
     @InjectRepository(AssessmentFindingEntity)
     private readonly findingsRepo: Repository<AssessmentFindingEntity>,
+    @Optional() private readonly internalClient?: InternalServiceClient,
   ) {}
+
+  /** Assess a real physical inventory against a real Hyper-V host snapshot. */
+  async assessFromInventory(migrationProjectId: string, input: InventoryAssessmentDto): Promise<RiskAssessmentEntity> {
+    if (!this.internalClient) throw new Error('Internal inventory client is not configured');
+    const [sourceSnapshot, targetSnapshot] = await Promise.all([
+      this.internalClient.get<{ server: { inventory: PhysicalDiscoveryResultV1 | null } }>(
+        'migration-center', `/internal/inventory/physical/servers/${input.sourceServerId}`,
+      ),
+      this.internalClient.get<{ host: Record<string, unknown>; switches: Array<{ name: string }> }>(
+        'migration-center', `/internal/inventory/hyperv/hosts/${input.targetHostId}`,
+      ),
+    ]);
+    if (!sourceSnapshot.server.inventory) throw new Error('Physical source has no completed inventory');
+
+    const host = targetSnapshot.host;
+    const target: HyperVHostInventoryV1 = {
+      hostname: String(host.hostname ?? host.address ?? input.targetHostId),
+      fqdn: (host.fqdn as string | null | undefined) ?? null,
+      osCaption: (host.osVersion as string | null | undefined) ?? null,
+      osBuild: (host.osBuild as string | null | undefined) ?? null,
+      cpuModel: (host.cpuModel as string | null | undefined) ?? null,
+      cpuSockets: (host.cpuSockets as number | null | undefined) ?? null,
+      cpuCoresPerSocket: (host.cpuCoresPerSocket as number | null | undefined) ?? null,
+      cpuLogicalProcessors: (host.cpuLogicalProcessors as number | null | undefined) ?? null,
+      totalRamGb: (host.totalRamGb as number | null | undefined) ?? null,
+      freeRamGb: (host.freeRamGb as number | null | undefined) ?? null,
+      numaNodes: (host.numaNodes as number | null | undefined) ?? null,
+      hypervVersion: (host.hypervVersion as string | null | undefined) ?? null,
+      clusterName: (host.clusterName as string | null | undefined) ?? null,
+      capabilities: (host.capabilities as HyperVHostInventoryV1['capabilities']) ?? {
+        liveMigrationEnabled: null, liveMigrationAuthType: null, maxSimultaneousLiveMigrations: null,
+        useAnyNetworkForMigration: null, migrationNetworks: [], supportedVmConfigVersions: [],
+        defaultVmConfigVersion: null, defaultVirtualMachinePath: null, defaultVirtualHardDiskPath: null,
+      },
+      storage: (host.storagePools as HyperVHostInventoryV1['storage']) ?? [],
+    };
+    const findings = evaluatePhysicalToHyperV({
+      source: sourceSnapshot.server.inventory,
+      target,
+      targetStoragePath: input.targetStoragePath ?? null,
+      requestedVcpu: input.requestedVcpu ?? null,
+      requestedMemoryGb: input.requestedMemoryGb ?? null,
+      networkMappings: input.networkMappings,
+      targetSwitchNames: targetSnapshot.switches.map((item) => item.name),
+    });
+    const factors: RiskFactor[] = findings.map((finding) => {
+      const score = finding.severity === 'blocker' ? 20 : finding.severity === 'warning' ? 10 : 3;
+      const level: RiskLevel = finding.severity === 'blocker' ? 'critical' : finding.severity === 'warning' ? 'medium' : 'low';
+      return {
+        id: finding.ruleId, category: 'inventory-assessment', title: finding.title,
+        description: finding.explanation, likelihood: 1, impact: score === 20 ? 5 : score === 10 ? 3 : 1,
+        score, level, mitigations: finding.correctiveActions, affectedAssets: [],
+      };
+    });
+    return this.saveAssessment(migrationProjectId, factors, findings.reduce((sum, finding) => sum + (finding.severity === 'blocker' ? 40 : finding.severity === 'warning' ? 15 : 5), 0), 0, 'deterministic-inventory');
+  }
 
   /**
    * Produce a reproducible assessment from the supplied migration facts.
@@ -35,11 +96,18 @@ export class RiskAnalysisService {
   ): Promise<RiskAssessmentEntity> {
     const factors = this.buildDeterministicFactors(params);
     const score = Math.min(100, factors.reduce((total, factor) => total + factor.score, 0) * 5);
-    const level = this.scoreToLevel(score);
-    const blockers = factors
-      .filter((factor) => factor.level === 'critical')
-      .map((factor) => factor.title);
+    return this.saveAssessment(migrationProjectId, factors, score, params.estimatedDowntimeMinutes, 'deterministic-rules');
+  }
 
+  private async saveAssessment(
+    migrationProjectId: string,
+    factors: RiskFactor[],
+    score: number,
+    estimatedDowntimeMinutes: number,
+    generatedBy: string,
+  ): Promise<RiskAssessmentEntity> {
+    const level = this.scoreToLevel(score);
+    const blockers = factors.filter((factor) => factor.level === 'critical').map((factor) => factor.title);
     const entity = this.repo.create({
       migrationProjectId,
       overallScore: score,
@@ -48,8 +116,8 @@ export class RiskAnalysisService {
       criticalBlockers: blockers,
       recommendations: factors.flatMap((factor) => factor.mitigations),
       complexityScore: Math.min(100, score * 0.8),
-      estimatedDowntimeMinutes: params.estimatedDowntimeMinutes,
-      generatedBy: 'deterministic-rules',
+      estimatedDowntimeMinutes,
+      generatedBy,
     });
     const saved = await this.repo.save(entity);
     if (this.findingsRepo && saved.id) {

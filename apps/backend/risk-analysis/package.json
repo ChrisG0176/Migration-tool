@@ -21,6 +21,7 @@
     "@nestjs/swagger": "^7.0.0",
     "@nestjs/typeorm": "^10.0.0",
     "@pwt-ms/types": "*",
+    "@pwt-ms/assessment-rules": "*",
     "@pwt-ms/ai-adapters": "*",
     "typeorm": "^0.3.20",
     "pg": "^8.11.0",
