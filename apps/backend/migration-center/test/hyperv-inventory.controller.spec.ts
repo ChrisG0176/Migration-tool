@@ -4,6 +4,7 @@
 jest.mock('@pwt-ms/logger', () => ({ NfLoggerService: class NfLoggerService {} }));
 jest.mock('@pwt-ms/discovery-adapters', () => ({
   ...jest.requireActual('@pwt-ms/discovery-adapters/dist/errors'),
+  ...jest.requireActual('@pwt-ms/discovery-adapters/dist/target-policy'),
   ...jest.requireActual('@pwt-ms/discovery-adapters/dist/adapters/hyperv.adapter'),
 }));
 

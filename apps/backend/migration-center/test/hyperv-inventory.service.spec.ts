@@ -5,6 +5,7 @@ jest.mock('@pwt-ms/logger', () => ({ NfLoggerService: class NfLoggerService {} }
 // The package index also loads the vCenter adapter (node-fetch is ESM-only); use the real Hyper-V modules.
 jest.mock('@pwt-ms/discovery-adapters', () => ({
   ...jest.requireActual('@pwt-ms/discovery-adapters/dist/errors'),
+  ...jest.requireActual('@pwt-ms/discovery-adapters/dist/target-policy'),
   ...jest.requireActual('@pwt-ms/discovery-adapters/dist/adapters/hyperv.adapter'),
 }));
 
