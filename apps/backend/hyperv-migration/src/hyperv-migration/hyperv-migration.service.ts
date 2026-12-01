@@ -61,12 +61,38 @@ export class HyperVMigrationService {
     // Isolated unit tests can exercise persistence without a migration-center process.
     if (!this.inventoryClient) return;
     try {
-      await Promise.all([
-        this.inventoryClient.get('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(dto.sourceHostId)}`),
-        this.inventoryClient.get('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(dto.targetHostId)}`),
+      if (dto.sourceHostId === dto.targetHostId) throw new BadRequestException('The source and target Hyper-V hosts must be different');
+      if (new Set(dto.vmIds).size !== dto.vmIds.length) throw new BadRequestException('A migration plan cannot contain duplicate VM references');
+      if (dto.vmIds.length === 0) throw new BadRequestException('A migration plan must select at least one VM');
+
+      const [sourceHost, targetHost, ...vmSnapshots] = await Promise.all([
+        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(dto.sourceHostId)}`),
+        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(dto.targetHostId)}`),
         ...dto.vmIds.map((vmId) => this.inventoryClient!.get('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(vmId)}`)),
       ]);
-    } catch {
+
+      if (sourceHost.host.id !== dto.sourceHostId || targetHost.host.id !== dto.targetHostId) {
+        throw new BadRequestException('The inventory snapshot does not match the selected source or target host');
+      }
+      const missingOrForeignVm = (vmSnapshots as InventoryVmSnapshot[]).find((snapshot) =>
+        snapshot.vm.hostId !== dto.sourceHostId || snapshot.host.id !== dto.sourceHostId || !dto.vmIds.includes(snapshot.vm.id));
+      if (missingOrForeignVm || vmSnapshots.length !== dto.vmIds.length) {
+        throw new BadRequestException('Every selected VM must exist on the selected source Hyper-V host');
+      }
+
+      const sourceSwitches = new Set(sourceHost.switches.map((item) => item.name));
+      const targetSwitches = new Set(targetHost.switches.map((item) => item.name));
+      const invalidNetwork = (dto.networkMapping ?? []).find((mapping) =>
+        !sourceSwitches.has(mapping.sourceSwitch) || !targetSwitches.has(mapping.targetSwitch));
+      if (invalidNetwork) throw new BadRequestException('A network mapping references a switch absent from the inventory snapshots');
+
+      const sourceStorage = new Set(sourceHost.host.storagePools.flatMap((pool) => [pool.name, pool.path].filter((value): value is string => Boolean(value))));
+      const targetStorage = new Set(targetHost.host.storagePools.flatMap((pool) => [pool.name, pool.path].filter((value): value is string => Boolean(value))));
+      const invalidStorage = (dto.storageMapping ?? []).find((mapping) =>
+        !sourceStorage.has(mapping.sourceStoragePool) || !targetStorage.has(mapping.targetStoragePool));
+      if (invalidStorage) throw new BadRequestException('A storage mapping references a pool absent from the inventory snapshots');
+    } catch (error: unknown) {
+      if (error instanceof BadRequestException) throw error;
       throw new BadRequestException('The migration plan references an unknown or unavailable Hyper-V host or VM');
     }
   }

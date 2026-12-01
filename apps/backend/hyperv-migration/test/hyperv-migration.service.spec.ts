@@ -102,6 +102,27 @@ describe('HyperVMigrationService', () => {
     expect(mockRepo.create).not.toHaveBeenCalled();
   });
 
+  it('rejects a plan that uses the same host for source and target', async () => {
+    const client = { get: jest.fn() } as unknown as InternalServiceClient;
+    const guarded = new HyperVMigrationService(mockRepo as never, mockQueue as never, undefined, undefined, client);
+    await expect(guarded.createPlan({ ...BASE_DTO, targetHostId: BASE_DTO.sourceHostId })).rejects.toThrow('source and target');
+    expect((client.get as jest.Mock)).not.toHaveBeenCalled();
+    expect(mockRepo.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects VM snapshots that belong to a different source host', async () => {
+    const sourceHost = { host: { id: 'host-src', storagePools: [] }, switches: [] };
+    const targetHost = { host: { id: 'host-tgt', storagePools: [] }, switches: [] };
+    const client = { get: jest.fn()
+      .mockResolvedValueOnce(sourceHost)
+      .mockResolvedValueOnce(targetHost)
+      .mockResolvedValueOnce({ host: { id: 'host-other' }, vm: { id: 'vm-1', hostId: 'host-other' } })
+      .mockResolvedValueOnce({ host: { id: 'host-src' }, vm: { id: 'vm-2', hostId: 'host-src' } }) } as unknown as InternalServiceClient;
+    const guarded = new HyperVMigrationService(mockRepo as never, mockQueue as never, undefined, undefined, client);
+    await expect(guarded.createPlan(BASE_DTO)).rejects.toThrow('Every selected VM');
+    expect(mockRepo.create).not.toHaveBeenCalled();
+  });
+
   // -------------------------------------------------------------------------
   // createPlan()
   // -------------------------------------------------------------------------
