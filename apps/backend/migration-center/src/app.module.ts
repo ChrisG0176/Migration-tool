@@ -33,6 +33,7 @@ import { StandaloneDiscoveryRunEntity } from './standalone-inventory/entities/st
 import { ActivityLogEntity } from './migration-project/entities/activity-log.entity';
 import { ManagedCredentialEntity } from './credentials/entities/managed-credential.entity';
 import { AuditEventEntity } from './audit/entities/audit-event.entity';
+import { QueueOperationsModule } from './queue-operations/queue-operations.module';
 
 const EnvSchema = z.object({
   PWT_MS_DB_HOST: z.string(), PWT_MS_DB_PORT: z.coerce.number().default(5432),
@@ -91,7 +92,7 @@ const EnvSchema = z.object({
     }),
     AuditEventsModule,
     CredentialsModule,
-    MigrationProjectModule, HyperVInventoryModule, StandaloneInventoryModule,
+    MigrationProjectModule, HyperVInventoryModule, StandaloneInventoryModule, QueueOperationsModule,
   ],
 })
 export class AppModule {}
