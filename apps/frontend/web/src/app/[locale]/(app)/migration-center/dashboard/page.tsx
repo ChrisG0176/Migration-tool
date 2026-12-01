@@ -8,7 +8,6 @@ interface DashboardSummary {
   activeProjects: number;
   completedProjects: number;
   failedProjects: number;
-  pendingValidations: number;
   failedTasks: number;
   completedTasks: number;
   rollbacksTriggered: number;
@@ -63,7 +62,7 @@ export default function MigrationCenterDashboard() {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
         <StatCard label={t('activeProjects')} value={summary?.activeProjects ?? '—'} color="brand" />
         <StatCard label="Completed projects" value={summary?.completedProjects ?? '—'} color="blue" />
-        <StatCard label={t('pendingValidations')} value={summary?.pendingValidations ?? '—'} color="yellow" />
+        <StatCard label="Completed tasks" value={summary?.completedTasks ?? '—'} color="green" />
         <StatCard label="Failed projects" value={summary?.failedProjects ?? '—'} color="red" />
         <StatCard label={t('failedTasks')} value={summary?.failedTasks ?? '—'} color="red" />
         <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
