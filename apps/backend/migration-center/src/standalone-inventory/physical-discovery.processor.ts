@@ -40,8 +40,11 @@ export class PhysicalDiscoveryProcessor {
   }
 
   @OnQueueFailed()
-  onFailed(job: Job<Partial<PhysicalDiscoveryJobData>>, error: Error): void {
+  async onFailed(job: Job<Partial<PhysicalDiscoveryJobData>>, error: Error): Promise<void> {
     this.logger.error(`Physical job ${job.id} (${job.name}) failed run=${job.data?.runId ?? '-'}: ${error.name}`);
+    if (job.data?.runId && typeof (this.inventoryService as { markRunFailedAfterWorkerLoss?: unknown }).markRunFailedAfterWorkerLoss === 'function') {
+      await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
+    }
     this.metrics.observeQueueJob(PHYSICAL_DISCOVERY_QUEUE, 'failed', 0, error.name || 'unknown');
   }
 

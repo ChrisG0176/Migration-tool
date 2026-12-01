@@ -40,8 +40,11 @@ export class HyperVDiscoveryProcessor {
   }
 
   @OnQueueFailed()
-  onFailed(job: Job<Partial<HyperVDiscoveryJobData>>, error: Error): void {
+  async onFailed(job: Job<Partial<HyperVDiscoveryJobData>>, error: Error): Promise<void> {
     this.logger.error(`Hyper-V job ${job.id} (${job.name}) failed run=${job.data?.runId ?? '-'}: ${error.name}`);
+    if (job.data?.runId && typeof (this.inventoryService as { markRunFailedAfterWorkerLoss?: unknown }).markRunFailedAfterWorkerLoss === 'function') {
+      await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
+    }
     this.metrics.observeQueueJob(HYPERV_DISCOVERY_QUEUE, 'failed', 0, error.name || 'unknown');
   }
 

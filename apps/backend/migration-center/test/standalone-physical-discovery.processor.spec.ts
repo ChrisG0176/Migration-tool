@@ -59,9 +59,10 @@ describe('PhysicalDiscoveryProcessor (M2-05)', () => {
     const metrics = { observeQueueJob: jest.fn() };
     const processor = new PhysicalDiscoveryProcessor(service as never, metrics as never);
     await expect(processor.handleResync()).resolves.toBe(summary);
-    processor.onFailed(makeJob({ runId: 'r1', serverId: 's1' }) as never, Object.assign(new Error('db down'), { name: 'QueryFailedError' }));
+    await processor.onFailed(makeJob({ runId: 'r1', serverId: 's1' }) as never, Object.assign(new Error('db down'), { name: 'QueryFailedError' }));
+    expect(service.markRunFailedAfterWorkerLoss).toHaveBeenCalledWith('r1');
     expect(metrics.observeQueueJob).toHaveBeenCalledWith('physical-discovery', 'failed', 0, 'QueryFailedError');
-    processor.onFailed(makeJob(undefined) as never, Object.assign(new Error('x'), { name: '' }));
+    await processor.onFailed(makeJob(undefined) as never, Object.assign(new Error('x'), { name: '' }));
     expect(metrics.observeQueueJob).toHaveBeenLastCalledWith('physical-discovery', 'failed', 0, 'unknown');
     await expect(processor.onStalled(makeJob({ runId: 'r1' }) as never)).resolves.toBeUndefined();
     expect(service.markRunFailedAfterWorkerLoss).toHaveBeenCalledWith('r1');
