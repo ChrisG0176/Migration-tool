@@ -1,6 +1,10 @@
 import type { AppMessages } from './en';
 
 const fr: AppMessages = {
+  discovery: {
+    type: 'Catégorie', hostname: 'Nom d’hôte', ipAddress: 'Adresse IP', source: 'Origine',
+    newScan: 'Nouvelle analyse', noAssets: 'Aucun actif découvert', targetPlaceholder: '192.168.1.0/24 ou nom d’hôte',
+  },
   hyperv: {
     nav: { hosts: 'Hôtes Hyper-V', vms: 'Inventaire des VM', servers: 'Serveurs physiques', credentials: 'Identifiants' },
     project: {

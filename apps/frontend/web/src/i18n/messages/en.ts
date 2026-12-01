@@ -4,6 +4,10 @@
  * sync with de.ts and fr.ts (checked by messages.test.ts).
  */
 const en = {
+  discovery: {
+    type: 'Type', hostname: 'Hostname', ipAddress: 'IP address', source: 'Source',
+    newScan: 'New scan', noAssets: 'No assets discovered', targetPlaceholder: '192.168.1.0/24 or hostname',
+  },
   hyperv: {
     nav: { hosts: 'Hyper-V hosts', vms: 'VM inventory', servers: 'Physical servers', credentials: 'Credentials' },
     project: {

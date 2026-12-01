@@ -112,6 +112,19 @@ export class HyperVMigrationService {
     if (plan.status === 'in-progress') {
       throw new ConflictException(`Plan ${planId} is already executing`);
     }
+    // When the migration-center client is configured, execution is gated by a
+    // fresh inventory preflight.  A stale, failed, or unknown report must not
+    // reach a mutating worker; isolated unit tests without the client retain
+    // the queue contract and the worker still fails closed at its backend
+    // boundary.
+    if (this.inventoryClient) {
+      const preflight = await this.preflightPlan(planId);
+      if (!preflight.strategy.eligible) {
+        throw new ConflictException(
+          `Plan ${planId} is blocked by Hyper-V preflight: ${preflight.strategy.blockingCheckIds.join(', ') || 'unknown evidence'}`,
+        );
+      }
+    }
     plan.status = 'in-progress';
     if (plan.engineState) plan.engineState = this.engine.transition(this.enginePlan(plan), 'executing').state;
     await this.planRepo.save(plan);

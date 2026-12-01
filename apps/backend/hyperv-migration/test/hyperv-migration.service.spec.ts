@@ -369,6 +369,17 @@ describe('HyperVMigrationService', () => {
       await service.executePlan('plan-1');
       expect(mockQueue.add).toHaveBeenCalled();
     });
+
+    it('does not enqueue when configured inventory preflight is not eligible', async () => {
+      const plan = makePlan({ status: 'pending' as any });
+      mockRepo.findOne.mockResolvedValue(plan);
+      const inventoryClient = { get: jest.fn().mockRejectedValue(new Error('inventory unavailable')) };
+      (service as unknown as { inventoryClient: typeof inventoryClient }).inventoryClient = inventoryClient;
+
+      await expect(service.executePlan('plan-1')).rejects.toThrow(/blocked by Hyper-V preflight/);
+      expect(mockRepo.save).not.toHaveBeenCalled();
+      expect(mockQueue.add).not.toHaveBeenCalled();
+    });
   });
 
   // -------------------------------------------------------------------------
