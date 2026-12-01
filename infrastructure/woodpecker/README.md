@@ -37,10 +37,11 @@ Use the scripts in this directory. Each script passes `--project-name prowintech
 .\scripts\status.ps1
 .\scripts\logs.ps1 -Service woodpecker-server
 .\scripts\restart.ps1
+.\scripts\update.ps1 -Pull
 .\scripts\stop.ps1
 ```
 
-The web interface is `http://localhost:8000` after startup. Verify the server logs, agent registration, and a repository test pipeline before calling the instance operational.
+The web interface is `http://localhost:8000` after startup. The server health endpoint is `http://localhost:8000/api/healthz`. Verify the server logs, agent registration, and a repository test pipeline before calling the instance operational.
 
 ## GitHub integration and repository activation
 
