@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { MetricsService } from '@pwt-ms/metrics';
 import { HyperVMigrationProcessor } from '../src/hyperv-migration/hyperv-migration.processor';
 import { HyperVMigrationPlanEntity } from '../src/hyperv-migration/entities/hyperv-migration-plan.entity';
+import { MigrationStepEntity } from '../src/hyperv-migration/entities/migration-step.entity';
 
 const makePlan = (overrides: Partial<HyperVMigrationPlanEntity> = {}): HyperVMigrationPlanEntity =>
   ({
@@ -33,6 +34,11 @@ const mockRepo = {
   findOne: jest.fn(),
   save: jest.fn(),
 };
+const mockStepRepo = {
+  findOne: jest.fn(),
+  save: jest.fn(),
+  create: jest.fn((value: unknown) => value),
+};
 
 const mockMetrics = {
   observeQueueJob: jest.fn(),
@@ -46,6 +52,7 @@ describe('HyperVMigrationProcessor', () => {
       providers: [
         HyperVMigrationProcessor,
         { provide: getRepositoryToken(HyperVMigrationPlanEntity), useValue: mockRepo },
+        { provide: getRepositoryToken(MigrationStepEntity), useValue: mockStepRepo },
         { provide: MetricsService, useValue: mockMetrics },
       ],
     }).compile();
@@ -153,8 +160,19 @@ describe('HyperVMigrationProcessor', () => {
   });
 
   describe('onStalled()', () => {
-    it('logs without throwing', () => {
-      expect(() => processor.onStalled(makeJob({ planId: 'plan-1' }) as any)).not.toThrow();
+    it('fails the active plan and step while preserving its checkpoint', async () => {
+      const plan = makePlan();
+      const step = { planId: 'plan-1', ordinal: 1, status: 'running', checkpoint: { copied: 42 }, error: null };
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((value: unknown) => Promise.resolve(value));
+      mockStepRepo.findOne.mockResolvedValue(step);
+      mockStepRepo.save.mockImplementation((value: unknown) => Promise.resolve(value));
+
+      await processor.onStalled(makeJob({ planId: 'plan-1' }) as any);
+
+      expect(plan.status).toBe('failed');
+      expect(step).toMatchObject({ status: 'failed', checkpoint: { copied: 42 } });
+      expect(step.error).toContain('checkpoint is available');
     });
   });
 });

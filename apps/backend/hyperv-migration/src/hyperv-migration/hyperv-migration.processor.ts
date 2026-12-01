@@ -84,8 +84,23 @@ export class HyperVMigrationProcessor {
   }
 
   @OnQueueStalled()
-  onStalled(job: Job<ExecutePlanJobData>): void {
+  async onStalled(job: Job<ExecutePlanJobData>): Promise<void> {
     this.logger.warn(`Hyper-V migration job ${job.id} (planId=${job.data?.planId}) stalled and will be retried by Bull`);
+    await this.recoverStalledJob(job.data?.planId);
+  }
+
+  private async recoverStalledJob(planId?: string): Promise<void> {
+    if (!planId) return;
+    const plan = await this.planRepo.findOne({ where: { id: planId } });
+    if (!plan || plan.status !== 'in-progress') return;
+    plan.status = 'failed';
+    await this.planRepo.save(plan);
+    if (!this.stepRepo) return;
+    const step = await this.stepRepo.findOne({ where: { planId, ordinal: 1 } });
+    if (!step || step.status !== 'running') return;
+    step.status = 'failed';
+    step.error = 'Worker stalled or was lost; checkpoint is available for an explicit resume';
+    await this.stepRepo.save(step);
   }
 
   private async stepPreValidate(plan: HyperVMigrationPlanEntity): Promise<void> {

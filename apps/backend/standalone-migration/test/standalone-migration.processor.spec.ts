@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { MetricsService } from '@pwt-ms/metrics';
 import { StandaloneMigrationProcessor } from '../src/standalone-migration/standalone-migration.processor';
 import { StandaloneMigrationPlanEntity } from '../src/standalone-migration/entities/standalone-migration-plan.entity';
+import { MigrationStepEntity } from '../src/standalone-migration/entities/migration-step.entity';
 
 const makePlan = (overrides: Partial<StandaloneMigrationPlanEntity> = {}): StandaloneMigrationPlanEntity =>
   ({
@@ -34,6 +35,11 @@ const mockRepo = {
   findOne: jest.fn(),
   save: jest.fn(),
 };
+const mockStepRepo = {
+  findOne: jest.fn(),
+  save: jest.fn(),
+  create: jest.fn((value: unknown) => value),
+};
 
 const mockMetrics = {
   observeQueueJob: jest.fn(),
@@ -47,6 +53,7 @@ describe('StandaloneMigrationProcessor', () => {
       providers: [
         StandaloneMigrationProcessor,
         { provide: getRepositoryToken(StandaloneMigrationPlanEntity), useValue: mockRepo },
+        { provide: getRepositoryToken(MigrationStepEntity), useValue: mockStepRepo },
         { provide: MetricsService, useValue: mockMetrics },
       ],
     }).compile();
@@ -218,9 +225,20 @@ describe('StandaloneMigrationProcessor', () => {
   });
 
   describe('onStalled()', () => {
-    it('logs without throwing', () => {
+    it('fails the active plan and step while preserving its checkpoint', async () => {
       const job = makeJob({ planId: 'plan-1' });
-      expect(() => processor.onStalled(job as any)).not.toThrow();
+      const plan = makePlan();
+      const step = { planId: 'plan-1', ordinal: 1, status: 'running', checkpoint: { captured: true }, error: null };
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((value: unknown) => Promise.resolve(value));
+      mockStepRepo.findOne.mockResolvedValue(step);
+      mockStepRepo.save.mockImplementation((value: unknown) => Promise.resolve(value));
+
+      await processor.onStalled(job as any);
+
+      expect(plan.status).toBe('failed');
+      expect(step).toMatchObject({ status: 'failed', checkpoint: { captured: true } });
+      expect(step.error).toContain('checkpoint is available');
     });
   });
 
