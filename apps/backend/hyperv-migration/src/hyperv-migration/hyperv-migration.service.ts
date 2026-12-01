@@ -10,6 +10,7 @@ import { PlanEventEntity } from './entities/plan-event.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
 import { hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
+import { evaluateHyperVPreflight, type InventoryHostSnapshot, type InventoryVmSnapshot } from './hyperv-migration.preflight';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -149,6 +150,22 @@ export class HyperVMigrationService {
     const plan = await this.planRepo.findOne({ where: { id } });
     if (!plan) throw new NotFoundException(`Hyper-V migration plan ${id} not found`);
     return plan;
+  }
+
+  /** Read-only preflight over the latest inventory snapshots; it never executes a migration. */
+  async preflightPlan(planId: string) {
+    const plan = await this.findOne(planId);
+    if (!this.inventoryClient) return evaluateHyperVPreflight({ plan, vms: [] });
+    try {
+      const [sourceHost, targetHost, ...vms] = await Promise.all([
+        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.sourceHostId)}`),
+        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.targetHostId)}`),
+        ...plan.vmIds.map((vmId) => this.inventoryClient!.get<InventoryVmSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(vmId)}`)),
+      ]);
+      return evaluateHyperVPreflight({ plan, sourceHost, targetHost, vms });
+    } catch {
+      return evaluateHyperVPreflight({ plan, vms: [] });
+    }
   }
 
   private buildDefaultValidationChecks(method: string): string[] {

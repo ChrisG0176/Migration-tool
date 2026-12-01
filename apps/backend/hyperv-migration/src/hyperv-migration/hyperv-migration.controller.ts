@@ -29,6 +29,12 @@ export class HyperVMigrationController {
     return this.service.findOne(id);
   }
 
+  @Get('plans/:id/preflight')
+  @ApiOperation({ summary: 'Evaluate a read-only Hyper-V migration preflight' })
+  preflight(@Param('id') id: string) {
+    return this.service.preflightPlan(id);
+  }
+
   @Post('plans/:id/execute')
   @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
