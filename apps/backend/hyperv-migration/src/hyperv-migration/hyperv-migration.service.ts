@@ -122,6 +122,29 @@ export class HyperVMigrationService {
     return { jobId: String(job.id) };
   }
 
+  async resumePlan(planId: string): Promise<{ jobId: string }> {
+    const plan = await this.findOne(planId);
+    await this.requireCurrentApproval(plan);
+    const previousStatus = plan.status;
+    if (plan.status !== 'failed' && plan.status !== 'paused') {
+      throw new ConflictException(`Plan ${planId} is not resumable (status=${plan.status})`);
+    }
+    if (plan.engineState === 'failed') {
+      plan.engineState = this.engine.transition(this.enginePlan(plan), 'executing').state;
+    } else if (plan.engineState && plan.engineState !== 'executing') {
+      throw new ConflictException(`Plan ${planId} is not resumable (state=${plan.engineState})`);
+    }
+    plan.status = 'in-progress';
+    await this.planRepo.save(plan);
+    await this.recordEvent(plan.id, previousStatus, 'in-progress', 'execution-resumed');
+    const job = await this.migrationQueue.add('execute-plan', { planId }, {
+      attempts: 1,
+      backoff: { type: 'exponential', delay: 5000 },
+      ...JOB_RETENTION,
+    });
+    return { jobId: String(job.id) };
+  }
+
   async approvePlan(planId: string, approverId: string, role: string): Promise<PlanApprovalEntity> {
     if (role !== 'admin') throw new ConflictException('Only an admin can approve a migration plan');
     const plan = await this.findOne(planId);

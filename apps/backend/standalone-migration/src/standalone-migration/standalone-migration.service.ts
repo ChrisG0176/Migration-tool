@@ -86,6 +86,25 @@ export class StandaloneMigrationService {
     return { jobId: String(job.id) };
   }
 
+  async resumePlan(planId: string): Promise<{ jobId: string }> {
+    const plan = await this.findOne(planId);
+    await this.requireCurrentApproval(plan);
+    const previousStatus = plan.status;
+    if (plan.status !== 'failed' && plan.status !== 'paused') {
+      throw new ConflictException(`Plan ${planId} is not resumable (status=${plan.status})`);
+    }
+    if (plan.engineState === 'failed') {
+      plan.engineState = this.engine.transition(this.enginePlan(plan), 'executing').state;
+    } else if (plan.engineState && plan.engineState !== 'executing') {
+      throw new ConflictException(`Plan ${planId} is not resumable (state=${plan.engineState})`);
+    }
+    plan.status = 'in-progress';
+    await this.planRepo.save(plan);
+    await this.recordEvent(plan.id, previousStatus, 'in-progress', 'execution-resumed');
+    const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1, ...JOB_RETENTION });
+    return { jobId: String(job.id) };
+  }
+
   private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string): Promise<void> {
     if (!this.eventRepo) return;
     await this.eventRepo.save({ planId, fromState, toState, eventType, actorId: null, details: {} });

@@ -18,6 +18,7 @@ const MUTATING = new Set<RequestMethod>([
 const EXPECTED_ROLES: Record<string, string[]> = {
   createPlan: ['admin', 'engineer'],
   execute: ['admin', 'engineer'],
+  resume: ['admin', 'engineer'],
   approve: ['admin'],
   pause: ['admin', 'engineer'],
   rollback: ['admin', 'engineer'],

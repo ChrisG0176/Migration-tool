@@ -25,6 +25,11 @@ export class StandaloneMigrationController {
   @HttpCode(HttpStatus.OK)
   execute(@Param('id') id: string) { return this.service.executePlan(id); }
 
+  @Post('plans/:id/resume')
+  @Roles('admin', 'engineer')
+  @HttpCode(HttpStatus.OK)
+  resume(@Param('id') id: string) { return this.service.resumePlan(id); }
+
   @Post('plans/:id/approve')
   @Roles('admin')
   approve(@Param('id') id: string, @CurrentUser() user: JwtPayload) {

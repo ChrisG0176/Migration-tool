@@ -43,6 +43,14 @@ export class HyperVMigrationController {
     return this.service.executePlan(id);
   }
 
+  @Post('plans/:id/resume')
+  @Roles('admin', 'engineer')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Resume a failed or paused Hyper-V migration plan from its checkpoint' })
+  resume(@Param('id') id: string) {
+    return this.service.resumePlan(id);
+  }
+
   @Post('plans/:id/approve')
   @Roles('admin')
   @ApiOperation({ summary: 'Approve a Hyper-V migration plan as an administrator' })

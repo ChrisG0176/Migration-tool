@@ -56,6 +56,7 @@ export class StandaloneMigrationProcessor {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Migration plan ${planId} failed: ${message}`);
       plan.status = 'failed';
+      if (plan.engineState) plan.engineState = 'failed';
       await this.planRepo.save(plan);
       await this.markStep(planId, 'failed', 1, null, message);
       this.metrics.observeQueueJob('standalone-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
@@ -69,7 +70,7 @@ export class StandaloneMigrationProcessor {
     const step = existing ?? this.stepRepo.create({ planId, ordinal, kind: 'execute-standalone', attempt: 0, checkpoint: null, evidence: null, error: null });
     step.status = status;
     if (status === 'running') step.attempt += 1;
-    step.checkpoint = checkpoint;
+    if (checkpoint !== null || status !== 'running' || step.checkpoint === null) step.checkpoint = checkpoint;
     step.evidence = status === 'succeeded' ? { completed: true } : null;
     step.error = error;
     await this.stepRepo.save(step);
@@ -92,6 +93,7 @@ export class StandaloneMigrationProcessor {
     if (!plan || plan.status !== 'in-progress') return;
 
     plan.status = 'failed';
+    if (plan.engineState) plan.engineState = 'failed';
     await this.planRepo.save(plan);
   }
 
