@@ -109,9 +109,16 @@ export function evaluateHyperVPreflight(input: PreflightInput, now = new Date())
   const targetSwitches = new Set((targetHost?.switches ?? []).map((item) => item.name));
   const sourceSwitches = new Set(presentVms.flatMap((item) => item.vm.nics.map((nic) => nic.switchName).filter((value): value is string => Boolean(value))));
   const mappedNetworks = plan.networkMapping.map((mapping) => mapping.targetSwitch);
-  checks.push(mappedNetworks.every((name) => targetSwitches.has(name))
-    ? check('network-mapping', 'pass', 'Every mapped target switch is present in the target snapshot', { mappedNetworks })
-    : check('network-mapping', 'fail', 'A mapped target switch is absent from the target snapshot', { mappedNetworks, availableSwitches: [...targetSwitches], sourceSwitches: [...sourceSwitches] }));
+  const mappedSourceSwitches = new Set(plan.networkMapping.map((mapping) => mapping.sourceSwitch));
+  const missingSourceSwitches = [...sourceSwitches].filter((name) => !mappedSourceSwitches.has(name));
+  const duplicateSourceMappings = plan.networkMapping.filter((mapping, index, mappings) => mappings.findIndex((candidate) => candidate.sourceSwitch === mapping.sourceSwitch) !== index);
+  checks.push(missingSourceSwitches.length > 0
+    ? check('network-mapping', 'fail', 'A source VM switch has no target mapping', { missingSourceSwitches, sourceSwitches: [...sourceSwitches], mappings: plan.networkMapping })
+    : duplicateSourceMappings.length > 0
+      ? check('network-mapping', 'fail', 'A source switch has more than one target mapping', { duplicateSourceMappings })
+      : mappedNetworks.every((name) => targetSwitches.has(name))
+        ? check('network-mapping', 'pass', 'Every source switch is mapped to a target switch present in the target snapshot', { mappedNetworks, sourceSwitches: [...sourceSwitches] })
+        : check('network-mapping', 'fail', 'A mapped target switch is absent from the target snapshot', { mappedNetworks, availableSwitches: [...targetSwitches], sourceSwitches: [...sourceSwitches] }));
 
   const diskFindings = assessHyperVVmDisks(presentVms.flatMap((item) => item.vm.disks.map((disk) => ({
     controllerType: 'SCSI' as const, controllerNumber: 0, controllerLocation: 0,

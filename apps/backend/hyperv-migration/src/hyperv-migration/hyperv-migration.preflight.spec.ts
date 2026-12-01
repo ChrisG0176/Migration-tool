@@ -30,4 +30,14 @@ describe('evaluateHyperVPreflight', () => {
     expect(report.result).toBe('fail');
     expect(report.checks.find((item) => item.id === 'disk-format')).toMatchObject({ result: 'fail' });
   });
+
+  it('fails when a connected source switch has no mapping', () => {
+    const report = evaluateHyperVPreflight({
+      plan: { ...plan, networkMapping: [] }, sourceHost, targetHost, vms: [vm],
+    });
+    expect(report.checks.find((item) => item.id === 'network-mapping')).toMatchObject({ result: 'fail' });
+    expect(report.checks.find((item) => item.id === 'network-mapping')?.evidence).toEqual(
+      expect.objectContaining({ missingSourceSwitches: ['old'] }),
+    );
+  });
 });
