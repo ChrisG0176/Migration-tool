@@ -195,6 +195,20 @@ describe('StandaloneMigrationProcessor', () => {
       expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
     });
 
+    it('fails a running step after queue attempts are exhausted and preserves its checkpoint', async () => {
+      const plan = makePlan({ status: 'in-progress' });
+      const step = { planId: 'plan-1', ordinal: 1, status: 'running', checkpoint: { captured: true }, error: null };
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      mockStepRepo.findOne.mockResolvedValue(step);
+      mockStepRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+
+      await processor.onFailed(makeJob({ planId: 'plan-1' }) as any, new Error('worker crashed'));
+
+      expect(step).toMatchObject({ status: 'failed', checkpoint: { captured: true } });
+      expect(step.error).toContain('checkpoint is available');
+    });
+
     it('does nothing when the plan is not found', async () => {
       mockRepo.findOne.mockResolvedValue(null);
       const job = makeJob({ planId: 'missing' });

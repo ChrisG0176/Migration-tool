@@ -182,6 +182,14 @@ export class HyperVMigrationProcessor {
     plan.status = 'failed';
     if (plan.engineState) plan.engineState = 'failed';
     await this.planRepo.save(plan);
+    if (this.stepRepo) {
+      const step = await this.stepRepo.findOne({ where: { planId, ordinal: 1 } });
+      if (step?.status === 'running') {
+        step.status = 'failed';
+        step.error = 'Worker failed after exhausting queue attempts; checkpoint is available for an explicit resume';
+        await this.stepRepo.save(step);
+      }
+    }
   }
 
   @OnQueueStalled()
