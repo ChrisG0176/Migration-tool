@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api-client';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { useMigrationCenterStore } from '@/lib/stores/migration-center.store';
+import { hasValidationEvidence } from '@/lib/validation/presentation';
 
 interface MigrationProject {
   id: string;
@@ -16,12 +17,15 @@ interface MigrationProject {
 interface ValidationCheck {
   id: string;
   migrationProjectId: string;
-  checkName: string;
-  checkCategory: string;
-  status: string;
-  result: string | null;
-  message: string | null;
-  executedAt: string | null;
+  migrationPlanId?: string;
+  validationPhase?: 'pre' | 'post';
+  validationType: string;
+  description: string;
+  status: 'pending' | 'running' | 'passed' | 'failed' | 'warning' | 'skipped';
+  result?: string | null;
+  actualValue?: string | null;
+  evidence?: Record<string, unknown> | null;
+  runAt?: string | null;
   durationMs: number | null;
 }
 
@@ -30,7 +34,9 @@ interface ValidationSummary {
   passed: number;
   failed: number;
   pending: number;
-  blocked: number;
+  running: number;
+  warning: number;
+  skipped: number;
 }
 
 function StatusDot({ status }: { status: string }) {
@@ -82,13 +88,13 @@ export default function MigrationValidationPage() {
       className: 'w-8',
       render: (row) => <StatusDot status={row.status} />,
     },
-    { key: 'checkName', header: t('validationCheck') },
+    { key: 'validationType', header: t('validationCheck') },
     {
-      key: 'checkCategory',
+      key: 'validationPhase',
       header: 'Category',
       render: (row) => (
         <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-          {row.checkCategory}
+          {row.validationPhase ?? 'project'}
         </span>
       ),
     },
@@ -98,11 +104,11 @@ export default function MigrationValidationPage() {
       render: (row) => row.result ?? '—',
     },
     {
-      key: 'message',
+      key: 'description',
       header: t('validationMessage'),
       render: (row) => (
         <span className="text-sm text-gray-500 dark:text-gray-400 truncate max-w-xs block">
-          {row.message ?? '—'}
+          {row.result ?? row.description ?? '—'}{hasValidationEvidence(row) ? ' • evidence' : ''}
         </span>
       ),
     },
@@ -161,7 +167,9 @@ export default function MigrationValidationPage() {
             { label: 'Passed', value: summary.passed, color: 'green' },
             { label: 'Failed', value: summary.failed, color: 'red' },
             { label: 'Pending', value: summary.pending, color: 'yellow' },
-            { label: 'Blocked', value: summary.blocked, color: 'orange' },
+            { label: 'Running', value: summary.running, color: 'blue' },
+            { label: 'Warning', value: summary.warning, color: 'orange' },
+            { label: 'Skipped', value: summary.skipped, color: 'gray' },
           ].map(({ label, value, color }) => (
             <div key={label} className="rounded-xl border border-gray-200 bg-white p-4 text-center dark:border-gray-800 dark:bg-gray-900">
               <p className={`text-2xl font-bold text-${color}-600 dark:text-${color}-400`}>{value}</p>

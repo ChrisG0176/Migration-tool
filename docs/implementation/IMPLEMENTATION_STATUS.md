@@ -31,7 +31,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-12-01.
 | M4 Engine + V2V | **in progress — approval-gated execution, recovery resume, and authenticated progress relay implemented** | Real V2V execution backend, lab evidence, and multi-container WebSocket verification remain |
 | M5 P2V | blocked (ADR-008) | – |
 | M6 Validation & recovery | **in progress — plan-bound validation lifecycle and fail-closed execution evidence implemented** | Fake/in-memory lifecycle tests and builds pass; real probes, deployed HMAC/DB runtime, and migration-lab recovery remain |
-| M7 Frontend | **in progress — contract-aligned project, monitoring, and dashboard pages** | Web type-check and 103 Vitest tests pass; Next production build completes without missing-message warnings; execution UI remains dependent on real executor endpoints |
+| M7 Frontend | **in progress — contract-aligned project, monitoring, dashboard, and validation lifecycle views** | Web type-check, 105 Vitest tests, and Next production build pass; execution controls and live runtime verification remain dependent on supported executor endpoints |
 | M8 Production readiness | in progress | M8-04 queue readiness added; tenant isolation, key rotation, backups, alerts, and runtime drills remain |
 
 ## 2a. M0 gate review (Lead Architect, 2026-11-12)
