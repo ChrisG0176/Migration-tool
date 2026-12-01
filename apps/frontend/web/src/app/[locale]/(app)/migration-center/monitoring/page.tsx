@@ -1,10 +1,11 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api-client';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useSocket } from '@/lib/hooks/useSocket';
 
 interface MigrationProject {
   id: string;
@@ -40,6 +41,22 @@ function ProgressBar({ value }: { value: number }) {
 export default function MigrationMonitoringPage() {
   const t = useTranslations('migrationCenter');
   const [selectedProjectId, setSelectedProjectId] = useState('');
+  const queryClient = useQueryClient();
+
+  const { emit } = useSocket('/migration-center', {
+    'execution:update': () => {
+      void queryClient.invalidateQueries({ queryKey: ['migration-center', 'projects'] });
+      void queryClient.invalidateQueries({ queryKey: ['migration-center', 'project-phases', selectedProjectId] });
+    },
+    'phase:change': () => {
+      void queryClient.invalidateQueries({ queryKey: ['migration-center', 'projects'] });
+      void queryClient.invalidateQueries({ queryKey: ['migration-center', 'project-phases', selectedProjectId] });
+    },
+  });
+
+  useEffect(() => {
+    if (selectedProjectId) emit('join', selectedProjectId);
+  }, [emit, selectedProjectId]);
 
   const projectsQuery = useQuery<MigrationProject[]>({
     queryKey: ['migration-center', 'projects'],

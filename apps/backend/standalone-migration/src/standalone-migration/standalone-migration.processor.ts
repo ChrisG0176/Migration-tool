@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bull';
 import { MetricsService } from '@pwt-ms/metrics';
+import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { StandaloneMigrationPlanEntity } from './entities/standalone-migration-plan.entity';
 import { MigrationStepEntity } from './entities/migration-step.entity';
 
@@ -21,6 +22,7 @@ export class StandaloneMigrationProcessor {
     private readonly metrics: MetricsService,
     @Optional() @InjectRepository(MigrationStepEntity)
     private readonly stepRepo?: Repository<MigrationStepEntity>,
+    @Optional() private readonly progressClient?: InternalServiceClient,
   ) {}
 
   @Process('execute-standalone')
@@ -34,22 +36,31 @@ export class StandaloneMigrationProcessor {
 
     try {
       await this.markStep(planId, 'running', 1, null, null);
+      await this.publishProgress(plan, 'pre-validation', 'running', 0);
       await job.progress(0);
       await this.stepPreValidate(plan);
+      await this.publishProgress(plan, 'pre-validation', 'succeeded', 25);
       await job.progress(25);
 
+      await this.publishProgress(plan, 'snapshot', 'running', 25);
       await this.stepSnapshot(plan);
+      await this.publishProgress(plan, 'snapshot', 'succeeded', 50);
       await job.progress(50);
 
+      await this.publishProgress(plan, 'transfer', 'running', 50);
       await this.stepTransfer(plan);
+      await this.publishProgress(plan, 'transfer', 'succeeded', 75);
       await job.progress(75);
 
+      await this.publishProgress(plan, 'post-validation', 'running', 75);
       await this.stepPostValidate(plan);
+      await this.publishProgress(plan, 'post-validation', 'succeeded', 100);
       await job.progress(100);
 
       plan.status = 'completed';
       await this.planRepo.save(plan);
       await this.markStep(planId, 'succeeded', 1, { completed: true }, null);
+      await this.publishProgress(plan, 'migration', 'succeeded', 100);
       this.logger.log(`Migration plan ${planId} completed successfully`);
       this.metrics.observeQueueJob('standalone-migration', 'completed', (Date.now() - startedAt) / 1000);
     } catch (err: unknown) {
@@ -59,8 +70,32 @@ export class StandaloneMigrationProcessor {
       if (plan.engineState) plan.engineState = 'failed';
       await this.planRepo.save(plan);
       await this.markStep(planId, 'failed', 1, null, message);
+      await this.publishProgress(plan, 'migration', 'failed', 0, message);
       this.metrics.observeQueueJob('standalone-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
       throw err;
+    }
+  }
+
+  private async publishProgress(
+    plan: StandaloneMigrationPlanEntity,
+    step: string,
+    status: 'running' | 'succeeded' | 'failed',
+    progress: number,
+    error?: string,
+  ): Promise<void> {
+    if (!this.progressClient) return;
+    try {
+      await this.progressClient.post('gateway', '/gateway/internal/migration-progress', {
+        projectId: plan.migrationProjectId,
+        planId: plan.id,
+        planType: 'standalone',
+        step,
+        status,
+        progress,
+        ...(error ? { error } : {}),
+      });
+    } catch (publishError: unknown) {
+      this.logger.warn(`Unable to publish migration progress for ${plan.id}: ${publishError instanceof Error ? publishError.message : String(publishError)}`);
     }
   }
 
