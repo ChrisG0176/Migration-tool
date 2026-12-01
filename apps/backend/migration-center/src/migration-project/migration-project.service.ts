@@ -1,7 +1,8 @@
 // ProWinTech Migration Suite — migration-center — migration project service
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, IsNull, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull, Not, Repository } from 'typeorm';
+import { InjectDataSource } from '@nestjs/typeorm';
 import { MigrationProjectEntity } from './entities/migration-project.entity';
 import { MigrationPhaseEntity } from './entities/migration-phase.entity';
 import { MigrationTaskEntity } from './entities/migration-task.entity';
@@ -35,6 +36,7 @@ export class MigrationProjectService {
     @InjectRepository(ActivityLogEntity) private readonly activityRepo: Repository<ActivityLogEntity>,
     @InjectRepository(HyperVVMEntity) private readonly hypervVmRepo: Repository<HyperVVMEntity>,
     @InjectRepository(StandaloneServerEntity) private readonly physicalServerRepo: Repository<StandaloneServerEntity>,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
   async create(dto: CreateMigrationProjectDto): Promise<MigrationProjectEntity> {
@@ -229,7 +231,12 @@ export class MigrationProjectService {
       this.hypervVmRepo.count({ where: { ...projectScope, presence: 'present' } }),
       this.physicalServerRepo.count({ where: projectScope }),
       this.physicalServerRepo.count({ where: { ...projectScope, discoveredAt: Not(IsNull()) } }),
-      Promise.resolve(0),
+      projectIds.length
+        ? this.dataSource.query<{ count: string }[]>(
+          'SELECT COUNT(*)::text AS count FROM migration_validations WHERE "migrationProjectId" = ANY($1) AND status = $2',
+          [projectIds, 'pending'],
+        ).then((rows) => Number(rows[0]?.count ?? 0))
+        : Promise.resolve(0),
       this.taskRepo.count({ where: { ...projectScope, status: 'failed' } }),
       this.taskRepo.count({ where: { ...projectScope, status: 'completed' } }),
       this.rollbackRepo.count({ where: projectScope }),

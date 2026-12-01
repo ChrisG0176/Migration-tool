@@ -2,7 +2,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
-import { In } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { MigrationProjectService } from '../src/migration-project/migration-project.service';
 import { MigrationProjectEntity } from '../src/migration-project/entities/migration-project.entity';
 import { MigrationPhaseEntity } from '../src/migration-project/entities/migration-phase.entity';
@@ -99,6 +99,7 @@ describe('MigrationProjectService', () => {
   let activityRepo: ReturnType<typeof makeRepo>;
   let hypervVmRepo: ReturnType<typeof makeRepo>;
   let physicalServerRepo: ReturnType<typeof makeRepo>;
+  let dataSource: { query: jest.Mock };
 
   beforeEach(async () => {
     projectRepo = makeRepo();
@@ -109,6 +110,7 @@ describe('MigrationProjectService', () => {
     activityRepo = makeRepo();
     hypervVmRepo = makeRepo();
     physicalServerRepo = makeRepo();
+    dataSource = { query: jest.fn(() => Promise.resolve([{ count: '0' }])) };
 
     const manager = makeManager(new Map<unknown, ReturnType<typeof makeRepo>>([
       [MigrationProjectEntity, projectRepo],
@@ -133,6 +135,7 @@ describe('MigrationProjectService', () => {
         { provide: getRepositoryToken(ActivityLogEntity), useValue: activityRepo },
         { provide: getRepositoryToken(HyperVVMEntity), useValue: hypervVmRepo },
         { provide: getRepositoryToken(StandaloneServerEntity), useValue: physicalServerRepo },
+        { provide: DataSource, useValue: dataSource },
       ],
     }).compile();
 
@@ -569,6 +572,20 @@ describe('MigrationProjectService', () => {
 
       const summary = await service.getDashboardSummary();
       expect(summary.avgRiskScore).toBe(0);
+    });
+
+    it('counts pending validations for the resolved project ids', async () => {
+      projectRepo.find.mockResolvedValue([{ ...SAVED_PROJECT, id: 'proj-uuid-1' }]);
+      activityRepo.find.mockResolvedValue([]);
+      dataSource.query.mockResolvedValue([{ count: '3' }]);
+
+      const summary = await service.getDashboardSummary();
+
+      expect(summary.pendingValidations).toBe(3);
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('FROM migration_validations'),
+        [['proj-uuid-1'], 'pending'],
+      );
     });
 
     it('sums estimatedTotalDowntimeMinutes across all projects', async () => {
