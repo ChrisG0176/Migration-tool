@@ -24,6 +24,12 @@ export interface PreflightInput {
   targetHost?: InventoryHostSnapshot;
   vms: InventoryVmSnapshot[];
   capabilityProbeRegistered?: boolean;
+  /** Live, read-only host/Compare-VM evidence supplied by an injected probe. */
+  capabilityProbe?: {
+    result: PreflightResult;
+    summary: string;
+    evidence: Record<string, unknown>;
+  };
 }
 
 export interface InventoryHostSnapshot {
@@ -146,9 +152,11 @@ export function evaluateHyperVPreflight(input: PreflightInput, now = new Date())
       ? check('disk-format', 'unknown', `${diskUnknown.title}: ${diskUnknown.explanation}`, { findings: diskFindings })
       : check('disk-format', 'pass', 'All planned VM disks use formats supported by the initial V2V assessment', { diskCount: presentVms.reduce((count, item) => count + item.vm.disks.length, 0) }));
 
-  checks.push(input.capabilityProbeRegistered
-    ? check('host-capability-probe', 'unknown', 'A capability probe is registered but has not produced live evidence', { method: plan.method })
-    : check('host-capability-probe', 'unknown', 'Live Compare-VM and host capability evidence is not implemented', { method: plan.method, probeImplemented: false }));
+  checks.push(input.capabilityProbe
+    ? check('host-capability-probe', input.capabilityProbe.result, input.capabilityProbe.summary, input.capabilityProbe.evidence)
+    : input.capabilityProbeRegistered
+      ? check('host-capability-probe', 'unknown', 'A capability probe is registered but has not produced live evidence', { method: plan.method })
+      : check('host-capability-probe', 'unknown', 'Live Compare-VM and host capability evidence is not implemented', { method: plan.method, probeImplemented: false }));
 
   const result: PreflightResult = checks.some((item) => item.result === 'fail') ? 'fail' : checks.some((item) => item.result === 'unknown') ? 'unknown' : 'pass';
   const blockingCheckIds = checks

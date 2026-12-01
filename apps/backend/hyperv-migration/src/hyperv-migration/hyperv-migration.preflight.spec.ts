@@ -61,4 +61,22 @@ describe('evaluateHyperVPreflight', () => {
     expect(report.strategy.eligible).toBe(false);
     expect(report.strategy.blockingCheckIds).toEqual(['disk-format', 'host-capability-probe']);
   });
+
+  it('uses a supplied passing capability probe as preflight evidence', () => {
+    const report = evaluateHyperVPreflight({
+      plan, sourceHost, targetHost, vms: [{ ...vm, vm: { ...vm.vm, disks: [{ ...vm.vm.disks[0], format: 'VHDX' as const, vhdType: 'Dynamic' as const, isPassThrough: false }] } }],
+      capabilityProbe: { result: 'pass', summary: 'Read-only capability probe passed', evidence: { compareVm: 'clean', targetNameCollision: false } },
+    });
+    expect(report.checks.find((item) => item.id === 'host-capability-probe')).toMatchObject({ result: 'pass', evidence: { compareVm: 'clean' } });
+    expect(report.strategy.eligible).toBe(true);
+  });
+
+  it('blocks a strategy when the capability probe reports a collision or incompatibility', () => {
+    const report = evaluateHyperVPreflight({
+      plan, sourceHost, targetHost, vms: [vm],
+      capabilityProbe: { result: 'fail', summary: 'Target VM name already exists', evidence: { targetNameCollision: true } },
+    });
+    expect(report.strategy.eligible).toBe(false);
+    expect(report.strategy.blockingCheckIds).toContain('host-capability-probe');
+  });
 });
