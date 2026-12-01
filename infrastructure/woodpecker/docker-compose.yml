@@ -19,6 +19,12 @@ services:
       WOODPECKER_AGENT_SECRET: ${WOODPECKER_AGENT_SECRET:?Set the shared agent secret}
       WOODPECKER_ADMIN: ${WOODPECKER_ADMIN:?Set the Woodpecker administrator login}
       WOODPECKER_REPO_OWNERS: ${WOODPECKER_REPO_OWNERS:-ChrisG0176}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8000/api/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks:
       - prowintech-woodpecker
 
@@ -28,7 +34,8 @@ services:
     command: agent
     restart: unless-stopped
     depends_on:
-      - woodpecker-server
+      woodpecker-server:
+        condition: service_healthy
     volumes:
       - woodpecker-agent-config:/etc/woodpecker
       - /var/run/docker.sock:/var/run/docker.sock

@@ -54,6 +54,14 @@ The canonical pipeline files are under the repository `.woodpecker/` directory. 
 
 Run `scripts/backup.ps1 -Destination <folder>`. The script archives the server data and configuration volumes without stopping the instance. The SQLite database in the server-data volume contains users and repository activation state and is the most important backup. Restore only into a stopped dedicated project and verify ownership/permissions before restart.
 
+To restore the newest archive for each dedicated volume, stop the project first and require the explicit confirmation switch:
+
+```powershell
+.\scripts\restore.ps1 -Source <folder> -ConfirmRestore
+```
+
+Restore is limited to the three named `prowintech-woodpecker-*` volumes and never removes unrelated containers or volumes.
+
 ## TLS and remote access
 
 Keep the UI on localhost unless a TLS reverse proxy is placed in front of it. If exposed beyond localhost, use HTTPS, set `WOODPECKER_HOST` to the HTTPS URL, restrict the proxy to administrators, and use a separately secured remote-agent design. Never publish the gRPC port directly.

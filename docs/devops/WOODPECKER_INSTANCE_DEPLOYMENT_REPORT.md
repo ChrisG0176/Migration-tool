@@ -1,6 +1,6 @@
 # Woodpecker instance deployment report
 
-Date: 2026-11-30
+Date: 2026-12-01
 
 ## Result
 
@@ -14,14 +14,24 @@ Both server and agent are pinned to `v3.21.0`, the stable release identified fro
 
 - Dedicated Compose file, named volumes, network, localhost-only UI binding, restart policies, and agent Docker backend.
 - `.env.example` and runtime-data ignore rules.
-- Operational scripts for validation, lifecycle, logs, status, and backup.
+- Operational scripts for validation, lifecycle, logs, status, backup, and explicitly confirmed restore.
 - Native Woodpecker pipeline configuration under `.woodpecker/`.
 - Architecture, installation, operations, security, release, deployment, and verification documentation.
+- Server health check on `/api/healthz`; the agent starts only after the server reports healthy.
+
+## Verification performed
+
+- Docker Engine: `29.9.3`.
+- Docker Compose: `v5.7.0`.
+- Compose interpolation/configuration: valid with process-local validation placeholders; no credentials were written or displayed.
+- Runtime `.env`: absent, so no containers were started.
+- Dedicated runtime objects: no Woodpecker containers, volumes, or network existed at verification time.
+- Git worktree: clean before this infrastructure change; no application Compose files or application volumes were modified.
 
 ## Not claimed
 
-The instance is not reported as operational. No real OAuth credentials, public hostname, GitHub webhook, agent registration, image pull, container health check, or test pipeline execution was fabricated. Those require host credentials and an available Docker daemon/runner.
+The instance is not reported as operational. No real OAuth credentials, public hostname, GitHub webhook, agent registration, image pull, runtime health check, repository activation, backup/restore drill, or test pipeline execution was fabricated. Those require the real `.env` values and GitHub-side configuration.
 
 ## Activation gate
 
-After credentials are supplied, run `scripts/validate.ps1`, pull the pinned images, start the dedicated project, verify logs and agent registration, activate only `ChrisG0176/Migration-tool`, and execute a test validation pipeline. Keep production secrets absent until the protected deployment path and approval control are independently verified.
+After credentials are supplied, run `scripts/validate.ps1`, pull the pinned images, start the dedicated project, verify logs and agent registration, activate only `ChrisG0176/Migration-tool`, execute a test validation pipeline, and run the backup/restore drill. Keep production secrets absent until the protected deployment path and approval control are independently verified.
