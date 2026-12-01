@@ -1,7 +1,11 @@
 # Production Readiness
 
-Owner: Agent 9 (Security Engineer), with Agent 4 (operations) and Agent 1. Updated: 2026-11-12.
+Owner: Agent 9 (Security Engineer), with Agent 4 (operations) and Agent 1. Updated: 2026-12-01.
 Legend: ✅ done with evidence · 🟡 partial · ❌ missing
+
+## Runtime gate snapshot — 2026-12-01
+
+The non-destructive `scripts/production-preflight.ps1 -NonDestructive` run failed with 21 findings. The required `.env.production` file and immutable release digest manifest (`artifacts/release/image-manifest.txt`) are absent, so no production Compose validation, registry verification, migration execution, or deployment was attempted. Docker is available; TLS reverse-proxy configuration, Prometheus/Grafana monitoring configuration, and backup automation are present. The missing environment values and published immutable images remain external release prerequisites.
 
 | # | Requirement | State | Evidence / gap | Backlog |
 |---|---|---|---|---|
