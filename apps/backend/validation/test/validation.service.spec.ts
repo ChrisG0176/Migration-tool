@@ -5,6 +5,7 @@ import { getQueueToken } from '@nestjs/bull';
 import { NotFoundException } from '@nestjs/common';
 import { ValidationService } from '../src/validation/validation.service';
 import { MigrationValidationEntity } from '../src/validation/entities/migration-validation.entity';
+import { ValidationAcceptanceEntity } from '../src/validation/entities/validation-acceptance.entity';
 
 const mockEntity = (overrides = {}): Partial<MigrationValidationEntity> => ({
   id: 'vc-1',
@@ -31,6 +32,11 @@ const mockQueue = {
   add: jest.fn(() => Promise.resolve({ id: 'job-1' })),
 };
 
+const mockAcceptanceRepo = {
+  create: jest.fn((v: unknown) => v),
+  save: jest.fn((v: unknown) => Promise.resolve(v)),
+};
+
 describe('ValidationService', () => {
   let service: ValidationService;
 
@@ -39,6 +45,7 @@ describe('ValidationService', () => {
       providers: [
         ValidationService,
         { provide: getRepositoryToken(MigrationValidationEntity), useValue: mockRepo },
+        { provide: getRepositoryToken(ValidationAcceptanceEntity), useValue: mockAcceptanceRepo },
         { provide: getQueueToken('validation-jobs'), useValue: mockQueue },
       ],
     }).compile();
@@ -93,6 +100,29 @@ describe('ValidationService', () => {
       expect(summary.failed).toBe(1);
       expect(summary.pending).toBe(2);
       expect(summary.running).toBe(1);
+    });
+  });
+
+  describe('acceptSuite', () => {
+    it('persists an acceptance when every check passed', async () => {
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce([
+        mockEntity({ id: 'vc-1', status: 'passed' }),
+        mockEntity({ id: 'vc-2', status: 'passed' }),
+      ]);
+      const result = await service.acceptSuite('proj-1', {}, { sub: 'admin-1' } as any);
+      expect(mockAcceptanceRepo.save).toHaveBeenCalledWith(expect.objectContaining({ migrationProjectId: 'proj-1', actorId: 'admin-1' }));
+      expect(result.evidence).toMatchObject({ validationCount: 2 });
+    });
+
+    it('requires an explicit reason for every non-passed check', async () => {
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce([mockEntity({ id: 'vc-1', status: 'failed' })]);
+      await expect(service.acceptSuite('proj-1', {}, { sub: 'admin-1' } as any)).rejects.toThrow(/require a pass/);
+      await expect(service.acceptSuite('proj-1', { waivers: [{ validationId: 'vc-1', reason: ' ' }] }, { sub: 'admin-1' } as any)).rejects.toThrow(/requires a reason/);
+    });
+
+    it('accepts a failed check only with a project-local waiver', async () => {
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce([mockEntity({ id: 'vc-1', status: 'failed' })]);
+      await expect(service.acceptSuite('proj-1', { waivers: [{ validationId: 'vc-1', reason: 'Approved exception recorded in change ticket' }] }, { sub: 'admin-1' } as any)).resolves.toBeDefined();
     });
   });
 

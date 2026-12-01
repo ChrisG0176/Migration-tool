@@ -5,7 +5,9 @@ import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { MigrationValidationEntity } from './entities/migration-validation.entity';
+import { ValidationAcceptanceEntity } from './entities/validation-acceptance.entity';
 import type { ValidationStatus } from '@pwt-ms/types';
+import type { JwtPayload } from '@pwt-ms/auth-guard';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -20,6 +22,8 @@ export class ValidationService {
   constructor(
     @InjectRepository(MigrationValidationEntity)
     private readonly validationRepo: Repository<MigrationValidationEntity>,
+    @InjectRepository(ValidationAcceptanceEntity)
+    private readonly acceptanceRepo: Repository<ValidationAcceptanceEntity>,
     @InjectQueue('validation-jobs') private readonly queue: Queue,
   ) {}
 
@@ -105,5 +109,42 @@ export class ValidationService {
       warning: all.filter((v) => v.status === 'warning').length,
       skipped: all.filter((v) => v.status === 'skipped').length,
     };
+  }
+
+  /**
+   * Accepts a complete validation suite only when every non-passed check has an
+   * explicit operator waiver. The persisted evidence is intentionally non-secret.
+   */
+  async acceptSuite(
+    migrationProjectId: string,
+    dto: { waivers?: Array<{ validationId: string; reason: string }> },
+    user: JwtPayload,
+  ): Promise<ValidationAcceptanceEntity> {
+    const validations = await this.getAll(migrationProjectId);
+    const byId = new Map(validations.map((v) => [v.id, v]));
+    const waivers = dto.waivers ?? [];
+    const waiverMap = new Map<string, string>();
+    for (const waiver of waivers) {
+      const reason = waiver.reason.trim();
+      if (!reason) throw new BadRequestException(`Validation waiver ${waiver.validationId} requires a reason`);
+      if (!byId.has(waiver.validationId)) throw new BadRequestException(`Validation ${waiver.validationId} is not in this project`);
+      if (waiverMap.has(waiver.validationId)) throw new BadRequestException(`Validation ${waiver.validationId} has duplicate waivers`);
+      waiverMap.set(waiver.validationId, reason);
+    }
+    const unresolved = validations.filter((validation) => validation.status !== 'passed' && !waiverMap.has(validation.id));
+    if (unresolved.length > 0) {
+      throw new BadRequestException(`Validation suite is not acceptable; ${unresolved.length} check(s) require a pass or an explicit waiver`);
+    }
+
+    const evidence = {
+      validationCount: validations.length,
+      statuses: Object.fromEntries(validations.map((v) => [v.id, v.status])),
+      waivers: Object.fromEntries(waiverMap),
+    };
+    return this.acceptanceRepo.save(this.acceptanceRepo.create({
+      migrationProjectId,
+      actorId: user.sub,
+      evidence,
+    }));
   }
 }

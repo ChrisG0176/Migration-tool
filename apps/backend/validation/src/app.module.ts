@@ -11,6 +11,7 @@ import { NfThrottlerModule } from '@pwt-ms/throttler';
 import { InternalAuthModule } from '@pwt-ms/internal-auth';
 import { ValidationModule } from './validation/validation.module';
 import { MigrationValidationEntity } from './validation/entities/migration-validation.entity';
+import { ValidationAcceptanceEntity } from './validation/entities/validation-acceptance.entity';
 
 const EnvSchema = z.object({
   PWT_MS_DB_HOST: z.string(), PWT_MS_DB_PORT: z.coerce.number().default(5432),
@@ -38,7 +39,7 @@ const EnvSchema = z.object({
         type: 'postgres',
         host: cs.get('PWT_MS_DB_HOST'), port: cs.get<number>('PWT_MS_DB_PORT'),
         database: cs.get('PWT_MS_DB_NAME'), username: cs.get('PWT_MS_DB_USER'), password: cs.get('PWT_MS_DB_PASS'),
-        entities: [MigrationValidationEntity], synchronize: false,
+        entities: [MigrationValidationEntity, ValidationAcceptanceEntity], synchronize: false,
         ssl: cs.get('PWT_MS_DB_SSL') === 'true' ? { rejectUnauthorized: cs.get('PWT_MS_DB_SSL_REJECT_UNAUTHORIZED') !== 'false' } : false,
         extra: { max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 },
         retryAttempts: 10,

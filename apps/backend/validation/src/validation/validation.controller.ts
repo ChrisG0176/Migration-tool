@@ -1,9 +1,10 @@
 import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus, ParseArrayPipe } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import { Roles } from '@pwt-ms/auth-guard';
+import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
 import { ValidationService } from './validation.service';
 import { CreateValidationDto } from './dto/create-validation.dto';
 import { BulkCheckItemDto } from './dto/bulk-check-item.dto';
+import { AcceptValidationDto } from './dto/accept-validation.dto';
 import type { ValidationStatus } from '@pwt-ms/types';
 
 @ApiTags('validation')
@@ -47,6 +48,17 @@ export class ValidationController {
   @HttpCode(HttpStatus.OK)
   runAll(@Query('migrationProjectId') migrationProjectId: string) {
     return this.service.runAll(migrationProjectId);
+  }
+
+  @Post('accept')
+  @Roles('admin')
+  @HttpCode(HttpStatus.OK)
+  accept(
+    @Query('migrationProjectId') migrationProjectId: string,
+    @Body() dto: AcceptValidationDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.service.acceptSuite(migrationProjectId, dto, user);
   }
 
 }
