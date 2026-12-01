@@ -32,7 +32,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-12-01.
 | M5 P2V | blocked (ADR-008) | – |
 | M6 Validation & recovery | **in progress — plan-bound validation lifecycle and fail-closed execution evidence implemented** | Fake/in-memory lifecycle tests and builds pass; real probes, deployed HMAC/DB runtime, and migration-lab recovery remain |
 | M7 Frontend | **in progress — contract-aligned project, monitoring, dashboard, and validation lifecycle views** | Web type-check, 105 Vitest tests, and Next production build pass; execution controls and live runtime verification remain dependent on supported executor endpoints |
-| M8 Production readiness | in progress | M8-04 queue readiness added; tenant isolation, key rotation, backups, alerts, and runtime drills remain |
+| M8 Production readiness | **in progress** | Queue readiness, transactional credential-key rotation, scoped backup automation, and alert configuration are implemented; tenant isolation, external secret provisioning, independent restore/rotation drills, and live runtime verification remain |
 
 ## 2a. M0 gate review (Lead Architect, 2026-11-12)
 **Verdict: conditionally passed.** M1 may start. M0 counts as `done` only when M0-10 (Docker-stack verification) is green.
