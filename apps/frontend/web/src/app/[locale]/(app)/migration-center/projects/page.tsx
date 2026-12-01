@@ -10,31 +10,32 @@ import { useMigrationCenterStore } from '@/lib/stores/migration-center.store';
 
 interface MigrationProject {
   id: string;
+  projectId: string;
   name: string;
   scenario: string;
+  subScenario: 'hyperv-to-hyperv' | 'physical-to-hyperv';
   status: string;
-  sourceEnvironmentType: string;
-  targetEnvironmentType: string;
-  currentPhaseIndex: number;
-  totalPhases: number;
-  estimatedCompletionDate: string | null;
+  currentPhase: string;
+  sourceEnvironment: { type?: string };
+  targetEnvironment: { type?: string };
   createdAt: string;
 }
 
 interface CreateProjectDto {
+  projectId: string;
   name: string;
-  scenario: string;
-  sourceEnvironmentType: string;
-  targetEnvironmentType: string;
+  scenario: 'onprem-to-onprem';
+  subScenario: 'hyperv-to-hyperv' | 'physical-to-hyperv';
+  categories: Array<'hyperv' | 'standalone-servers'>;
+  sourceEnvironment: { type: 'on-premises' };
+  targetEnvironment: { type: 'on-premises' };
   description?: string;
 }
 
 const SCENARIOS = [
-  'onprem-to-onprem', 'onprem-to-cloud', 'onprem-to-datacenter',
-  'cloud-to-cloud', 'cloud-to-onprem',
-];
-
-const ENV_TYPES = ['physical', 'hyperv', 'vmware', 'azure', 'aws', 'gcp', 'datacenter'];
+  { value: 'hyperv-to-hyperv', label: 'Hyper-V → Hyper-V' },
+  { value: 'physical-to-hyperv', label: 'Physical → Hyper-V' },
+] as const;
 
 export default function MigrationProjectsPage() {
   const t = useTranslations('migrationCenter');
@@ -43,8 +44,8 @@ export default function MigrationProjectsPage() {
 
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<CreateProjectDto>({
-    name: '', scenario: 'onprem-to-cloud',
-    sourceEnvironmentType: 'physical', targetEnvironmentType: 'azure',
+    projectId: '', name: '', scenario: 'onprem-to-onprem', subScenario: 'hyperv-to-hyperv',
+    categories: ['hyperv'], sourceEnvironment: { type: 'on-premises' }, targetEnvironment: { type: 'on-premises' },
   });
 
   const projectsQuery = useQuery<MigrationProject[]>({
@@ -53,11 +54,14 @@ export default function MigrationProjectsPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (dto: CreateProjectDto) => api.post('/migration-center/migration-projects', dto),
+    mutationFn: (dto: CreateProjectDto) => api.post('/migration-center/migration-projects', {
+      ...dto,
+      projectId: dto.projectId || `migration-${crypto.randomUUID()}`,
+    }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['migration-center', 'projects'] });
       setShowForm(false);
-      setForm({ name: '', scenario: 'onprem-to-cloud', sourceEnvironmentType: 'physical', targetEnvironmentType: 'azure' });
+      setForm({ projectId: '', name: '', scenario: 'onprem-to-onprem', subScenario: 'hyperv-to-hyperv', categories: ['hyperv'], sourceEnvironment: { type: 'on-premises' }, targetEnvironment: { type: 'on-premises' } });
     },
   });
 
@@ -80,11 +84,11 @@ export default function MigrationProjectsPage() {
       render: (row) => <StatusBadge status={row.scenario} size="sm" />,
     },
     {
-      key: 'sourceEnvironmentType',
+      key: 'subScenario',
       header: t('sourceEnv'),
       render: (row) => (
         <span className="text-sm text-gray-600 dark:text-gray-400">
-          {row.sourceEnvironmentType} → {row.targetEnvironmentType}
+          {row.subScenario} · {row.sourceEnvironment?.type ?? 'source'} → {row.targetEnvironment?.type ?? 'target'}
         </span>
       ),
     },
@@ -94,18 +98,10 @@ export default function MigrationProjectsPage() {
       render: (row) => <StatusBadge status={row.status} size="sm" />,
     },
     {
-      key: 'currentPhaseIndex',
+      key: 'currentPhase',
       header: t('progress'),
       render: (row) => (
-        <div className="flex items-center gap-2">
-          <div className="h-1.5 w-24 rounded-full bg-gray-200 dark:bg-gray-700">
-            <div
-              className="h-1.5 rounded-full bg-brand-500"
-              style={{ width: `${Math.round((row.currentPhaseIndex / Math.max(row.totalPhases, 1)) * 100)}%` }}
-            />
-          </div>
-          <span className="text-xs text-gray-500">{row.currentPhaseIndex}/{row.totalPhases}</span>
-        </div>
+        <span className="text-sm text-gray-600 dark:text-gray-400">{row.currentPhase}</span>
       ),
     },
     {
@@ -137,33 +133,18 @@ export default function MigrationProjectsPage() {
               placeholder={t('projectName')}
               className="col-span-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
             />
+            <div className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300">On-premises</div>
             <select
-              value={form.scenario}
-              onChange={(e) => setForm((p) => ({ ...p, scenario: e.target.value }))}
+              value={form.subScenario}
+              onChange={(e) => {
+                const subScenario = e.target.value as CreateProjectDto['subScenario'];
+                setForm((p) => ({ ...p, subScenario, categories: [subScenario === 'hyperv-to-hyperv' ? 'hyperv' : 'standalone-servers'] }));
+              }}
               className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
             >
-              {SCENARIOS.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
+              {SCENARIOS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
-            <select
-              value={form.sourceEnvironmentType}
-              onChange={(e) => setForm((p) => ({ ...p, sourceEnvironmentType: e.target.value }))}
-              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-            >
-              {ENV_TYPES.map((e) => (
-                <option key={e} value={e}>Source: {e}</option>
-              ))}
-            </select>
-            <select
-              value={form.targetEnvironmentType}
-              onChange={(e) => setForm((p) => ({ ...p, targetEnvironmentType: e.target.value }))}
-              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-            >
-              {ENV_TYPES.map((e) => (
-                <option key={e} value={e}>Target: {e}</option>
-              ))}
-            </select>
+            <div className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300">Target: Hyper-V</div>
           </div>
           <div className="mt-4 flex justify-end gap-2">
             <button
