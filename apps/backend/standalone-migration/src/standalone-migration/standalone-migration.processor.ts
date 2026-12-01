@@ -7,6 +7,7 @@ import { MetricsService } from '@pwt-ms/metrics';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { StandaloneMigrationPlanEntity } from './entities/standalone-migration-plan.entity';
 import { MigrationStepEntity } from './entities/migration-step.entity';
+import { PlanEventEntity } from './entities/plan-event.entity';
 
 export interface ExecuteStandaloneJobData {
   planId: string;
@@ -25,6 +26,8 @@ export class StandaloneMigrationProcessor {
     private readonly stepRepo?: Repository<MigrationStepEntity>,
     @Optional() private readonly progressClient?: InternalServiceClient,
     @Optional() private readonly validationClient?: InternalServiceClient,
+    @Optional() @InjectRepository(PlanEventEntity)
+    private readonly eventRepo?: Repository<PlanEventEntity>,
   ) {}
 
   @Process('execute-standalone')
@@ -72,7 +75,14 @@ export class StandaloneMigrationProcessor {
       plan.status = 'failed';
       if (plan.engineState) plan.engineState = 'failed';
       await this.planRepo.save(plan);
-      await this.markStep(planId, 'failed', 1, null, message);
+      const isValidationFailure = message.toLowerCase().includes('validation');
+      const failureEvidence = {
+        executionId,
+        failureCategory: isValidationFailure ? 'validation' : 'migration',
+        ...(isValidationFailure ? { validationPhase: message.toLowerCase().includes('post-migration') ? 'post' : 'pre' } : {}),
+      };
+      await this.markStep(planId, 'failed', 1, null, message, failureEvidence);
+      if (isValidationFailure) await this.recordEvent(planId, 'in-progress', 'failed', 'validation-failed', failureEvidence);
       await this.publishProgress(plan, 'migration', 'failed', 0, message);
       this.metrics.observeQueueJob('standalone-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
       throw err;
@@ -102,16 +112,21 @@ export class StandaloneMigrationProcessor {
     }
   }
 
-  private async markStep(planId: string, status: string, ordinal: number, checkpoint: Record<string, unknown> | null, error: string | null): Promise<void> {
+  private async markStep(planId: string, status: string, ordinal: number, checkpoint: Record<string, unknown> | null, error: string | null, evidence: Record<string, unknown> | null = null): Promise<void> {
     if (!this.stepRepo) return;
     const existing = await this.stepRepo.findOne({ where: { planId, ordinal } });
     const step = existing ?? this.stepRepo.create({ planId, ordinal, kind: 'execute-standalone', attempt: 0, checkpoint: null, evidence: null, error: null });
     step.status = status;
     if (status === 'running') step.attempt += 1;
     if (checkpoint !== null || status !== 'running' || step.checkpoint === null) step.checkpoint = checkpoint;
-    step.evidence = status === 'succeeded' ? { completed: true } : null;
+    step.evidence = evidence ?? (status === 'succeeded' ? { completed: true } : null);
     step.error = error;
     await this.stepRepo.save(step);
+  }
+
+  private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string, details: Record<string, unknown>): Promise<void> {
+    if (!this.eventRepo) return;
+    await this.eventRepo.save({ planId, fromState, toState, eventType, actorId: null, details });
   }
 
   // Covers the case handleExecute's own try/catch cannot: a worker process

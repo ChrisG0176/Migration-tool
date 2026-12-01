@@ -1,6 +1,5 @@
 // ProWinTech Migration Suite — hyperv-migration — service
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import { randomUUID } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -9,7 +8,7 @@ import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.enti
 import { CreateHyperVPlanDto } from './dto/create-hyperv-plan.dto';
 import { PlanEventEntity } from './entities/plan-event.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
-import { hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
+import { executionIdForPlan, hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { AuditService } from '@pwt-ms/audit';
 import { evaluateHyperVPreflight, type InventoryHostSnapshot, type InventoryVmSnapshot } from './hyperv-migration.preflight';
@@ -124,7 +123,7 @@ export class HyperVMigrationService {
     if (plan.status === 'in-progress') {
       throw new ConflictException(`Plan ${planId} is already executing`);
     }
-    const executionId = randomUUID();
+    const executionId = plan.executionId ?? executionIdForPlan(plan.id, this.planHash(plan));
     await this.runValidation(plan, 'pre', executionId);
     plan.executionId = executionId;
     // When the migration-center client is configured, execution is gated by a
@@ -167,7 +166,7 @@ export class HyperVMigrationService {
     } else if (plan.engineState && plan.engineState !== 'executing') {
       throw new ConflictException(`Plan ${planId} is not resumable (state=${plan.engineState})`);
     }
-    const executionId = randomUUID();
+    const executionId = plan.executionId ?? executionIdForPlan(plan.id, this.planHash(plan));
     await this.runValidation(plan, 'pre', executionId);
     plan.executionId = executionId;
     plan.status = 'in-progress';

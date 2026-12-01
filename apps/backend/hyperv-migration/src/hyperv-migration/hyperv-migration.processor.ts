@@ -7,6 +7,7 @@ import { MetricsService } from '@pwt-ms/metrics';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.entity';
 import { MigrationStepEntity } from './entities/migration-step.entity';
+import { PlanEventEntity } from './entities/plan-event.entity';
 import { evaluateHyperVPreflight, type InventoryHostSnapshot, type InventoryVmSnapshot } from './hyperv-migration.preflight';
 import { HyperVExportImportExecutor } from './hyperv-export-import.executor';
 import type { ExportImportCheckpoint, ExportImportExecutionResult } from './hyperv-export-import.strategy';
@@ -32,6 +33,8 @@ export class HyperVMigrationProcessor {
     @Optional() private readonly executionAdapter?: HyperVExportImportExecutor,
     @Optional() private readonly capabilityProbe?: WinRmHyperVCapabilityProbe,
     @Optional() private readonly validationClient?: InternalServiceClient,
+    @Optional() @InjectRepository(PlanEventEntity)
+    private readonly eventRepo?: Repository<PlanEventEntity>,
   ) {}
 
   @Process('execute-plan')
@@ -79,13 +82,26 @@ export class HyperVMigrationProcessor {
       if (plan.engineState) plan.engineState = 'failed';
       await this.planRepo.save(plan);
       const checkpointOnFailure = err && typeof err === 'object' && 'checkpoint' in err ? (err as { checkpoint?: ExportImportCheckpoint | null }).checkpoint ?? null : null;
-      await this.markStep(planId, 'failed', 1, checkpointOnFailure as Record<string, unknown> | null, message, {
+      const isValidationFailure = message.toLowerCase().includes('validation');
+      const failureEvidence = {
+        executionId,
+        failureCategory: isValidationFailure ? 'validation' : 'migration',
+        ...(isValidationFailure ? { validationPhase: message.toLowerCase().includes('post-migration') ? 'post' : 'pre' } : {}),
         inventorySnapshotFingerprint: (plan.inventorySnapshot as HyperVInventorySnapshot | null)?.fingerprint ?? null,
+      };
+      await this.markStep(planId, 'failed', 1, checkpointOnFailure as Record<string, unknown> | null, message, {
+        ...failureEvidence,
       });
+      if (isValidationFailure) await this.recordEvent(planId, 'in-progress', 'failed', 'validation-failed', failureEvidence);
       await this.publishProgress(plan, 'migration', 'failed', 0, message);
       this.metrics.observeQueueJob('hyperv-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
       throw err;
     }
+  }
+
+  private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string, details: Record<string, unknown>): Promise<void> {
+    if (!this.eventRepo) return;
+    await this.eventRepo.save({ planId, fromState, toState, eventType, actorId: null, details });
   }
 
   private async publishProgress(

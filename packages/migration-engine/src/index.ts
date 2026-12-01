@@ -36,6 +36,15 @@ export function hashPlan(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value, (_key, v) => v instanceof Date ? v.toISOString() : v)).digest('hex');
 }
 
+/**
+ * Stable execution identity for one approved plan revision. Queue retries and
+ * explicit resume requests must address the same validation evidence rather
+ * than creating a second execution record.
+ */
+export function executionIdForPlan(planId: string, planHash: string): string {
+  return `exec-${hashPlan({ planId, planHash })}`;
+}
+
 /** Reject shell/script execution unless the exact command is explicitly approved. */
 export function assertAllowedScript(script: string, allowList: readonly string[]): void {
   if (!allowList.includes(script)) throw new Error(`Script is not on the migration allow-list: ${script}`);

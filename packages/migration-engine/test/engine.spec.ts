@@ -1,9 +1,14 @@
-import { ApprovalRequiredError, EvidenceRequiredError, InvalidTransitionError, MigrationEngine, assertAllowedScript, assertTransition, hashPlan, type EnginePlan } from '../src';
+import { ApprovalRequiredError, EvidenceRequiredError, InvalidTransitionError, MigrationEngine, assertAllowedScript, assertTransition, executionIdForPlan, hashPlan, type EnginePlan } from '../src';
 
 const plan = (overrides: Partial<EnginePlan> = {}): EnginePlan => ({ id: 'p1', state: 'draft', planHash: hashPlan({ source: 's1', target: 't1' }), approval: null, steps: [{ ordinal: 1, kind: 'create-vm', status: 'pending', attempt: 0, checkpoint: null, evidence: null, error: null }], validationEvidence: [], ...overrides });
 
 describe('MigrationEngine', () => {
   const engine = new MigrationEngine();
+  it('derives a stable execution id for one plan revision', () => {
+    const firstHash = hashPlan({ source: 's1', target: 't1' });
+    expect(executionIdForPlan('p1', firstHash)).toBe(executionIdForPlan('p1', firstHash));
+    expect(executionIdForPlan('p1', firstHash)).not.toBe(executionIdForPlan('p1', hashPlan({ source: 's2', target: 't1' })));
+  });
   it('enforces the ADR-005 transition table', () => {
     expect(() => assertTransition('draft', 'executing')).toThrow(InvalidTransitionError);
     expect(engine.transition(plan(), 'assessed').state).toBe('assessed');

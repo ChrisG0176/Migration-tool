@@ -80,6 +80,18 @@ describe('validation execution lifecycle', () => {
     expect(evidenceRepo.save).not.toHaveBeenCalled();
   });
 
+  it('coalesces concurrent deliveries under the same execution id', async () => {
+    const { service, evidenceRepo } = makeService([validation()]);
+    const [first, second] = await Promise.all([
+      service.runPlanSuite('project-1', 'plan-1', 'pre', 'execution-concurrent'),
+      service.runPlanSuite('project-1', 'plan-1', 'pre', 'execution-concurrent'),
+    ]);
+    expect(first.status).toBe('passed');
+    expect(second.status).toBe('passed');
+    expect(evidenceRepo.save).toHaveBeenCalledTimes(1);
+    expect(second.checks[0].reused).toBe(true);
+  });
+
   it('does not select checks from another project', async () => {
     const { service } = makeService([]);
     await expect(service.runPlanSuite('project-2', 'plan-1', 'pre', 'execution-5')).resolves.toMatchObject({ status: 'failed', failureKind: 'validation', checks: [] });

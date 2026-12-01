@@ -1,6 +1,5 @@
 // ProWinTech Migration Suite — standalone-migration service
 import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import { randomUUID } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -10,7 +9,7 @@ import { CreateStandalonePlanDto } from './dto/create-standalone-plan.dto';
 import type { MigrationPhaseStatus, RollbackStep } from '@pwt-ms/types';
 import { PlanEventEntity } from './entities/plan-event.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
-import { hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
+import { executionIdForPlan, hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
 import { AuditService } from '@pwt-ms/audit';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
 
@@ -84,7 +83,7 @@ export class StandaloneMigrationService {
     if (plan.status === 'in-progress') {
       throw new ConflictException(`Plan ${planId} is already executing`);
     }
-    const executionId = randomUUID();
+    const executionId = plan.executionId ?? executionIdForPlan(plan.id, this.planHash(plan));
     await this.runValidation(plan, 'pre', executionId);
     plan.executionId = executionId;
     plan.status = 'in-progress';
@@ -108,7 +107,7 @@ export class StandaloneMigrationService {
     } else if (plan.engineState && plan.engineState !== 'executing') {
       throw new ConflictException(`Plan ${planId} is not resumable (state=${plan.engineState})`);
     }
-    const executionId = randomUUID();
+    const executionId = plan.executionId ?? executionIdForPlan(plan.id, this.planHash(plan));
     await this.runValidation(plan, 'pre', executionId);
     plan.executionId = executionId;
     plan.status = 'in-progress';

@@ -18,6 +18,7 @@ export interface ValidationRunCheck {
   result?: string;
   evidence: Record<string, unknown>;
   reused: boolean;
+  failureKind?: 'validation' | 'infrastructure';
 }
 
 export interface ValidationRunResult {
@@ -39,6 +40,7 @@ export const JOB_RETENTION = {
 @Injectable()
 export class ValidationService {
   private readonly logger = new Logger(ValidationService.name);
+  private readonly inFlightRuns = new Map<string, Promise<ValidationRunCheck>>();
 
   constructor(
     @InjectRepository(MigrationValidationEntity)
@@ -67,16 +69,47 @@ export class ValidationService {
       return { ...base, status: 'failed', failureKind: 'validation', checks: [] };
     }
 
-    let infrastructureFailure = false;
     const checks = await Promise.all(validations.map(async (validation): Promise<ValidationRunCheck> => {
+      const idempotencyKey = `${executionId}:${validationPhase}:${validation.id}`;
       const existing = await this.executionEvidenceRepo!.findOne({ where: { executionId, validationId: validation.id, validationPhase } });
-      if (existing) return { validationId: validation.id, status: existing.status, result: existing.result, evidence: existing.evidence, reused: true };
+      if (existing) return {
+        validationId: validation.id,
+        status: existing.status,
+        result: existing.result,
+        evidence: existing.evidence,
+        reused: true,
+        ...(existing.evidence?.reason === 'probe-infrastructure-error' ? { failureKind: 'infrastructure' as const } : {}),
+      };
 
+      const inFlight = this.inFlightRuns.get(idempotencyKey);
+      if (inFlight) return { ...(await inFlight), reused: true };
+
+      const run = this.runCheck(migrationProjectId, migrationPlanId, validationPhase, executionId, validation);
+      this.inFlightRuns.set(idempotencyKey, run);
+      try {
+        return await run;
+      } finally {
+        this.inFlightRuns.delete(idempotencyKey);
+      }
+    }));
+    const status = checks.every((check) => check.status === 'passed') ? 'passed' : checks.some((check) => check.status === 'failed') ? 'failed' : 'unknown';
+    const infrastructureFailure = checks.some((check) => check.failureKind === 'infrastructure');
+    return { ...base, status, ...(infrastructureFailure ? { failureKind: 'infrastructure' as const } : status !== 'passed' ? { failureKind: 'validation' as const } : {}), checks };
+  }
+
+  private async runCheck(
+    migrationProjectId: string,
+    migrationPlanId: string,
+    validationPhase: 'pre' | 'post',
+    executionId: string,
+    validation: MigrationValidationEntity,
+  ): Promise<ValidationRunCheck> {
+      let failureKind: 'validation' | 'infrastructure' = 'validation';
       let probeResult: Awaited<ReturnType<ValidationProbeRegistry['run']>>;
       try {
         probeResult = await (this.probes?.run(validation) ?? new ValidationProbeRegistry().run(validation));
       } catch (error: unknown) {
-        infrastructureFailure = true;
+        failureKind = 'infrastructure';
         probeResult = {
           status: 'skipped',
           result: error instanceof Error ? error.message : String(error),
@@ -93,10 +126,7 @@ export class ValidationService {
       validation.runAt = new Date();
       await this.validationRepo.save(validation);
       await this.executionEvidenceRepo!.save(this.executionEvidenceRepo!.create({ migrationProjectId, migrationPlanId, executionId, validationId: validation.id, validationPhase, status, result: probeResult.result, evidence }));
-      return { validationId: validation.id, status, result: probeResult.result, evidence, reused: false };
-    }));
-    const status = checks.every((check) => check.status === 'passed') ? 'passed' : checks.some((check) => check.status === 'failed') ? 'failed' : 'unknown';
-    return { ...base, status, ...(infrastructureFailure ? { failureKind: 'infrastructure' as const } : status !== 'passed' ? { failureKind: 'validation' as const } : {}), checks };
+      return { validationId: validation.id, status, result: probeResult.result, evidence, reused: false, ...(status !== 'passed' ? { failureKind } : {}) };
   }
 
   async createValidation(data: Partial<MigrationValidationEntity>): Promise<MigrationValidationEntity> {
