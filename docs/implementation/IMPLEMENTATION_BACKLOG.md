@@ -123,7 +123,7 @@ Justification: M1 acceptance ("data is persisted and displayed", "auth failures 
 | M7-04 | Plan review, dry-run report, approval UI (role-gated), cutover confirmation dialog (typed) | A7 | todo | M4-04, M4-09 | Role-gated, audited |
 | M7-05 | Execution monitoring (live steps via websocket), validation results, recovery management, reports | A7 | **in progress — validation screen aligned to plan/phase lifecycle records 2026-12-01** | M4-08, M6-02 | web 105 Vitest tests + typecheck + Next production build | Validation UI now displays backend validation type, pre/post/project phase, result, duration, and real warning/skipped/running summary states; executor-specific recovery controls and live runtime verification remain |
 | M7-06 | Hide out-of-scope modules behind feature flag | A7 | todo | – | Only release scope visible by default |
-| M7-07 | Frontend tests in CI (`test:cov`), Playwright smoke for main flows against fake backends | A10 | todo | M7-01 | CI runs them |
+| M7-07 | Frontend tests in CI (`test:cov`), Playwright smoke for main flows against fake backends | A10 | **in progress — Woodpecker validation now generates Next route types before frontend type-check 2026-12-01** | M7-01 | CI runs them |
 
 ## M8 — Production readiness
 | ID | Item | Owner | Status | Depends | Acceptance |

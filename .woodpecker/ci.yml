@@ -25,6 +25,7 @@ steps:
       - npm ci
       - npx turbo build --filter=./packages/*
       - for svc in apps/backend/*/; do npx tsc --noEmit -p "$svc/tsconfig.json"; done
+      - npx next typegen apps/frontend/web
       - npx tsc --noEmit -p apps/frontend/web/tsconfig.json
     depends_on: [install-and-lockfile]
 
