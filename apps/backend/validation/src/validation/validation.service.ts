@@ -1,5 +1,5 @@
 // ProWinTech Migration Suite — validation service — business logic
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -8,6 +8,7 @@ import { MigrationValidationEntity } from './entities/migration-validation.entit
 import { ValidationAcceptanceEntity } from './entities/validation-acceptance.entity';
 import type { ValidationStatus } from '@pwt-ms/types';
 import type { JwtPayload } from '@pwt-ms/auth-guard';
+import { AuditService } from '@pwt-ms/audit';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -25,6 +26,7 @@ export class ValidationService {
     @InjectRepository(ValidationAcceptanceEntity)
     private readonly acceptanceRepo: Repository<ValidationAcceptanceEntity>,
     @InjectQueue('validation-jobs') private readonly queue: Queue,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   async createValidation(data: Partial<MigrationValidationEntity>): Promise<MigrationValidationEntity> {
@@ -47,6 +49,7 @@ export class ValidationService {
     validation.status = 'running';
     await this.validationRepo.save(validation);
     const job = await this.queue.add('run-check', { validationId: id }, { attempts: 2, backoff: 3000, ...JOB_RETENTION });
+    await this.audit?.record({ actor: { id: 'system:validation' }, action: 'validation.run-requested', outcome: 'success', target: { type: 'validation', id }, details: { migrationProjectId: validation.migrationProjectId } });
     return { jobId: String(job.id) };
   }
 
@@ -60,6 +63,7 @@ export class ValidationService {
       pending.map((v) => v.id),
       { status: 'running' },
     );
+    await this.audit?.record({ actor: { id: 'system:validation' }, action: 'validation.suite-run-requested', outcome: 'success', target: { type: 'migration-project', id: migrationProjectId }, details: { validationCount: pending.length } });
     return { jobIds: jobs.map((j) => String(j.id)) };
   }
 
@@ -141,10 +145,12 @@ export class ValidationService {
       statuses: Object.fromEntries(validations.map((v) => [v.id, v.status])),
       waivers: Object.fromEntries(waiverMap),
     };
-    return this.acceptanceRepo.save(this.acceptanceRepo.create({
+    const acceptance = await this.acceptanceRepo.save(this.acceptanceRepo.create({
       migrationProjectId,
       actorId: user.sub,
       evidence,
     }));
+    await this.audit?.record({ actor: { id: user.sub, roles: [...(user.realm_access?.roles ?? [])] }, action: 'validation.suite-accepted', outcome: 'success', target: { type: 'migration-project', id: migrationProjectId }, details: { validationCount: validations.length, waiverCount: waiverMap.size } });
+    return acceptance;
   }
 }

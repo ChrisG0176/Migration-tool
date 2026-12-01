@@ -9,6 +9,8 @@ import { LoggerModule } from '@pwt-ms/logger';
 import { MetricsModule } from '@pwt-ms/metrics';
 import { NfThrottlerModule } from '@pwt-ms/throttler';
 import { InternalAuthModule } from '@pwt-ms/internal-auth';
+import { AuditModule, HttpAuditSink } from '@pwt-ms/audit';
+import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { HyperVMigrationModule } from './hyperv-migration/hyperv-migration.module';
 import { HyperVMigrationPlanEntity } from './hyperv-migration/entities/hyperv-migration-plan.entity';
 import { MigrationStepEntity } from './hyperv-migration/entities/migration-step.entity';
@@ -54,6 +56,11 @@ const EnvSchema = z.object({
       useFactory: (cs: ConfigService) => ({ redis: cs.get('PWT_MS_REDIS_URL') }),
     }),
     InternalAuthModule,
+    AuditModule.forRootAsync({
+      service: 'hyperv-migration',
+      inject: [InternalServiceClient],
+      useFactory: (client: InternalServiceClient) => [new HttpAuditSink(client)],
+    }),
     NfThrottlerModule,
     HyperVMigrationModule,
   ],

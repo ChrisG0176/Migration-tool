@@ -10,6 +10,7 @@ import type { MigrationPhaseStatus, RollbackStep } from '@pwt-ms/types';
 import { PlanEventEntity } from './entities/plan-event.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
 import { hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
+import { AuditService } from '@pwt-ms/audit';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -38,6 +39,7 @@ export class StandaloneMigrationService {
     private readonly eventRepo?: Repository<PlanEventEntity>,
     @Optional() @InjectRepository(PlanApprovalEntity)
     private readonly approvalRepo?: Repository<PlanApprovalEntity>,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   async createPlan(dto: CreateStandalonePlanDto): Promise<StandaloneMigrationPlanEntity> {
@@ -59,6 +61,7 @@ export class StandaloneMigrationService {
 
     const saved = await this.planRepo.save(plan);
     await this.recordEvent(saved.id, null, 'pending', 'plan-created');
+    await this.audit?.record({ actor: { id: 'system:standalone-migration' }, action: 'standalone.plan.created', outcome: 'success', target: { type: 'migration-plan', id: saved.id }, details: { migrationProjectId: saved.migrationProjectId } });
     this.logger.log(`Standalone migration plan created: ${saved.id}`);
     return saved;
   }
@@ -82,6 +85,7 @@ export class StandaloneMigrationService {
     if (plan.engineState) plan.engineState = this.engine.transition(this.enginePlan(plan), 'executing').state;
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, 'pending', 'in-progress', 'execution-requested');
+    await this.audit?.record({ actor: { id: 'system:standalone-migration' }, action: 'standalone.plan.execution-requested', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { migrationProjectId: plan.migrationProjectId } });
     const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1, ...JOB_RETENTION });
     return { jobId: String(job.id) };
   }
@@ -101,6 +105,7 @@ export class StandaloneMigrationService {
     plan.status = 'in-progress';
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, previousStatus, 'in-progress', 'execution-resumed');
+    await this.audit?.record({ actor: { id: 'system:standalone-migration' }, action: 'standalone.plan.execution-resumed', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { previousStatus, migrationProjectId: plan.migrationProjectId } });
     const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1, ...JOB_RETENTION });
     return { jobId: String(job.id) };
   }
@@ -120,6 +125,7 @@ export class StandaloneMigrationService {
     const approval = await this.approvalRepo.save({ planId, approverId, role, approvedAt: new Date(), planHash });
     await this.planRepo.save(plan);
     await this.recordEvent(planId, plan.status, plan.status, 'plan-approved');
+    await this.audit?.record({ actor: { id: approverId, roles: [role] }, action: 'standalone.plan.approved', outcome: 'success', target: { type: 'migration-plan', id: planId }, details: { role } });
     return approval;
   }
 

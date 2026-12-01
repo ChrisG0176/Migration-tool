@@ -9,6 +9,8 @@ import { LoggerModule } from '@pwt-ms/logger';
 import { MetricsModule } from '@pwt-ms/metrics';
 import { NfThrottlerModule } from '@pwt-ms/throttler';
 import { InternalAuthModule } from '@pwt-ms/internal-auth';
+import { AuditModule, HttpAuditSink } from '@pwt-ms/audit';
+import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { StandaloneMigrationModule } from './standalone-migration/standalone-migration.module';
 import { StandaloneMigrationPlanEntity } from './standalone-migration/entities/standalone-migration-plan.entity';
 import { MigrationStepEntity } from './standalone-migration/entities/migration-step.entity';
@@ -54,6 +56,11 @@ const EnvSchema = z.object({
       useFactory: (cs: ConfigService) => ({ redis: cs.get('PWT_MS_REDIS_URL') }),
     }),
     InternalAuthModule,
+    AuditModule.forRootAsync({
+      service: 'standalone-migration',
+      inject: [InternalServiceClient],
+      useFactory: (client: InternalServiceClient) => [new HttpAuditSink(client)],
+    }),
     NfThrottlerModule,
     StandaloneMigrationModule,
   ],

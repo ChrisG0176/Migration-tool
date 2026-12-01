@@ -43,6 +43,7 @@
     "@pwt-ms/metrics": "*",
     "@pwt-ms/throttler": "*",
     "@pwt-ms/internal-auth": "*",
+    "@pwt-ms/audit": "*",
     "@pwt-ms/tracing": "*"
   },
   "devDependencies": {

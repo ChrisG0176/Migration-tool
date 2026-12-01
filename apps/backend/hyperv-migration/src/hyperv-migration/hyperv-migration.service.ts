@@ -10,6 +10,7 @@ import { PlanEventEntity } from './entities/plan-event.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
 import { hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
+import { AuditService } from '@pwt-ms/audit';
 import { evaluateHyperVPreflight, type InventoryHostSnapshot, type InventoryVmSnapshot } from './hyperv-migration.preflight';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
@@ -32,6 +33,7 @@ export class HyperVMigrationService {
     @Optional() @InjectRepository(PlanApprovalEntity)
     private readonly approvalRepo?: Repository<PlanApprovalEntity>,
     @Optional() private readonly inventoryClient?: InternalServiceClient,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   async createPlan(dto: CreateHyperVPlanDto): Promise<HyperVMigrationPlanEntity> {
@@ -52,6 +54,7 @@ export class HyperVMigrationService {
     });
     const saved = await this.planRepo.save(plan);
     await this.recordEvent(saved.id, null, 'pending', 'plan-created');
+    await this.audit?.record({ actor: { id: 'system:hyperv-migration' }, action: 'hyperv.plan.created', outcome: 'success', target: { type: 'migration-plan', id: saved.id }, details: { migrationProjectId: saved.migrationProjectId } });
     this.logger.log(`Hyper-V migration plan created: ${saved.id}`);
     return saved;
   }
@@ -113,6 +116,7 @@ export class HyperVMigrationService {
     if (plan.engineState) plan.engineState = this.engine.transition(this.enginePlan(plan), 'executing').state;
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, 'pending', 'in-progress', 'execution-requested');
+    await this.audit?.record({ actor: { id: 'system:hyperv-migration' }, action: 'hyperv.plan.execution-requested', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { migrationProjectId: plan.migrationProjectId } });
     const job = await this.migrationQueue.add('execute-plan', { planId }, {
       attempts: 3,
       backoff: { type: 'exponential', delay: 5000 },
@@ -137,6 +141,7 @@ export class HyperVMigrationService {
     plan.status = 'in-progress';
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, previousStatus, 'in-progress', 'execution-resumed');
+    await this.audit?.record({ actor: { id: 'system:hyperv-migration' }, action: 'hyperv.plan.execution-resumed', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { previousStatus, migrationProjectId: plan.migrationProjectId } });
     const job = await this.migrationQueue.add('execute-plan', { planId }, {
       attempts: 1,
       backoff: { type: 'exponential', delay: 5000 },
@@ -155,6 +160,7 @@ export class HyperVMigrationService {
     const approval = await this.approvalRepo.save({ planId, approverId, role, approvedAt: new Date(), planHash });
     if (plan.engineState) await this.planRepo.save(plan);
     await this.recordEvent(planId, plan.status, plan.status, 'plan-approved');
+    await this.audit?.record({ actor: { id: approverId, roles: [role] }, action: 'hyperv.plan.approved', outcome: 'success', target: { type: 'migration-plan', id: planId }, details: { role } });
     return approval;
   }
 
