@@ -11,9 +11,10 @@ interface MigrationProject {
   id: string;
   name: string;
   scenario: string;
+  subScenario: string;
   status: string;
-  sourceEnvironmentType: string;
-  targetEnvironmentType: string;
+  sourceEnvironment?: { type?: string };
+  targetEnvironment?: { type?: string };
 }
 
 interface HyperVHost {
@@ -34,9 +35,8 @@ interface StandaloneServer {
 interface WizardState {
   projectId: string;
   projectName: string;
-  scenario: string;
-  sourceType: string;
-  targetType: string;
+  scenario: 'onprem-to-onprem';
+  subScenario: 'hyperv-to-hyperv' | 'physical-to-hyperv';
   selectedSourceIds: string[];
   planNotes: string;
 }
@@ -46,18 +46,13 @@ const WIZARD_STEPS = [
   { title: 'Source', description: 'Select source resources' },
   { title: 'Target', description: 'Configure target' },
   { title: 'Plan', description: 'Review migration plan' },
-  { title: 'Execute', description: 'Start migration' },
+  { title: 'Handoff', description: 'Route to a concrete migration plan' },
 ];
 
 const SCENARIOS = [
-  { value: 'onprem-to-onprem', label: 'On-Prem → On-Prem' },
-  { value: 'onprem-to-cloud', label: 'On-Prem → Cloud' },
-  { value: 'onprem-to-datacenter', label: 'On-Prem → Datacenter' },
-  { value: 'cloud-to-cloud', label: 'Cloud → Cloud' },
-  { value: 'cloud-to-onprem', label: 'Cloud → On-Prem' },
+  { value: 'hyperv-to-hyperv', label: 'Hyper-V → Hyper-V' },
+  { value: 'physical-to-hyperv', label: 'Physical → Hyper-V' },
 ];
-
-const ENV_TYPES = ['physical', 'hyperv', 'vmware', 'azure', 'aws', 'gcp', 'datacenter'];
 
 export default function MigrationWizardPage() {
   const t = useTranslations('migrationCenter');
@@ -68,9 +63,8 @@ export default function MigrationWizardPage() {
   const [state, setState] = useState<WizardState>({
     projectId: '',
     projectName: '',
-    scenario: 'onprem-to-cloud',
-    sourceType: 'hyperv',
-    targetType: 'azure',
+    scenario: 'onprem-to-onprem',
+    subScenario: 'hyperv-to-hyperv',
     selectedSourceIds: [],
     planNotes: '',
   });
@@ -83,37 +77,30 @@ export default function MigrationWizardPage() {
   const hyperVHostsQuery = useQuery<HyperVHost[]>({
     queryKey: ['migration-center', 'hyperv-hosts'],
     queryFn: () => api.get('/migration-center/hyperv-inventory/hosts'),
-    enabled: state.sourceType === 'hyperv',
+    enabled: state.subScenario === 'hyperv-to-hyperv',
   });
 
   const standaloneServersQuery = useQuery<StandaloneServer[]>({
     queryKey: ['migration-center', 'standalone-servers'],
     queryFn: () => api.get('/migration-center/standalone-inventory/servers'),
-    enabled: state.sourceType === 'physical',
+    enabled: state.subScenario === 'physical-to-hyperv',
   });
 
   const createProjectMutation = useMutation({
     mutationFn: () =>
       api.post<MigrationProject>('/migration-center/migration-projects', {
+        projectId: `migration-${crypto.randomUUID()}`,
         name: state.projectName,
         scenario: state.scenario,
-        sourceEnvironmentType: state.sourceType,
-        targetEnvironmentType: state.targetType,
+        subScenario: state.subScenario,
+        categories: [state.subScenario === 'hyperv-to-hyperv' ? 'hyperv' : 'standalone-servers'],
+        sourceEnvironment: { type: 'on-premises' },
+        targetEnvironment: { type: 'on-premises' },
       }),
     onSuccess: (project) => {
       setState((s) => ({ ...s, projectId: project.id }));
       qc.invalidateQueries({ queryKey: ['migration-center', 'projects'] });
       setStep(1);
-    },
-  });
-
-  const executeMutation = useMutation({
-    mutationFn: () =>
-      api.post(`/migration-center/projects/${state.projectId}/execute`, {
-        notes: state.planNotes,
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['migration-center', 'executions'] });
     },
   });
 
@@ -172,7 +159,7 @@ export default function MigrationWizardPage() {
                   >
                     <div>
                       <p className="text-sm font-medium text-gray-900 dark:text-white">{p.name}</p>
-                      <p className="text-xs text-gray-500">{p.scenario} · {p.sourceEnvironmentType} → {p.targetEnvironmentType}</p>
+                      <p className="text-xs text-gray-500">{p.subScenario} · {p.sourceEnvironment?.type ?? 'source'} → {p.targetEnvironment?.type ?? 'target'}</p>
                     </div>
                     <StatusBadge status={p.status} size="sm" />
                   </button>
@@ -188,28 +175,17 @@ export default function MigrationWizardPage() {
                   className="col-span-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                 />
                 <select
-                  value={state.scenario}
-                  onChange={(e) => setState((s) => ({ ...s, scenario: e.target.value }))}
+                  value={state.subScenario}
+                  onChange={(e) => setState((s) => ({ ...s, subScenario: e.target.value as WizardState['subScenario'] }))}
                   className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                 >
                   {SCENARIOS.map((sc) => (
                     <option key={sc.value} value={sc.value}>{sc.label}</option>
                   ))}
                 </select>
-                <select
-                  value={state.sourceType}
-                  onChange={(e) => setState((s) => ({ ...s, sourceType: e.target.value }))}
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                >
-                  {ENV_TYPES.map((e) => <option key={e} value={e}>Source: {e}</option>)}
-                </select>
-                <select
-                  value={state.targetType}
-                  onChange={(e) => setState((s) => ({ ...s, targetType: e.target.value }))}
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                >
-                  {ENV_TYPES.map((e) => <option key={e} value={e}>Target: {e}</option>)}
-                </select>
+                <div className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300">
+                  Target: Hyper-V (on-premises)
+                </div>
               </div>
             )}
           </div>
@@ -220,10 +196,10 @@ export default function MigrationWizardPage() {
           <div className="space-y-4">
             <h2 className="text-base font-semibold text-gray-900 dark:text-white">Select Source Resources</h2>
             <p className="text-sm text-gray-500">
-              Source type: <strong>{state.sourceType}</strong>. Select the resources to include in this migration.
+              Source type: <strong>{state.subScenario === 'hyperv-to-hyperv' ? 'Hyper-V' : 'Physical server'}</strong>. Select the resources to include in this migration.
             </p>
 
-            {state.sourceType === 'hyperv' && (
+            {state.subScenario === 'hyperv-to-hyperv' && (
               <div className="space-y-2">
                 {hyperVHostsQuery.data?.map((h) => (
                   <label key={h.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-4 py-3 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800">
@@ -245,7 +221,7 @@ export default function MigrationWizardPage() {
               </div>
             )}
 
-            {state.sourceType === 'physical' && (
+            {state.subScenario === 'physical-to-hyperv' && (
               <div className="space-y-2">
                 {standaloneServersQuery.data?.map((s) => (
                   <label key={s.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-4 py-3 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800">
@@ -275,7 +251,7 @@ export default function MigrationWizardPage() {
             <h2 className="text-base font-semibold text-gray-900 dark:text-white">Configure Target Environment</h2>
             <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
               <p className="text-sm text-gray-600 dark:text-gray-300">
-                Target type: <strong>{state.targetType}</strong>
+                Target type: <strong>Hyper-V (on-premises)</strong>
               </p>
               <p className="mt-1 text-xs text-gray-400">
                 Detailed target configuration (subscriptions, resource groups, VNets, etc.) will be handled by the respective migration service based on the selected resources.
@@ -295,11 +271,11 @@ export default function MigrationWizardPage() {
               </div>
               <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
                 <p className="text-xs font-medium uppercase text-gray-400">Scenario</p>
-                <p className="mt-1 text-sm text-gray-900 dark:text-white">{state.scenario}</p>
+                <p className="mt-1 text-sm text-gray-900 dark:text-white">{state.subScenario}</p>
               </div>
               <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
                 <p className="text-xs font-medium uppercase text-gray-400">Route</p>
-                <p className="mt-1 text-sm text-gray-900 dark:text-white">{state.sourceType} → {state.targetType}</p>
+                <p className="mt-1 text-sm text-gray-900 dark:text-white">{state.subScenario === 'hyperv-to-hyperv' ? 'Hyper-V' : 'Physical server'} → Hyper-V</p>
               </div>
               <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
                 <p className="text-xs font-medium uppercase text-gray-400">Selected Resources</p>
@@ -316,27 +292,15 @@ export default function MigrationWizardPage() {
           </div>
         )}
 
-        {/* Step 4: Execute */}
+        {/* Step 4: Handoff */}
         {step === 4 && (
           <div className="space-y-4">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-white">Execute Migration</h2>
-            {executeMutation.isSuccess ? (
-              <div className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-700 dark:bg-green-900/20 dark:text-green-300">
-                Migration execution started. Track progress in the Monitoring tab.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Ready to execute the migration for project <strong>{selectedProject?.name ?? state.projectName}</strong>.
-                  This will begin the 12-phase migration workflow.
-                </p>
-                {executeMutation.isError && (
-                  <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-300">
-                    Failed to start execution. Please verify the project configuration and try again.
-                  </div>
-                )}
-              </div>
-            )}
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">Plan handoff</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Project <strong>{selectedProject?.name ?? state.projectName}</strong> is created with the supported
+              V2V/P2V contract. Execution is disabled here until a concrete migration plan has been
+              created, approved, and preflighted by its dedicated service.
+            </p>
           </div>
         )}
       </div>
@@ -367,11 +331,11 @@ export default function MigrationWizardPage() {
           </button>
         ) : (
           <button
-            onClick={() => executeMutation.mutate()}
-            disabled={!state.projectId || executeMutation.isPending || executeMutation.isSuccess}
-            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+            onClick={() => setStep(3)}
+            disabled={!state.projectId}
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
           >
-            {executeMutation.isPending ? 'Starting...' : 'Execute Migration'}
+            Return to plan review
           </button>
         )}
       </div>
