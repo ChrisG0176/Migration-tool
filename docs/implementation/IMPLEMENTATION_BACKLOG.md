@@ -130,7 +130,7 @@ Justification: M1 acceptance ("data is persisted and displayed", "auth failures 
 |---|---|---|---|---|---|
 | M8-01 | Tenant isolation (ADR-011) | A9 + A8 | todo | M0-07 | Cross-tenant negative tests pass |
 | M8-02 | Keycloak role management replaces local role field | A9 | todo | – | Role change effective on next token |
-| M8-03 | Job recovery on worker restart (stalled steps → `failed` at step with resume option), dead-letter visibility; also: discovery runs stuck in `running` after a worker crash must be failed automatically (found in M1 review) | A4 | todo | M4-01 | Restart test |
+| M8-03 | Job recovery on worker restart (stalled steps → `failed` at step with resume option), dead-letter visibility; also: discovery runs stuck in `running` after a worker crash must be failed automatically (found in M1 review) | A4 | **in progress — discovery worker-loss recovery added 2026-12-01** | M4-01 | migration-center discovery processors/services | Hyper-V and physical stalled-hook tests plus migration-center 369-test gate | Stalled discovery jobs now fail only matching `running` runs with explicit evidence while Bull retries; executor migration-step restart/resume and dead-letter visibility remain |
 | M8-04 | Worker/queue health in `/readiness` + metrics (`getJobCounts`), alerts | A4 | todo | – | Grafana panel + alert rule |
 | M8-05 | Credential master-key rotation script + runbook | A9 | todo | M0-03 | Rotation drill documented |
 | M8-06 | Automated backups (pg, MinIO, Keycloak) schedule + restore drill | A9 | todo | – | Restore evidence |

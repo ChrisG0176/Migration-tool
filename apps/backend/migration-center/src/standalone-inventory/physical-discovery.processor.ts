@@ -46,7 +46,10 @@ export class PhysicalDiscoveryProcessor {
   }
 
   @OnQueueStalled()
-  onStalled(job: Job<Partial<PhysicalDiscoveryJobData>>): void {
+  async onStalled(job: Job<Partial<PhysicalDiscoveryJobData>>): Promise<void> {
     this.logger.warn(`Physical job ${job.id} (${job.name}) run=${job.data?.runId ?? '-'} stalled and will be retried by Bull`);
+    if (job.data?.runId && typeof (this.inventoryService as { markRunFailedAfterWorkerLoss?: unknown }).markRunFailedAfterWorkerLoss === 'function') {
+      await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
+    }
   }
 }

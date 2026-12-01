@@ -528,6 +528,14 @@ export class HyperVInventoryService {
     return { hostId: host.id, run: await this.runDiscovery(run.id) };
   }
 
+  /** Fail only a still-running run when Bull reports that its worker was lost. */
+  async markRunFailedAfterWorkerLoss(runId: string): Promise<void> {
+    await this.runRepo.update(
+      { id: runId, status: 'running' },
+      { status: 'failed', finishedAt: new Date(), errorType: 'unknown', errorMessage: 'Discovery worker stalled or was lost before completion' },
+    );
+  }
+
   // ─── internals ──────────────────────────────────────────────────────────
 
   private async legacyRegister(dto: DiscoverHyperVDto, user: AuditJwtLike, correlationId?: string): Promise<HyperVHostView> {

@@ -249,7 +249,9 @@ describe('HyperVInventoryService — sync semantics (ADR-012)', () => {
     const legacy = after.find((v) => v.vmName === 'legacy01')!;
     expect(legacy).toMatchObject({ presence: 'missing', lastRunId: run2!.id });
     expect(legacy.lastSeenAt).toEqual(legacySeen); // last time it was actually seen (run 1)
-    expect(after.find((v) => v.vmName === 'app01')!.lastSeenAt).not.toEqual(legacySeen);
+    // Two fake runs can share a millisecond timestamp; lastRunId is the stable
+    // evidence that the present VM was observed in the second run.
+    expect(after.find((v) => v.vmName === 'app01')!.lastRunId).toBe(run2!.id);
     expect(after.filter((v) => v.presence === 'present')).toHaveLength(5);
     expect(after.find((v) => v.vmName === 'app01')).toMatchObject({ state: 'off', vmId: first.vms[0].vmId.toLowerCase() });
     // Disk/NIC rows of present VMs are replaced (new ids); those of the missing VM stay.

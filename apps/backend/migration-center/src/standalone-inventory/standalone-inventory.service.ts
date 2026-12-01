@@ -717,6 +717,14 @@ export class StandaloneInventoryService {
     return run;
   }
 
+  /** Fail only a still-running run when Bull reports that its worker was lost. */
+  async markRunFailedAfterWorkerLoss(runId: string): Promise<void> {
+    await this.runRepo.update(
+      { id: runId, status: 'running' },
+      { status: 'failed', finishedAt: new Date(), errorType: 'unknown', errorMessage: 'Discovery worker stalled or was lost before completion' },
+    );
+  }
+
   private async failRun(
     run: StandaloneDiscoveryRunEntity, server: StandaloneServerEntity | null, requester: Requester,
     errorType: DiscoveryErrorType, message: string, observedFingerprint?: string | null,

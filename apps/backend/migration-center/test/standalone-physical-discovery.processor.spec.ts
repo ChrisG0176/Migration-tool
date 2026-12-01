@@ -53,9 +53,9 @@ describe('PhysicalDiscoveryProcessor (M2-05)', () => {
     await expect(processor.handleDiscover(makeJob(undefined) as never)).resolves.toMatchObject({ runId: undefined });
   });
 
-  it('resync-all delegates to enqueueScheduledResync; failed/stalled hooks log ids only', async () => {
+  it('resync-all delegates to enqueueScheduledResync; stalled hooks fail the running run', async () => {
     const summary = { enqueued: ['r'], skippedAuthFailed: 0, skippedHostKeyMismatch: 0, skippedNotDiscoverable: 0, skippedBusy: 0, failed: 0 };
-    const service = { runDiscovery: jest.fn(), enqueueScheduledResync: jest.fn().mockResolvedValue(summary) };
+    const service = { runDiscovery: jest.fn(), enqueueScheduledResync: jest.fn().mockResolvedValue(summary), markRunFailedAfterWorkerLoss: jest.fn().mockResolvedValue(undefined) };
     const metrics = { observeQueueJob: jest.fn() };
     const processor = new PhysicalDiscoveryProcessor(service as never, metrics as never);
     await expect(processor.handleResync()).resolves.toBe(summary);
@@ -63,7 +63,8 @@ describe('PhysicalDiscoveryProcessor (M2-05)', () => {
     expect(metrics.observeQueueJob).toHaveBeenCalledWith('physical-discovery', 'failed', 0, 'QueryFailedError');
     processor.onFailed(makeJob(undefined) as never, Object.assign(new Error('x'), { name: '' }));
     expect(metrics.observeQueueJob).toHaveBeenLastCalledWith('physical-discovery', 'failed', 0, 'unknown');
-    expect(() => processor.onStalled(makeJob({ runId: 'r1' }) as never)).not.toThrow();
-    expect(() => processor.onStalled(makeJob(undefined) as never)).not.toThrow();
+    await expect(processor.onStalled(makeJob({ runId: 'r1' }) as never)).resolves.toBeUndefined();
+    expect(service.markRunFailedAfterWorkerLoss).toHaveBeenCalledWith('r1');
+    await expect(processor.onStalled(makeJob(undefined) as never)).resolves.toBeUndefined();
   });
 });

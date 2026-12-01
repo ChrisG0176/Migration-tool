@@ -46,7 +46,10 @@ export class HyperVDiscoveryProcessor {
   }
 
   @OnQueueStalled()
-  onStalled(job: Job<Partial<HyperVDiscoveryJobData>>): void {
+  async onStalled(job: Job<Partial<HyperVDiscoveryJobData>>): Promise<void> {
     this.logger.warn(`Hyper-V job ${job.id} (${job.name}) run=${job.data?.runId ?? '-'} stalled and will be retried by Bull`);
+    if (job.data?.runId && typeof (this.inventoryService as { markRunFailedAfterWorkerLoss?: unknown }).markRunFailedAfterWorkerLoss === 'function') {
+      await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
+    }
   }
 }
