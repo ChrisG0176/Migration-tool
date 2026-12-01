@@ -31,7 +31,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-12-01.
 | M4 Engine + V2V | **in progress — approval-gated execution, recovery resume, and authenticated progress relay implemented** | Real V2V execution backend, lab evidence, and multi-container WebSocket verification remain |
 | M5 P2V | blocked (ADR-008) | – |
 | M6 Validation & recovery | todo | – |
-| M7 Frontend | **in progress — contract-aligned project, monitoring, and dashboard pages** | Web type-check and 103 Vitest tests pass; Next production build passes with existing locale-message warnings; execution UI remains dependent on real executor endpoints |
+| M7 Frontend | **in progress — contract-aligned project, monitoring, and dashboard pages** | Web type-check and 103 Vitest tests pass; Next production build passes; shared locale additions reduced warnings, with seven discovery keys still reported despite existing in the compiled shared locale; execution UI remains dependent on real executor endpoints |
 | M8 Production readiness | in progress | M8-04 queue readiness added; tenant isolation, key rotation, backups, alerts, and runtime drills remain |
 
 ## 2a. M0 gate review (Lead Architect, 2026-11-12)
@@ -77,6 +77,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-12-01.
 - ADR-006: pure-JS MD4 for NTLM.
 - Manual terminal-state routes for standalone migration, migration-center, and validation have been removed; M4-11 is complete.
 - Frontend discover flow now needs a credential picker (M7-01).
+- Hyper-V preflight now exposes `strategy.method`, `strategy.eligible`, and deterministic `blockingCheckIds`; execution remains blocked until live capability evidence and a real Hyper-V strategy backend exist.
 - `PRODUCTION_READINESS.md` row 13 at 🟡 is confirmed.
 - Every service gets `PWT_MS_SERVICE_NAME` in both compose files. `migration-center` requires `PWT_MS_CREDENTIAL_MASTER_KEY` in production; the dev key is public and allowlisted in `.gitleaks.toml`.
 - `turbo.json` `globalDependencies` includes `test/setup/**`.

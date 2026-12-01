@@ -26,6 +26,8 @@ export const de = {
     title: 'Dashboard', welcome: 'Willkommen zurueck',
     activeProjects: 'Aktive Projekte', totalClients: 'Kunden gesamt',
     recentActivity: 'Letzte Aktivitaet', newClient: 'Neuer Kunde', newProject: 'Neues Projekt',
+    activeMigrations: 'Aktive Migrationen', dnsZones: 'DNS-Zonen', noRecentActivity: 'Keine aktuellen Aktivitäten',
+    openIssues: 'Offene Probleme', totalAssets: 'Assets gesamt',
   },
   migration: {
     wave: 'Welle', waves: 'Wellen', addWave: 'Welle hinzufuegen',
@@ -37,6 +39,8 @@ export const de = {
     executionOrder: 'Ausfuehrungsreihenfolge', assignAssets: 'Assets zuweisen',
     removeAsset: 'Asset entfernen', waveStatus: 'Wellenstatus',
     plannedCutover: 'Geplante Umschaltung',
+    createWave: 'Welle erstellen', noWaves: 'Keine Migrationswellen', scheduledStart: 'Geplanter Start',
+    scheduledEnd: 'Geplantes Ende', status: 'Status', title: 'Migrationswellen', waveName: 'Wellenname',
   },
   dns: {
     title: 'DNS-Migration', importZone: 'Zone importieren', provider: 'Anbieter',
@@ -46,6 +50,7 @@ export const de = {
     propagation: 'Propagierung', resolver: 'Resolver',
     propagated: 'Propagiert', notPropagated: 'Nicht propagiert',
     cutoverWizard: 'Umschaltungs-Assistent', rollback: 'Zone zuruecksetzen',
+    addZone: 'Zone hinzufuegen', cutover: 'Umschalten', noZones: 'Keine DNS-Zonen', source: 'Quelle', target: 'Ziel',
   },
   topology: {
     title: 'Topologie', canvas: 'Zeichenflaeche', layers: 'Ebenen',
@@ -73,6 +78,7 @@ export const de = {
     estimatedTime: 'Geschaetzte Zeit', aiBackend: 'KI-Backend',
     downloadPdf: 'PDF herunterladen', downloadWord: 'Word herunterladen', copyStep: 'Kopieren',
     stepPrereqs: 'Voraussetzungen', stepValidation: 'Validierung', stepRollback: 'Rollback-Ausloeer',
+    created: 'Erstellt', noRunbooks: 'Keine Runbooks', status: 'Status',
   },
   troubleshoot: {
     title: 'Fehlerdiagnose', newSession: 'Neue Sitzung',
@@ -98,6 +104,8 @@ export const de = {
     ouStructure: 'OU-Struktur', gpoBaseline: 'GPO-Grundlinie', firewallRules: 'Firewall-Regeln',
     downloadRunbook: 'Runbook herunterladen', smb: 'KMU (1-50 Benutzer)',
     midmarket: 'Mittelstand (50-500)', enterprise: 'Unternehmen (500+)', branch: 'Niederlassung',
+    softwareName: 'Softwarename', version: 'Version', targetOs: 'Zielbetriebssystem', status: 'Status',
+    progress: 'Fortschritt', noWizards: 'Keine Installations-Assistenten',
   },
   settings: {
     title: 'Einstellungen', language: 'Sprache', theme: 'Design',
@@ -105,6 +113,7 @@ export const de = {
     aiBackend: 'KI-Backend', apiKey: 'API-Schluessel', notifications: 'Benachrichtigungen',
     profile: 'Profil', team: 'Teammitglieder', invite: 'Techniker einladen',
     keycloak: 'Authentifizierung', database: 'Datenbank',
+    appearance: 'Darstellung', selectLanguage: 'Sprache auswählen', apiConfig: 'API-Konfiguration',
   },
   migrationCenter: {
     title: 'Migrationszentrum',

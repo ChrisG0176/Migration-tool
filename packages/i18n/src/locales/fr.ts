@@ -26,6 +26,8 @@ export const fr = {
     title: 'Tableau de bord', welcome: 'Bon retour',
     activeProjects: 'Projets actifs', totalClients: 'Total clients',
     recentActivity: 'Activite recente', newClient: 'Nouveau client', newProject: 'Nouveau projet',
+    activeMigrations: 'Migrations actives', dnsZones: 'Zones DNS', noRecentActivity: 'Aucune activite recente',
+    openIssues: 'Problemes ouverts', totalAssets: 'Total des actifs',
   },
   migration: {
     wave: 'Vague', waves: 'Vagues', addWave: 'Ajouter une vague',
@@ -37,6 +39,8 @@ export const fr = {
     executionOrder: "Ordre d'execution", assignAssets: 'Assigner des actifs',
     removeAsset: "Retirer l'actif", waveStatus: 'Statut de la vague',
     plannedCutover: 'Basculement planifie',
+    createWave: 'Creer une vague', noWaves: 'Aucune vague de migration', scheduledStart: 'Debut planifie',
+    scheduledEnd: 'Fin planifiee', status: 'Statut', title: 'Vagues de migration', waveName: 'Nom de la vague',
   },
   dns: {
     title: 'Migration DNS', importZone: 'Importer une zone', provider: 'Fournisseur',
@@ -47,6 +51,7 @@ export const fr = {
     propagation: 'Propagation', resolver: 'Resolveur',
     propagated: 'Propage', notPropagated: 'Non propage',
     cutoverWizard: 'Assistant de basculement', rollback: 'Restaurer la zone',
+    addZone: 'Ajouter une zone', cutover: 'Basculer', noZones: 'Aucune zone DNS', source: 'Source', target: 'Cible',
   },
   topology: {
     title: 'Topologie', canvas: 'Canevas', layers: 'Couches',
@@ -74,6 +79,7 @@ export const fr = {
     estimatedTime: 'Temps estime', aiBackend: 'Backend IA',
     downloadPdf: 'Telecharger PDF', downloadWord: 'Telecharger Word', copyStep: 'Copier',
     stepPrereqs: 'Prerequis', stepValidation: 'Validation', stepRollback: 'Declencheur de retour',
+    created: 'Cree', noRunbooks: 'Aucun runbook', status: 'Statut',
   },
   troubleshoot: {
     title: 'Depannage', newSession: 'Nouvelle session',
@@ -100,6 +106,8 @@ export const fr = {
     gpoBaseline: 'Reference GPO', firewallRules: 'Regles de pare-feu',
     downloadRunbook: 'Telecharger le runbook', smb: 'PME (1-50 utilisateurs)',
     midmarket: 'Intermediaire (50-500)', enterprise: 'Entreprise (500+)', branch: 'Filiale',
+    softwareName: 'Nom du logiciel', version: 'Version', targetOs: 'Systeme cible', status: 'Statut',
+    progress: 'Progression', noWizards: 'Aucun assistant d installation',
   },
   settings: {
     title: 'Parametres', language: 'Langue', theme: 'Theme',
@@ -107,6 +115,7 @@ export const fr = {
     aiBackend: 'Backend IA', apiKey: 'Cle API', notifications: 'Notifications',
     profile: 'Profil', team: "Membres de l'equipe", invite: 'Inviter un ingenieur',
     keycloak: 'Authentification', database: 'Base de donnees',
+    appearance: 'Apparence', selectLanguage: 'Choisir la langue', apiConfig: 'Configuration API',
   },
   migrationCenter: {
     title: 'Centre de Migration',

@@ -26,6 +26,8 @@ export const en = {
     title: 'Dashboard', welcome: 'Welcome back',
     activeProjects: 'Active projects', totalClients: 'Total clients',
     recentActivity: 'Recent activity', newClient: 'New client', newProject: 'New project',
+    activeMigrations: 'Active migrations', dnsZones: 'DNS zones', noRecentActivity: 'No recent activity',
+    openIssues: 'Open issues', totalAssets: 'Total assets',
   },
   migration: {
     wave: 'Wave', waves: 'Waves', addWave: 'Add wave',
@@ -36,6 +38,8 @@ export const en = {
     dependencies: 'Dependencies', executionOrder: 'Execution order',
     assignAssets: 'Assign assets', removeAsset: 'Remove asset',
     waveStatus: 'Wave status', plannedCutover: 'Planned cutover',
+    createWave: 'Create wave', noWaves: 'No migration waves', scheduledStart: 'Scheduled start',
+    scheduledEnd: 'Scheduled end', status: 'Status', title: 'Migration waves', waveName: 'Wave name',
   },
   dns: {
     title: 'DNS migration', importZone: 'Import zone', provider: 'Provider',
@@ -45,6 +49,7 @@ export const en = {
     propagation: 'Propagation', resolver: 'Resolver',
     propagated: 'Propagated', notPropagated: 'Not propagated',
     cutoverWizard: 'Cutover wizard', rollback: 'Rollback zone',
+    addZone: 'Add zone', cutover: 'Cut over', noZones: 'No DNS zones', source: 'Source', target: 'Target',
   },
   topology: {
     title: 'Topology', canvas: 'Canvas', layers: 'Layers',
@@ -75,6 +80,7 @@ export const en = {
     estimatedTime: 'Estimated time', aiBackend: 'AI backend',
     downloadPdf: 'Download PDF', downloadWord: 'Download Word', copyStep: 'Copy',
     stepPrereqs: 'Pre-requisites', stepValidation: 'Validation', stepRollback: 'Rollback trigger',
+    created: 'Created', noRunbooks: 'No runbooks', status: 'Status',
   },
   troubleshoot: {
     title: 'Troubleshoot', newSession: 'New session',
@@ -100,6 +106,8 @@ export const en = {
     ouStructure: 'OU structure', gpoBaseline: 'GPO baseline', firewallRules: 'Firewall rules',
     downloadRunbook: 'Download runbook', smb: 'SMB (1-50 users)',
     midmarket: 'Mid-market (50-500)', enterprise: 'Enterprise (500+)', branch: 'Branch office',
+    softwareName: 'Software name', version: 'Version', targetOs: 'Target operating system',
+    status: 'Status', progress: 'Progress', noWizards: 'No installation wizards',
   },
   settings: {
     title: 'Settings', language: 'Language', theme: 'Theme',
@@ -107,6 +115,7 @@ export const en = {
     aiBackend: 'AI backend', apiKey: 'API key', notifications: 'Notifications',
     profile: 'Profile', team: 'Team members', invite: 'Invite engineer',
     keycloak: 'Authentication', database: 'Database',
+    appearance: 'Appearance', selectLanguage: 'Select language', apiConfig: 'API configuration',
   },
   migrationCenter: {
     title: 'Migration Center',

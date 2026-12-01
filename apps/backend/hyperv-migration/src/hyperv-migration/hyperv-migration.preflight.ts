@@ -56,6 +56,18 @@ export interface PreflightReport {
   result: PreflightResult;
   generatedAt: string;
   checks: PreflightCheck[];
+  strategy: StrategyEligibility;
+}
+
+/**
+ * Strategy selection is deliberately derived from the complete preflight
+ * report.  An executor must not infer eligibility from a subset of checks or
+ * start a migration while live host capability evidence is still unknown.
+ */
+export interface StrategyEligibility {
+  method: HyperVMigrationMethod;
+  eligible: boolean;
+  blockingCheckIds: string[];
 }
 
 function check(id: string, result: PreflightResult, summary: string, evidence: Record<string, unknown>): PreflightCheck {
@@ -139,5 +151,18 @@ export function evaluateHyperVPreflight(input: PreflightInput, now = new Date())
     : check('host-capability-probe', 'unknown', 'Live Compare-VM and host capability evidence is not implemented', { method: plan.method, probeImplemented: false }));
 
   const result: PreflightResult = checks.some((item) => item.result === 'fail') ? 'fail' : checks.some((item) => item.result === 'unknown') ? 'unknown' : 'pass';
-  return { planId: plan.id, result, generatedAt: now.toISOString(), checks };
+  const blockingCheckIds = checks
+    .filter((item) => item.result !== 'pass')
+    .map((item) => item.id);
+  return {
+    planId: plan.id,
+    result,
+    generatedAt: now.toISOString(),
+    checks,
+    strategy: {
+      method: plan.method,
+      eligible: result === 'pass',
+      blockingCheckIds,
+    },
+  };
 }

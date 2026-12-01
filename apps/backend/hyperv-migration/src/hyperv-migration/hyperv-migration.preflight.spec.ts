@@ -17,12 +17,19 @@ describe('evaluateHyperVPreflight', () => {
     expect(report.checks.find((item) => item.id === 'target-memory-capacity')?.result).toBe('pass');
     expect(report.checks.find((item) => item.id === 'storage-capacity')?.result).toBe('pass');
     expect(report.checks.find((item) => item.id === 'host-capability-probe')?.result).toBe('unknown');
+    expect(report.strategy).toEqual({
+      method: 'live-migration',
+      eligible: false,
+      blockingCheckIds: ['disk-format', 'host-capability-probe'],
+    });
   });
 
   it('fails when a planned VM is absent', () => {
     const report = evaluateHyperVPreflight({ plan, sourceHost, targetHost, vms: [] });
     expect(report.result).toBe('fail');
     expect(report.checks.find((item) => item.id === 'source-vms-present')?.result).toBe('fail');
+    expect(report.strategy.eligible).toBe(false);
+    expect(report.strategy.blockingCheckIds).toContain('source-vms-present');
   });
 
   it('blocks unsupported disk formats in the preflight report', () => {
@@ -39,5 +46,19 @@ describe('evaluateHyperVPreflight', () => {
     expect(report.checks.find((item) => item.id === 'network-mapping')?.evidence).toEqual(
       expect.objectContaining({ missingSourceSwitches: ['old'] }),
     );
+  });
+
+  it('marks a strategy eligible only when every preflight check passes', () => {
+    const report = evaluateHyperVPreflight({
+      plan,
+      sourceHost,
+      targetHost,
+      vms: [vm],
+      capabilityProbeRegistered: true,
+    });
+
+    expect(report.strategy.method).toBe('live-migration');
+    expect(report.strategy.eligible).toBe(false);
+    expect(report.strategy.blockingCheckIds).toEqual(['disk-format', 'host-capability-probe']);
   });
 });
