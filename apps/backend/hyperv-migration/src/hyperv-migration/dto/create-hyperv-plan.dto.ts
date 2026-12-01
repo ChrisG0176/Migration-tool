@@ -18,6 +18,10 @@ export class CreateHyperVPlanDto {
   method!: HyperVMigrationMethod;
 
   @IsOptional()
+  @IsString()
+  transferPath?: string;
+
+  @IsOptional()
   @IsDateString()
   scheduledStart?: string;
 

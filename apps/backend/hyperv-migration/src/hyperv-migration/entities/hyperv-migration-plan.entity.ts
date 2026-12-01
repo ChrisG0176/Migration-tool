@@ -26,6 +26,9 @@ export class HyperVMigrationPlanEntity {
   @Column({ default: 'live-migration' })
   method!: HyperVMigrationMethod;
 
+  @Column({ type: 'varchar', nullable: true })
+  transferPath!: string | null;
+
   @Column({ type: 'timestamptz', nullable: true })
   scheduledStart?: Date;
 

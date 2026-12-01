@@ -7,6 +7,9 @@ import { MetricsService } from '@pwt-ms/metrics';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.entity';
 import { MigrationStepEntity } from './entities/migration-step.entity';
+import { evaluateHyperVPreflight, type InventoryHostSnapshot, type InventoryVmSnapshot } from './hyperv-migration.preflight';
+import { HyperVExportImportExecutor } from './hyperv-export-import.executor';
+import type { ExportImportCheckpoint, ExportImportExecutionResult } from './hyperv-export-import.strategy';
 
 interface ExecutePlanJobData {
   planId: string;
@@ -23,6 +26,7 @@ export class HyperVMigrationProcessor {
     @Optional() @InjectRepository(MigrationStepEntity)
     private readonly stepRepo?: Repository<MigrationStepEntity>,
     @Optional() private readonly progressClient?: InternalServiceClient,
+    @Optional() private readonly executionAdapter?: HyperVExportImportExecutor,
   ) {}
 
   @Process('execute-plan')
@@ -33,15 +37,17 @@ export class HyperVMigrationProcessor {
     if (!plan) throw new Error(`Hyper-V migration plan ${planId} not found`);
 
     try {
-      await this.markStep(planId, 'running', 1, null, null);
+      const checkpoint = await this.currentCheckpoint(planId);
+      await this.markStep(planId, 'running', 1, checkpoint as Record<string, unknown> | null, null);
       await this.publishProgress(plan, 'pre-validation', 'running', 0);
       await job.progress(0);
       await this.stepPreValidate(plan);
+      await this.stepImmediatePreflight(plan);
       await this.publishProgress(plan, 'pre-validation', 'succeeded', 25);
       await job.progress(25);
 
       await this.publishProgress(plan, 'migration', 'running', 25);
-      await this.stepExecuteMigration(plan);
+      const execution = await this.stepExecuteMigration(plan, checkpoint);
       await this.publishProgress(plan, 'migration', 'succeeded', 75);
       await job.progress(75);
 
@@ -52,7 +58,7 @@ export class HyperVMigrationProcessor {
 
       plan.status = 'completed';
       await this.planRepo.save(plan);
-      await this.markStep(planId, 'succeeded', 1, { completed: true }, null);
+      await this.markStep(planId, 'succeeded', 1, execution?.checkpoint ? { ...execution.checkpoint, completed: true } : { completed: true }, null);
       await this.publishProgress(plan, 'migration', 'succeeded', 100);
       this.logger.log(`Hyper-V migration plan ${planId} completed`);
       this.metrics.observeQueueJob('hyperv-migration', 'completed', (Date.now() - startedAt) / 1000);
@@ -62,7 +68,8 @@ export class HyperVMigrationProcessor {
       plan.status = 'failed';
       if (plan.engineState) plan.engineState = 'failed';
       await this.planRepo.save(plan);
-      await this.markStep(planId, 'failed', 1, null, message);
+      const checkpointOnFailure = err && typeof err === 'object' && 'checkpoint' in err ? (err as { checkpoint?: ExportImportCheckpoint | null }).checkpoint ?? null : null;
+      await this.markStep(planId, 'failed', 1, checkpointOnFailure as Record<string, unknown> | null, message);
       await this.publishProgress(plan, 'migration', 'failed', 0, message);
       this.metrics.observeQueueJob('hyperv-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
       throw err;
@@ -102,6 +109,11 @@ export class HyperVMigrationProcessor {
     step.evidence = status === 'succeeded' ? { completed: true } : null;
     step.error = error;
     await this.stepRepo.save(step);
+  }
+
+  private async currentCheckpoint(planId: string): Promise<ExportImportCheckpoint | null> {
+    const step = await this.stepRepo?.findOne({ where: { planId, ordinal: 1 } });
+    return (step?.checkpoint as ExportImportCheckpoint | null | undefined) ?? null;
   }
 
   @OnQueueFailed()
@@ -148,22 +160,36 @@ export class HyperVMigrationProcessor {
     this.logger.debug(`[${plan.id}] Pre-validation passed for ${plan.vmIds.length} VM(s)`);
   }
 
-  // No Hyper-V execution backend (WinRM / Hyper-V WMI / PowerShell Direct) is
-  // implemented yet. These steps previously only logged a debug line, so
-  // handleExecute marked the plan "completed" without moving a single VM —
-  // telling operators a migration succeeded when nothing happened. They now
-  // throw, so the plan ends "failed" with an honest reason (same approach as
-  // discovery's scan.processor.ts). Replace each throw with a real
-  // implementation; do not reintroduce a no-op.
-  private async stepExecuteMigration(plan: HyperVMigrationPlanEntity): Promise<void> {
-    throw new Error(
-      `Hyper-V '${plan.method}' migration execution is not implemented; no VMs were migrated (plan ${plan.id}).`,
-    );
+  private async stepImmediatePreflight(plan: HyperVMigrationPlanEntity): Promise<void> {
+    if (!this.progressClient) return;
+    try {
+      const [sourceHost, targetHost, ...vms] = await Promise.all([
+        this.progressClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.sourceHostId)}`),
+        this.progressClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.targetHostId)}`),
+        ...plan.vmIds.map((id) => this.progressClient!.get<InventoryVmSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(id)}`)),
+      ]);
+      const report = evaluateHyperVPreflight({ plan, sourceHost, targetHost, vms });
+      if (!report.strategy.eligible) throw new Error(`Immediate Hyper-V preflight blocked execution: ${report.strategy.blockingCheckIds.join(', ') || 'unknown evidence'}`);
+    } catch (error: unknown) {
+      if (error instanceof Error && error.message.startsWith('Immediate Hyper-V preflight blocked')) throw error;
+      throw new Error('Immediate Hyper-V preflight could not establish source and destination capability evidence');
+    }
+  }
+
+  // Only the explicitly scoped export/import strategy is executable. Every
+  // other method remains fail-closed until its own adapter and safety gates
+  // are implemented.
+  private async stepExecuteMigration(plan: HyperVMigrationPlanEntity, checkpoint: ExportImportCheckpoint | null): Promise<ExportImportExecutionResult | null> {
+    if (plan.method !== 'export-import') {
+      throw new Error(`Hyper-V '${plan.method}' migration execution is not implemented; no VMs were migrated (plan ${plan.id}).`);
+    }
+    if (!this.executionAdapter) throw new Error('Hyper-V export/import execution adapter is not configured');
+    return this.executionAdapter.execute(plan, checkpoint);
   }
 
   private async stepPostValidate(plan: HyperVMigrationPlanEntity): Promise<void> {
-    throw new Error(
-      `Hyper-V post-migration validation is not implemented; target host ${plan.targetHostId} was not checked.`,
-    );
+    if (plan.method !== 'export-import') throw new Error(`Hyper-V post-migration validation is not implemented for '${plan.method}'.`);
+    if (!this.executionAdapter) throw new Error('Hyper-V export/import execution adapter is not configured');
+    await this.executionAdapter.validate(plan);
   }
 }

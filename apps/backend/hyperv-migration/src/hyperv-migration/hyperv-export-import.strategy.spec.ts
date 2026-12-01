@@ -63,6 +63,24 @@ describe('Hyper-V export/import strategy', () => {
     } satisfies Partial<HyperVExportImportError>);
   });
 
+  it('fails source export before any target command', async () => {
+    const execute = jest.fn().mockResolvedValue({ stdout: '', stderr: 'source unavailable', exitCode: 2 });
+    await expect(executeExportImport([vm], { execute })).rejects.toMatchObject({
+      name: 'HyperVExportImportError', checkpoint: { phase: 'exported', vmId: 'vm-1' },
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0][0]).toBe('source');
+  });
+
+  it('does not execute a VM already completed in the durable checkpoint', async () => {
+    const execute = jest.fn();
+    const result = await executeExportImport([vm], { execute }, {
+      phase: 'imported', vmId: 'vm-1', completedVmIds: ['vm-1'],
+    });
+    expect(execute).not.toHaveBeenCalled();
+    expect(result.evidence.importedVmIds).toEqual(['vm-1']);
+  });
+
   it('rejects relative or shell-metacharacter paths before remote execution', () => {
     expect(() => buildExportCommand({ ...vm, exportPath: '..\\exports' })).toThrow(/absolute Windows path/);
     expect(() => buildImportCommand({ ...vm, importPath: 'D:\\exports; Remove-VM' })).toThrow(/absolute Windows path/);

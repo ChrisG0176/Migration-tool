@@ -44,6 +44,7 @@ export class HyperVMigrationService {
       targetHostId: dto.targetHostId,
       vmIds: dto.vmIds,
       method: dto.method,
+      transferPath: dto.transferPath?.trim() || null,
       scheduledStart: dto.scheduledStart ? new Date(dto.scheduledStart) : undefined,
       estimatedDurationMinutes: dto.estimatedDurationMinutes ?? 0,
       storageMapping: dto.storageMapping ?? [],
@@ -61,6 +62,9 @@ export class HyperVMigrationService {
 
   /** Resolve all inventory references before a plan is persisted. */
   private async validateInventoryReferences(dto: CreateHyperVPlanDto): Promise<void> {
+    if (dto.method === 'export-import' && !dto.transferPath?.trim()) {
+      throw new BadRequestException('Export/import plans require an operator-provisioned transfer path');
+    }
     // Isolated unit tests can exercise persistence without a migration-center process.
     if (!this.inventoryClient) return;
     try {
@@ -190,7 +194,7 @@ export class HyperVMigrationService {
   }
 
   private planHash(plan: HyperVMigrationPlanEntity): string {
-    return hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
+    return hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, transferPath: plan.transferPath, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
   }
 
   private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string): Promise<void> {

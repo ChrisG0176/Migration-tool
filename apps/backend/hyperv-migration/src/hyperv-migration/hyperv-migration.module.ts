@@ -8,6 +8,7 @@ import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.enti
 import { MigrationStepEntity } from './entities/migration-step.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
 import { PlanEventEntity } from './entities/plan-event.entity';
+import { HyperVExportImportExecutor } from './hyperv-export-import.executor';
 
 @Module({
   imports: [
@@ -15,6 +16,6 @@ import { PlanEventEntity } from './entities/plan-event.entity';
     BullModule.registerQueue({ name: 'hyperv-migration' }),
   ],
   controllers: [HyperVMigrationController],
-  providers: [HyperVMigrationService, HyperVMigrationProcessor],
+  providers: [HyperVMigrationService, HyperVMigrationProcessor, HyperVExportImportExecutor],
 })
 export class HyperVMigrationModule {}

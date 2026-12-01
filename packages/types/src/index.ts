@@ -1099,6 +1099,8 @@ export interface HyperVMigrationPlan {
   targetHostId: string;
   vmIds: string[];
   method: HyperVMigrationMethod;
+  /** Shared, operator-provisioned staging path for export/import workflows. */
+  transferPath?: string | null;
   scheduledStart?: Date;
   estimatedDurationMinutes: number;
   storageMapping: StorageMapping[];
