@@ -13,7 +13,7 @@ Legend: ✅ done with evidence · 🟡 partial · ❌ missing
 | 6 | Retry handling | 🟡 | Bull attempts/backoff. Unsafe for infrastructure-changing steps (re-runs everything); WinRM retries auth failures | M1-01, ADR-005 |
 | 7 | Worker health monitoring | 🟡 | `/readiness` reports Bull queue counts; `queue_jobs` gauges and Prometheus backlog/failure/service-down alerts are configured; live runtime verification remains | M8-04 |
 | 8 | Logging and observability | 🟡 | pino, correlation id, Prometheus, OTEL, Grafana/Loki configs, and queue throughput/backlog dashboard rules. Live migration-specific scrape/alert verification remains | M8-04 |
-| 9 | Backup and recovery | 🟡 | Manual procedures in `BACKUP.md`; nothing scheduled; no restore drill | M8-06 |
+| 9 | Backup and recovery | 🟡 | `scripts/backup-production.ps1` creates PostgreSQL, MinIO, and Keycloak backups; independent retention, scheduling, and an isolated restore drill remain | M8-06 |
 | 10 | Automated tests | 🟡 | Unit tests are broad but mocked; no adapter or integration tests for the in-scope services | `TESTING_STATUS.md` |
 | 11 | Deployment documentation | 🟡 | `DEPLOYMENT.md` is detailed for the stack; missing Hyper-V/WinRM prerequisites and staging share | M8-07 |
 | 12 | Seed/default accounts | ✅ | Removed from the production realm import (`ba90eb3`); `keycloak-prod-users.sh check` | – |

@@ -1,0 +1,15 @@
+# Production backup and restore runbook
+
+The production backup command is scoped to the named Compose project and performs no application deployment:
+
+```powershell
+.\scripts\backup-production.ps1 -Destination artifacts/production-backups
+```
+
+It creates a PostgreSQL logical dump and read-only archives of the MinIO and Keycloak data volumes. The backup directory must be protected by the host’s access controls and copied to independent storage. The script does not print credentials.
+
+## Restore drill
+
+Restore must be tested against an isolated Compose project and disposable copies of the volumes before production recovery is approved. Verify PostgreSQL consistency, object availability, Keycloak realm/login behavior, and application health. Never overwrite production volumes directly from an unverified archive, and never roll back production database schemas automatically.
+
+The repository contains the backup automation, but no production restore drill is claimed until a real deployment host, backup destination, and isolated recovery target are provisioned.
