@@ -20,6 +20,7 @@ import {
   makeResult, makeStandaloneHarness, warning,
 } from './helpers/standalone-harness';
 import { dbError } from './helpers/standalone-in-memory-db';
+import { StandaloneServerEntity } from '../src/standalone-inventory/entities/standalone-server.entity';
 
 const FP_A = 'SHA256:c3ludGhldGljLWhvc3Qta2V5LUEtZm9yLXRlc3Rz';
 const FP_B = 'SHA256:c3ludGhldGljLWhvc3Qta2V5LUItcm90YXRlZA';
@@ -469,6 +470,24 @@ describe('StandaloneInventoryService — discovery runs and sync (M2-05)', () =>
 });
 
 describe('StandaloneInventoryService — Linux and SSH host key pinning (ADR-013)', () => {
+  it('does not claim the pin when a concurrent first-use update loses the conditional race', async () => {
+    const h = makeStandaloneHarness();
+    const s = await h.register('linux', '10.20.30.40');
+    const originalUpdate = h.db.manager.update.bind(h.db.manager);
+    jest.spyOn(h.db.manager, 'update').mockImplementation((entity: any, where: any, patch: any) => {
+      if (entity === StandaloneServerEntity && Object.prototype.hasOwnProperty.call(patch, 'sshHostKeySha256')) return { affected: 0 } as never;
+      return originalUpdate(entity, where, patch);
+    });
+    h.adapters.hostKey.value = FP_A;
+    h.adapters.discover.mockResolvedValueOnce(makeResult('linux'));
+
+    const run = await h.discover(s.id);
+
+    expect(run).toMatchObject({ status: 'succeeded' });
+    expect(await h.service.getServerDetail(s.id)).toMatchObject({ sshHostKeySha256: null, connectionStatus: 'ok' });
+    expect(h.auditCalls('physical.server.host-key-pinned')).toHaveLength(0);
+  });
+
   it('first successful discovery pins the observed fingerprint (TOFU) and audits it; later connections pass the pin', async () => {
     const h = makeStandaloneHarness();
     const s = await h.register('linux', '10.20.30.40', { useSudo: true, port: 2222 });
