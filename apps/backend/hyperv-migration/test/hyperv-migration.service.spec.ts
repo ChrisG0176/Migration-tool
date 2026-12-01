@@ -96,6 +96,7 @@ describe('HyperVMigrationService', () => {
     }).compile();
 
     service = module.get<HyperVMigrationService>(HyperVMigrationService);
+    (service as any).validationClient = { post: jest.fn().mockResolvedValue({ status: 'passed' }) } as unknown as InternalServiceClient;
   });
 
   it('should be defined', () => {
@@ -338,7 +339,7 @@ describe('HyperVMigrationService', () => {
       // queue call — retries with exponential backoff (see executePlan)
       expect(mockQueue.add).toHaveBeenCalledWith(
         'execute-plan',
-        { planId: 'plan-1' },
+        expect.objectContaining({ planId: 'plan-1', executionId: expect.any(String) }),
         { attempts: 3, backoff: { type: 'exponential', delay: 5000 }, removeOnComplete: { age: 86400, count: 1000 }, removeOnFail: { age: 604800 } },
       );
 

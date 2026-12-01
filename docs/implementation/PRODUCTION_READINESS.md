@@ -13,7 +13,7 @@ The non-destructive `scripts/production-preflight.ps1 -NonDestructive` run faile
 | 2 | Role-based access control | 🟡 | Global JWT and RolesGuard. Every mutating endpoint of the in-scope services now has `@Roles` (see matrix below; metadata tests, not committed). Not yet done: e2e viewer→403, services outside the release scope, and the local role change, which still has no effect | M0-07, M8-02 |
 | 3 | Tenant isolation | ❌ | No tenant concept; data is scoped by project id with no ownership check | M8-01 |
 | 4 | Audit trails | 🟡 | `packages/audit` (AuditService, LoggerSink, HttpAuditSink, redaction, sink-failure isolation). migration-center persists to `audit_events` (RepositoryAuditSink) and accepts other services' records on `/migration-center/internal/audit-events` (service stamped from the HMAC caller). Hyper-V, standalone-migration, and validation now configure `HttpAuditSink` and emit plan/validation action records; runtime Postgres/HMAC row evidence remains. Append-only is enforced only in the application (no DB trigger or grant) | M0-06, M0-11 |
-| 5 | Job recovery | 🟡 | Stalled/failed handlers persist failure state and explicit admin-approved resume endpoints preserve checkpoints; real worker/runtime recovery drill remains | M4-01, M8-03 |
+| 5 | Job recovery | 🟡 | Stalled/failed handlers persist failure state and explicit admin-approved resume endpoints preserve checkpoints; validation evidence is idempotent for a reused execution id; real worker/runtime recovery drill remains | M4-01, M8-03 |
 | 6 | Retry handling | 🟡 | Bull attempts/backoff. Unsafe for infrastructure-changing steps (re-runs everything); WinRM retries auth failures | M1-01, ADR-005 |
 | 7 | Worker health monitoring | 🟡 | `/readiness` reports Bull queue counts; `queue_jobs` gauges and Prometheus backlog/failure/service-down alerts are configured; live runtime verification remains | M8-04 |
 | 8 | Logging and observability | 🟡 | pino, correlation id, Prometheus, OTEL, Grafana/Loki configs, and queue throughput/backlog dashboard rules. Live migration-specific scrape/alert verification remains | M8-04 |
@@ -23,6 +23,12 @@ The non-destructive `scripts/production-preflight.ps1 -NonDestructive` run faile
 | 12 | Seed/default accounts | ✅ | Removed from the production realm import (`ba90eb3`); `keycloak-prod-users.sh check` | – |
 | 13 | Internal service authentication | 🟡 | `@InternalRoute()` is in use: migration-center `internal/credentials/:id/secret` and `internal/audit-events` (unit tests with real HMAC verification; HTTP round trip on the deployed stack not run) | M0-02 |
 | 14 | Destructive-action safeguards | ❌ | To be enforced by the engine (ADR-009) | M4-01 |
+
+## Validation execution lifecycle evidence
+
+The supported execution paths now enforce a mandatory validation gate. `HyperVMigrationService` and `StandaloneMigrationService` create an execution id and call the internal validation suite before queueing. The Hyper-V processor runs the post suite after the export/import adapter validates the target and only marks the plan completed when that suite passes. `ValidationExecutionEvidenceEntity` records project, plan, execution, phase, status, result, and sanitized evidence under a uniqueness constraint, so queue retries reuse terminal evidence instead of invoking a probe twice.
+
+This is repository-level and fake-adapter evidence only. The validation service, internal HMAC route, TypeORM migrations, real WinRM/SSH/network probes, deployed queue retry behavior, and a migration-lab run are still required before runtime or production readiness can be claimed. Missing validation configuration intentionally blocks execution.
 
 ## Endpoint → role matrix
 Filled in by M0-07 (2026-11-12, not committed). Every mutating endpoint of in-scope services must appear here with its required role.

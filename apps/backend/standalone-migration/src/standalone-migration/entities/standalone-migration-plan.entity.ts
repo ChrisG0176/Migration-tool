@@ -44,6 +44,10 @@ export class StandaloneMigrationPlanEntity {
   @Column({ type: 'jsonb', default: '[]' })
   validationChecks!: string[];
 
+  @Index()
+  @Column({ nullable: true })
+  executionId?: string;
+
   @Column({ type: 'jsonb', default: '[]' })
   rollbackPlan!: RollbackStep[];
 

@@ -25,8 +25,8 @@ const makePlan = (overrides: Partial<StandaloneMigrationPlanEntity> = {}): Stand
     ...overrides,
   } as StandaloneMigrationPlanEntity);
 
-const makeJob = (data: { planId: string }) => ({
-  data,
+const makeJob = (data: { planId: string; executionId?: string }) => ({
+  data: { executionId: 'execution-1', ...data },
   progress: jest.fn().mockResolvedValue(undefined),
   failedReason: null,
 });

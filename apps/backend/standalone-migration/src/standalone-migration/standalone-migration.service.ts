@@ -1,5 +1,6 @@
 // ProWinTech Migration Suite — standalone-migration service
 import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -11,6 +12,7 @@ import { PlanEventEntity } from './entities/plan-event.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
 import { hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
 import { AuditService } from '@pwt-ms/audit';
+import { InternalServiceClient } from '@pwt-ms/internal-auth';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -40,6 +42,7 @@ export class StandaloneMigrationService {
     @Optional() @InjectRepository(PlanApprovalEntity)
     private readonly approvalRepo?: Repository<PlanApprovalEntity>,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly validationClient?: InternalServiceClient,
   ) {}
 
   async createPlan(dto: CreateStandalonePlanDto): Promise<StandaloneMigrationPlanEntity> {
@@ -81,12 +84,15 @@ export class StandaloneMigrationService {
     if (plan.status === 'in-progress') {
       throw new ConflictException(`Plan ${planId} is already executing`);
     }
+    const executionId = randomUUID();
+    await this.runValidation(plan, 'pre', executionId);
+    plan.executionId = executionId;
     plan.status = 'in-progress';
     if (plan.engineState) plan.engineState = this.engine.transition(this.enginePlan(plan), 'executing').state;
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, 'pending', 'in-progress', 'execution-requested');
     await this.audit?.record({ actor: { id: 'system:standalone-migration' }, action: 'standalone.plan.execution-requested', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { migrationProjectId: plan.migrationProjectId } });
-    const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1, ...JOB_RETENTION });
+    const job = await this.queue.add('execute-standalone', { planId, executionId }, { attempts: 1, ...JOB_RETENTION });
     return { jobId: String(job.id) };
   }
 
@@ -102,11 +108,14 @@ export class StandaloneMigrationService {
     } else if (plan.engineState && plan.engineState !== 'executing') {
       throw new ConflictException(`Plan ${planId} is not resumable (state=${plan.engineState})`);
     }
+    const executionId = randomUUID();
+    await this.runValidation(plan, 'pre', executionId);
+    plan.executionId = executionId;
     plan.status = 'in-progress';
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, previousStatus, 'in-progress', 'execution-resumed');
     await this.audit?.record({ actor: { id: 'system:standalone-migration' }, action: 'standalone.plan.execution-resumed', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { previousStatus, migrationProjectId: plan.migrationProjectId } });
-    const job = await this.queue.add('execute-standalone', { planId }, { attempts: 1, ...JOB_RETENTION });
+    const job = await this.queue.add('execute-standalone', { planId, executionId }, { attempts: 1, ...JOB_RETENTION });
     return { jobId: String(job.id) };
   }
 
@@ -134,6 +143,25 @@ export class StandaloneMigrationService {
     const approval = await this.approvalRepo.findOne({ where: { planId: plan.id }, order: { approvedAt: 'DESC' } });
     if (!approval || approval.planHash !== this.planHash(plan)) {
       throw new ConflictException(`Plan ${plan.id} requires a current administrator approval`);
+    }
+  }
+
+  private async runValidation(plan: StandaloneMigrationPlanEntity, phase: 'pre' | 'post', executionId: string): Promise<void> {
+    if (!this.validationClient) {
+      throw new ConflictException(`${phase}-migration validation infrastructure is unavailable; execution is blocked`);
+    }
+    let result: { status: 'passed' | 'failed' | 'unknown'; failureKind?: 'validation' | 'infrastructure' };
+    try {
+      result = await this.validationClient.post('validation', `/internal/validation/plans/${encodeURIComponent(plan.id)}/run`, {
+        migrationProjectId: plan.migrationProjectId,
+        executionId,
+        validationPhase: phase,
+      });
+    } catch {
+      throw new ConflictException(`${phase}-migration validation infrastructure error; execution is blocked`);
+    }
+    if (result.status !== 'passed') {
+      throw new ConflictException(`${phase}-migration validation ${result.failureKind ?? 'validation'} failure; execution is blocked`);
     }
   }
 

@@ -21,6 +21,9 @@ export class MigrationValidationEntity {
   validationPhase?: 'pre' | 'post';
 
   @Column({ nullable: true })
+  executionId?: string;
+
+  @Column({ nullable: true })
   taskId?: string;
 
   @Column()

@@ -1,4 +1,4 @@
-import type { DiscoveryErrorType, PhysicalConnectionStatus, PhysicalOsFamily } from '@pwt-ms/types';
+import type { DiscoveryErrorType, PhysicalConnectionStatus, PhysicalDiscoveryResultV1, PhysicalOsFamily } from '@pwt-ms/types';
 import {
   LinuxInventoryAdapter,
   WindowsInventoryAdapter,
@@ -7,7 +7,6 @@ import {
   type WindowsInventoryAdapterOptions,
   type WindowsInventoryTestConnectionResult,
 } from '@pwt-ms/discovery-adapters';
-import type { PhysicalDiscoveryResultV1 } from '@pwt-ms/types';
 
 export const PHYSICAL_DISCOVERY_QUEUE = 'physical-discovery';
 export const PHYSICAL_JOB_DISCOVER_SERVER = 'discover-server';

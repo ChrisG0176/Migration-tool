@@ -30,6 +30,9 @@ export class ValidationProcessor {
     if (!validation) {
       throw new Error(`Validation ${validationId} not found`);
     }
+    if (validation.runAt && ['passed', 'failed', 'warning', 'skipped'].includes(validation.status)) {
+      return { validationId, status: validation.status };
+    }
 
     const started = Date.now();
     await job.progress(25);

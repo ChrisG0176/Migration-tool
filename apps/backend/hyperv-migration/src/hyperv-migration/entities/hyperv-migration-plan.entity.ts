@@ -46,6 +46,10 @@ export class HyperVMigrationPlanEntity {
   @Column({ type: 'jsonb', nullable: true })
   inventorySnapshot!: HyperVInventorySnapshot | null;
 
+  @Index()
+  @Column({ nullable: true })
+  executionId?: string;
+
   @Column({ type: 'jsonb', default: '[]' })
   validationChecks!: string[];
 

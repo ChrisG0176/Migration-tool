@@ -1,11 +1,10 @@
 // ProWinTech Migration Suite — migration-center — migration project controller
 import {
-  Controller, Get, Post, Patch, Param, Body, Query,
+  Controller, Get, Post, Param, Body, Query,
   HttpCode, HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { CurrentUser, Roles } from '@pwt-ms/auth-guard';
-import type { JwtPayload } from '@pwt-ms/auth-guard';
+import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
 import { MigrationProjectService } from './migration-project.service';
 import { CreateMigrationProjectDto } from './dto/create-migration-project.dto';
 import { CreateCheckpointDto } from './dto/create-checkpoint.dto';

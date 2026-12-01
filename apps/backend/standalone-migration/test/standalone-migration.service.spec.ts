@@ -7,6 +7,7 @@ import { StandaloneMigrationService } from '../src/standalone-migration/standalo
 import { hashPlan } from '@pwt-ms/migration-engine';
 import { CreateStandalonePlanDto } from '../src/standalone-migration/dto/create-standalone-plan.dto';
 import { StandaloneMigrationPlanEntity } from '../src/standalone-migration/entities/standalone-migration-plan.entity';
+import { InternalServiceClient } from '@pwt-ms/internal-auth';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -78,6 +79,7 @@ describe('StandaloneMigrationService', () => {
 
     service = module.get<StandaloneMigrationService>(StandaloneMigrationService);
     jest.clearAllMocks();
+    (service as any).validationClient = { post: jest.fn().mockResolvedValue({ status: 'passed' }) } as unknown as InternalServiceClient;
   });
 
   // -------------------------------------------------------------------------
@@ -320,7 +322,7 @@ describe('StandaloneMigrationService', () => {
       expect(mockRepo.save).toHaveBeenCalledWith(plan);
       expect(mockQueue.add).toHaveBeenCalledWith(
         'execute-standalone',
-        { planId: 'plan-1' },
+        expect.objectContaining({ planId: 'plan-1', executionId: expect.any(String) }),
         { attempts: 1, removeOnComplete: { age: 86400, count: 1000 }, removeOnFail: { age: 604800 } },
       );
       expect(result).toEqual({ jobId: 'job-42' });

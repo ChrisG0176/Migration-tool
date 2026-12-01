@@ -10,6 +10,7 @@ import { MigrationStepEntity } from './entities/migration-step.entity';
 
 export interface ExecuteStandaloneJobData {
   planId: string;
+  executionId: string;
 }
 
 @Processor('standalone-migration')
@@ -23,12 +24,14 @@ export class StandaloneMigrationProcessor {
     @Optional() @InjectRepository(MigrationStepEntity)
     private readonly stepRepo?: Repository<MigrationStepEntity>,
     @Optional() private readonly progressClient?: InternalServiceClient,
+    @Optional() private readonly validationClient?: InternalServiceClient,
   ) {}
 
   @Process('execute-standalone')
   async handleExecute(job: Job<ExecuteStandaloneJobData>): Promise<void> {
     const startedAt = Date.now();
-    const { planId } = job.data;
+    const { planId, executionId } = job.data;
+    if (!executionId) throw new Error('Migration execution is missing its validation execution id');
     this.logger.log(`Starting migration execution for plan ${planId}`);
 
     const plan = await this.planRepo.findOne({ where: { id: planId } });
@@ -53,7 +56,7 @@ export class StandaloneMigrationProcessor {
       await job.progress(75);
 
       await this.publishProgress(plan, 'post-validation', 'running', 75);
-      await this.stepPostValidate(plan);
+      await this.stepPostValidate(plan, executionId);
       await this.publishProgress(plan, 'post-validation', 'succeeded', 100);
       await job.progress(100);
 
@@ -185,7 +188,7 @@ export class StandaloneMigrationProcessor {
     );
   }
 
-  protected async stepPostValidate(plan: StandaloneMigrationPlanEntity): Promise<void> {
+  protected async stepPostValidate(plan: StandaloneMigrationPlanEntity, _executionId?: string): Promise<void> {
     throw new Error(
       `Post-migration validation is not implemented; target ${plan.targetType} was not checked (plan ${plan.id}).`,
     );

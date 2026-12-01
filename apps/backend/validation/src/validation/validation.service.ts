@@ -6,9 +6,29 @@ import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { MigrationValidationEntity } from './entities/migration-validation.entity';
 import { ValidationAcceptanceEntity } from './entities/validation-acceptance.entity';
+import { ValidationExecutionEvidenceEntity } from './entities/validation-execution-evidence.entity';
 import type { ValidationStatus } from '@pwt-ms/types';
 import type { JwtPayload } from '@pwt-ms/auth-guard';
 import { AuditService } from '@pwt-ms/audit';
+import { ValidationProbeRegistry } from './probes/validation-probe.registry';
+
+export interface ValidationRunCheck {
+  validationId: string;
+  status: ValidationStatus;
+  result?: string;
+  evidence: Record<string, unknown>;
+  reused: boolean;
+}
+
+export interface ValidationRunResult {
+  status: 'passed' | 'failed' | 'unknown';
+  failureKind?: 'validation' | 'infrastructure';
+  migrationProjectId: string;
+  migrationPlanId: string;
+  executionId: string;
+  validationPhase: 'pre' | 'post';
+  checks: ValidationRunCheck[];
+}
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -26,8 +46,58 @@ export class ValidationService {
     @InjectRepository(ValidationAcceptanceEntity)
     private readonly acceptanceRepo: Repository<ValidationAcceptanceEntity>,
     @InjectQueue('validation-jobs') private readonly queue: Queue,
+    @Optional() @InjectRepository(ValidationExecutionEvidenceEntity)
+    private readonly executionEvidenceRepo?: Repository<ValidationExecutionEvidenceEntity>,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly probes?: ValidationProbeRegistry,
   ) {}
+
+  async runPlanSuite(
+    migrationProjectId: string,
+    migrationPlanId: string,
+    validationPhase: 'pre' | 'post',
+    executionId: string,
+  ): Promise<ValidationRunResult> {
+    const base = { migrationProjectId, migrationPlanId, executionId, validationPhase };
+    if (!this.executionEvidenceRepo) {
+      return { ...base, status: 'unknown', failureKind: 'infrastructure', checks: [] };
+    }
+    const validations = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase);
+    if (validations.length === 0) {
+      return { ...base, status: 'failed', failureKind: 'validation', checks: [] };
+    }
+
+    let infrastructureFailure = false;
+    const checks = await Promise.all(validations.map(async (validation): Promise<ValidationRunCheck> => {
+      const existing = await this.executionEvidenceRepo!.findOne({ where: { executionId, validationId: validation.id, validationPhase } });
+      if (existing) return { validationId: validation.id, status: existing.status, result: existing.result, evidence: existing.evidence, reused: true };
+
+      let probeResult: Awaited<ReturnType<ValidationProbeRegistry['run']>>;
+      try {
+        probeResult = await (this.probes?.run(validation) ?? new ValidationProbeRegistry().run(validation));
+      } catch (error: unknown) {
+        infrastructureFailure = true;
+        probeResult = {
+          status: 'skipped',
+          result: error instanceof Error ? error.message : String(error),
+          evidence: { reason: 'probe-infrastructure-error' },
+        };
+      }
+      const status = probeResult.status === 'passed' && Object.keys(probeResult.evidence).length === 0 ? 'failed' : probeResult.status;
+      const evidence = { ...probeResult.evidence, validationType: validation.validationType, migrationPlanId, executionId, validationPhase, observedStatus: status, recordedAt: new Date().toISOString() };
+      validation.status = status;
+      validation.result = probeResult.result;
+      validation.actualValue = probeResult.actualValue;
+      validation.evidence = evidence;
+      validation.executionId = executionId;
+      validation.runAt = new Date();
+      await this.validationRepo.save(validation);
+      await this.executionEvidenceRepo!.save(this.executionEvidenceRepo!.create({ migrationProjectId, migrationPlanId, executionId, validationId: validation.id, validationPhase, status, result: probeResult.result, evidence }));
+      return { validationId: validation.id, status, result: probeResult.result, evidence, reused: false };
+    }));
+    const status = checks.every((check) => check.status === 'passed') ? 'passed' : checks.some((check) => check.status === 'failed') ? 'failed' : 'unknown';
+    return { ...base, status, ...(infrastructureFailure ? { failureKind: 'infrastructure' as const } : status !== 'passed' ? { failureKind: 'validation' as const } : {}), checks };
+  }
 
   async createValidation(data: Partial<MigrationValidationEntity>): Promise<MigrationValidationEntity> {
     const entity = this.validationRepo.create({ ...data, status: 'pending' });

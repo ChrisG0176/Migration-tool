@@ -32,9 +32,9 @@ const makePlan = (overrides: Partial<HyperVMigrationPlanEntity> = {}): HyperVMig
     ...overrides,
   } as HyperVMigrationPlanEntity);
 
-const makeJob = (data: { planId: string }) => ({
+const makeJob = (data: { planId: string; executionId?: string }) => ({
   id: 'job-1',
-  data,
+  data: { executionId: 'execution-1', ...data },
   progress: jest.fn().mockResolvedValue(undefined),
 });
 

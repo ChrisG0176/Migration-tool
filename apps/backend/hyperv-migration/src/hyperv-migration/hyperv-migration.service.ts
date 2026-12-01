@@ -1,5 +1,6 @@
 // ProWinTech Migration Suite — hyperv-migration — service
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InjectQueue } from '@nestjs/bull';
@@ -37,6 +38,7 @@ export class HyperVMigrationService {
     @Optional() private readonly inventoryClient?: InternalServiceClient,
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly capabilityProbe?: WinRmHyperVCapabilityProbe,
+    @Optional() private readonly validationClient?: InternalServiceClient,
   ) {}
 
   async createPlan(dto: CreateHyperVPlanDto): Promise<HyperVMigrationPlanEntity> {
@@ -122,6 +124,9 @@ export class HyperVMigrationService {
     if (plan.status === 'in-progress') {
       throw new ConflictException(`Plan ${planId} is already executing`);
     }
+    const executionId = randomUUID();
+    await this.runValidation(plan, 'pre', executionId);
+    plan.executionId = executionId;
     // When the migration-center client is configured, execution is gated by a
     // fresh inventory preflight.  A stale, failed, or unknown report must not
     // reach a mutating worker; isolated unit tests without the client retain
@@ -140,7 +145,7 @@ export class HyperVMigrationService {
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, 'pending', 'in-progress', 'execution-requested');
     await this.audit?.record({ actor: { id: 'system:hyperv-migration' }, action: 'hyperv.plan.execution-requested', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { migrationProjectId: plan.migrationProjectId } });
-    const job = await this.migrationQueue.add('execute-plan', { planId }, {
+    const job = await this.migrationQueue.add('execute-plan', { planId, executionId }, {
       attempts: 3,
       backoff: { type: 'exponential', delay: 5000 },
       ...JOB_RETENTION,
@@ -162,11 +167,14 @@ export class HyperVMigrationService {
     } else if (plan.engineState && plan.engineState !== 'executing') {
       throw new ConflictException(`Plan ${planId} is not resumable (state=${plan.engineState})`);
     }
+    const executionId = randomUUID();
+    await this.runValidation(plan, 'pre', executionId);
+    plan.executionId = executionId;
     plan.status = 'in-progress';
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, previousStatus, 'in-progress', 'execution-resumed');
     await this.audit?.record({ actor: { id: 'system:hyperv-migration' }, action: 'hyperv.plan.execution-resumed', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { previousStatus, migrationProjectId: plan.migrationProjectId } });
-    const job = await this.migrationQueue.add('execute-plan', { planId }, {
+    const job = await this.migrationQueue.add('execute-plan', { planId, executionId }, {
       attempts: 1,
       backoff: { type: 'exponential', delay: 5000 },
       ...JOB_RETENTION,
@@ -193,6 +201,25 @@ export class HyperVMigrationService {
     const approval = await this.approvalRepo.findOne({ where: { planId: plan.id }, order: { approvedAt: 'DESC' } });
     if (!approval || approval.planHash !== this.planHash(plan)) {
       throw new ConflictException(`Plan ${plan.id} requires a current administrator approval`);
+    }
+  }
+
+  private async runValidation(plan: HyperVMigrationPlanEntity, phase: 'pre' | 'post', executionId: string): Promise<void> {
+    if (!this.validationClient) {
+      throw new ConflictException(`${phase}-migration validation infrastructure is unavailable; execution is blocked`);
+    }
+    let result: { status: 'passed' | 'failed' | 'unknown'; failureKind?: 'validation' | 'infrastructure' };
+    try {
+      result = await this.validationClient.post('validation', `/internal/validation/plans/${encodeURIComponent(plan.id)}/run`, {
+        migrationProjectId: plan.migrationProjectId,
+        executionId,
+        validationPhase: phase,
+      });
+    } catch {
+      throw new ConflictException(`${phase}-migration validation infrastructure error; execution is blocked`);
+    }
+    if (result.status !== 'passed') {
+      throw new ConflictException(`${phase}-migration validation ${result.failureKind ?? 'validation'} failure; execution is blocked`);
     }
   }
 

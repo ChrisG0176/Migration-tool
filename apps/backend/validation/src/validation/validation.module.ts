@@ -6,14 +6,16 @@ import { ValidationService } from './validation.service';
 import { ValidationProcessor } from './validation.processor';
 import { MigrationValidationEntity } from './entities/migration-validation.entity';
 import { ValidationAcceptanceEntity } from './entities/validation-acceptance.entity';
+import { ValidationExecutionEvidenceEntity } from './entities/validation-execution-evidence.entity';
 import { ValidationProbeRegistry } from './probes/validation-probe.registry';
+import { InternalValidationController } from './internal-validation.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([MigrationValidationEntity, ValidationAcceptanceEntity]),
+    TypeOrmModule.forFeature([MigrationValidationEntity, ValidationAcceptanceEntity, ValidationExecutionEvidenceEntity]),
     BullModule.registerQueue({ name: 'validation-jobs' }),
   ],
-  controllers: [ValidationController],
+  controllers: [ValidationController, InternalValidationController],
   providers: [ValidationService, ValidationProcessor, ValidationProbeRegistry],
 })
 export class ValidationModule {}

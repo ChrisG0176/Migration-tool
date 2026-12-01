@@ -13,8 +13,9 @@ import type { ExportImportCheckpoint, ExportImportExecutionResult } from './hype
 import { WinRmHyperVCapabilityProbe } from './hyperv-capability-probe';
 import { createHyperVInventorySnapshot, isInventorySnapshotFresh, isInventorySnapshotValid, type HyperVInventorySnapshot } from './hyperv-inventory-snapshot';
 
-interface ExecutePlanJobData {
+export interface ExecutePlanJobData {
   planId: string;
+  executionId: string;
 }
 
 @Processor('hyperv-migration')
@@ -30,12 +31,14 @@ export class HyperVMigrationProcessor {
     @Optional() private readonly progressClient?: InternalServiceClient,
     @Optional() private readonly executionAdapter?: HyperVExportImportExecutor,
     @Optional() private readonly capabilityProbe?: WinRmHyperVCapabilityProbe,
+    @Optional() private readonly validationClient?: InternalServiceClient,
   ) {}
 
   @Process('execute-plan')
   async handleExecute(job: Job<ExecutePlanJobData>): Promise<void> {
     const startedAt = Date.now();
-    const { planId } = job.data;
+    const { planId, executionId } = job.data;
+    if (!executionId) throw new Error('Migration execution is missing its validation execution id');
     const plan = await this.planRepo.findOne({ where: { id: planId } });
     if (!plan) throw new Error(`Hyper-V migration plan ${planId} not found`);
 
@@ -55,7 +58,7 @@ export class HyperVMigrationProcessor {
       await job.progress(75);
 
       await this.publishProgress(plan, 'post-validation', 'running', 75);
-      await this.stepPostValidate(plan);
+      await this.stepPostValidate(plan, executionId);
       await this.publishProgress(plan, 'post-validation', 'succeeded', 100);
       await job.progress(100);
 
@@ -63,6 +66,7 @@ export class HyperVMigrationProcessor {
       await this.planRepo.save(plan);
       await this.markStep(planId, 'succeeded', 1, execution?.checkpoint ? { ...execution.checkpoint, completed: true } : { completed: true }, null, {
         ...(execution?.evidence ?? {}),
+        executionId,
         inventorySnapshotFingerprint: (plan.inventorySnapshot as HyperVInventorySnapshot | null)?.fingerprint ?? null,
       });
       await this.publishProgress(plan, 'migration', 'succeeded', 100);
@@ -215,9 +219,21 @@ export class HyperVMigrationProcessor {
     return this.executionAdapter.execute(plan, checkpoint);
   }
 
-  private async stepPostValidate(plan: HyperVMigrationPlanEntity): Promise<void> {
+  private async stepPostValidate(plan: HyperVMigrationPlanEntity, executionId: string): Promise<void> {
     if (plan.method !== 'export-import') throw new Error(`Hyper-V post-migration validation is not implemented for '${plan.method}'.`);
     if (!this.executionAdapter) throw new Error('Hyper-V export/import execution adapter is not configured');
     await this.executionAdapter.validate(plan);
+    if (!this.validationClient) throw new Error('post-migration validation infrastructure is unavailable');
+    let result: { status: 'passed' | 'failed' | 'unknown'; failureKind?: 'validation' | 'infrastructure' };
+    try {
+      result = await this.validationClient.post('validation', `/internal/validation/plans/${encodeURIComponent(plan.id)}/run`, {
+        migrationProjectId: plan.migrationProjectId,
+        executionId,
+        validationPhase: 'post',
+      });
+    } catch {
+      throw new Error('post-migration validation infrastructure error');
+    }
+    if (result.status !== 'passed') throw new Error(`post-migration validation ${result.failureKind ?? 'validation'} failure`);
   }
 }

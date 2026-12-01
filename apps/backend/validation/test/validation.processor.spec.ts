@@ -80,6 +80,17 @@ describe('ValidationProcessor', () => {
     expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'passed', actualValue: '200 OK', evidence: expect.objectContaining({ observed: true }) }));
   });
 
+  it('does not rerun a terminal validation after a queue retry', async () => {
+    mockRepo.findOne.mockResolvedValue({
+      id: 'val-terminal', validationType: 'connectivity', description: 'Reach target',
+      status: 'passed', runAt: new Date('2026-01-01'),
+    });
+
+    await expect(processor.handleRunCheck(makeJob('val-terminal') as any))
+      .resolves.toEqual({ validationId: 'val-terminal', status: 'passed' });
+    expect(mockRepo.save).not.toHaveBeenCalled();
+  });
+
   describe('onFailed()', () => {
     it('records a failed metric and resets a running validation to failed', async () => {
       mockRepo.findOne.mockResolvedValue({ id: 'val-3', status: 'running' });
