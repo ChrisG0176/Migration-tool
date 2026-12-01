@@ -15,7 +15,7 @@ Legend: ✅ done with evidence · 🟡 partial · ❌ missing
 | 8 | Logging and observability | 🟡 | pino, correlation id, Prometheus, OTEL, Grafana/Loki configs, and queue throughput/backlog dashboard rules. Live migration-specific scrape/alert verification remains | M8-04 |
 | 9 | Backup and recovery | 🟡 | `scripts/backup-production.ps1` creates PostgreSQL, MinIO, and Keycloak backups; independent retention, scheduling, and an isolated restore drill remain | M8-06 |
 | 10 | Automated tests | 🟡 | Unit tests are broad but mocked; no adapter or integration tests for the in-scope services | `TESTING_STATUS.md` |
-| 11 | Deployment documentation | 🟡 | `DEPLOYMENT.md` is detailed for the stack; missing Hyper-V/WinRM prerequisites and staging share | M8-07 |
+| 11 | Deployment documentation | 🟡 | Stack deployment and Hyper-V/WinRM/staging-share prerequisite checklist are documented; environment review and real-host evidence remain open | M8-07 |
 | 12 | Seed/default accounts | ✅ | Removed from the production realm import (`ba90eb3`); `keycloak-prod-users.sh check` | – |
 | 13 | Internal service authentication | 🟡 | `@InternalRoute()` is in use: migration-center `internal/credentials/:id/secret` and `internal/audit-events` (unit tests with real HMAC verification; HTTP round trip on the deployed stack not run) | M0-02 |
 | 14 | Destructive-action safeguards | ❌ | To be enforced by the engine (ADR-009) | M4-01 |
