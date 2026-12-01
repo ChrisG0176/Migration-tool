@@ -11,8 +11,8 @@ Legend: ✅ done with evidence · 🟡 partial · ❌ missing
 | 4 | Audit trails | 🟡 | `packages/audit` (AuditService, LoggerSink, HttpAuditSink, redaction, sink-failure isolation). migration-center persists to `audit_events` (RepositoryAuditSink) and accepts other services' records on `/migration-center/internal/audit-events` (service stamped from the HMAC caller). Call sites: `credential.create/delete/resolve` only. Not yet: HttpAuditSink in other services, approval/execute/cutover/recovery events (M4), row evidence against Postgres. Append-only is enforced only in the application (no DB trigger or grant) | M0-06 |
 | 5 | Job recovery | ❌ | Stalled/failed handlers only log or flip status; no resume | M4-01, M8-03 |
 | 6 | Retry handling | 🟡 | Bull attempts/backoff. Unsafe for infrastructure-changing steps (re-runs everything); WinRM retries auth failures | M1-01, ADR-005 |
-| 7 | Worker health monitoring | 🟡 | `/readiness` now reports Bull queue counts for Hyper-V and physical discovery through `QueueHealthRegistry`; queue gauges/alerts and live runtime verification remain | M8-04 |
-| 8 | Logging and observability | 🟡 | pino, correlation id, Prometheus, OTEL, Grafana/Loki configs. No migration-specific dashboards | M8-04 |
+| 7 | Worker health monitoring | 🟡 | `/readiness` reports Bull queue counts; `queue_jobs` gauges and Prometheus backlog/failure/service-down alerts are configured; live runtime verification remains | M8-04 |
+| 8 | Logging and observability | 🟡 | pino, correlation id, Prometheus, OTEL, Grafana/Loki configs, and queue throughput/backlog dashboard rules. Live migration-specific scrape/alert verification remains | M8-04 |
 | 9 | Backup and recovery | 🟡 | Manual procedures in `BACKUP.md`; nothing scheduled; no restore drill | M8-06 |
 | 10 | Automated tests | 🟡 | Unit tests are broad but mocked; no adapter or integration tests for the in-scope services | `TESTING_STATUS.md` |
 | 11 | Deployment documentation | 🟡 | `DEPLOYMENT.md` is detailed for the stack; missing Hyper-V/WinRM prerequisites and staging share | M8-07 |

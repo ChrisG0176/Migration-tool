@@ -49,6 +49,7 @@ describe('MetricsService', () => {
     expect(service.queueJobsTotal).toBeDefined();
     expect(service.queueJobDuration).toBeDefined();
     expect(service.queueJobFailures).toBeDefined();
+    expect(service.queueJobCounts).toBeDefined();
     expect(service.businessOperations).toBeDefined();
   });
 
@@ -119,6 +120,16 @@ describe('MetricsService', () => {
     it('should use "unknown" reason when none provided for failed job', () => {
       service.observeQueueJob('sync-queue', 'failed', 1.0);
       expect(service.queueJobFailures.inc).toHaveBeenCalledWith({ queue: 'sync-queue', reason: 'unknown' });
+    });
+  });
+
+  describe('observeQueueCounts()', () => {
+    it('sets bounded values for each queue state', () => {
+      service.observeQueueCounts('physical-discovery', { waiting: 4, active: 1, failed: -2 });
+      expect(service.queueJobCounts.set).toHaveBeenCalledWith({ queue: 'physical-discovery', status: 'waiting' }, 4);
+      expect(service.queueJobCounts.set).toHaveBeenCalledWith({ queue: 'physical-discovery', status: 'active' }, 1);
+      expect(service.queueJobCounts.set).toHaveBeenCalledWith({ queue: 'physical-discovery', status: 'failed' }, 0);
+      expect(service.queueJobCounts.set).toHaveBeenCalledWith({ queue: 'physical-discovery', status: 'completed' }, 0);
     });
   });
 

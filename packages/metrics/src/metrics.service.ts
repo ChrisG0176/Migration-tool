@@ -26,6 +26,7 @@ export class MetricsService implements OnModuleInit, OnModuleDestroy {
   readonly queueJobsTotal: Counter<string>;
   readonly queueJobDuration: Histogram<string>;
   readonly queueJobFailures: Counter<string>;
+  readonly queueJobCounts: Gauge<string>;
 
   readonly businessOperations: Counter<string>;
 
@@ -120,6 +121,13 @@ export class MetricsService implements OnModuleInit, OnModuleDestroy {
       registers: [this.registry],
     } as CounterConfiguration<string>);
 
+    this.queueJobCounts = new Gauge({
+      name: 'queue_jobs',
+      help: 'Current Bull queue job counts by state',
+      labelNames: ['queue', 'status'],
+      registers: [this.registry],
+    } as GaugeConfiguration<string>);
+
     this.businessOperations = new Counter({
       name: 'business_operations_total',
       help: 'Total business operations by type',
@@ -165,6 +173,12 @@ export class MetricsService implements OnModuleInit, OnModuleDestroy {
     this.queueJobsTotal.inc({ queue, status });
     this.queueJobDuration.observe({ queue }, durationSeconds);
     if (status === 'failed') this.queueJobFailures.inc({ queue, reason: reason ?? 'unknown' });
+  }
+
+  observeQueueCounts(queue: string, counts: Record<string, number>): void {
+    for (const status of ['waiting', 'active', 'completed', 'failed', 'delayed', 'paused']) {
+      this.queueJobCounts.set({ queue, status }, Math.max(0, counts[status] ?? 0));
+    }
   }
 
   recordBusinessOperation(operation: string, result: 'success' | 'failure'): void {
