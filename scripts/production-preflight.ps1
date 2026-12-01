@@ -3,6 +3,7 @@ param(
   [string]$EnvFile = '.env.production',
   [string]$ComposeFile = 'docker-compose.prod.yml',
   [string]$ProjectName = 'prowintech-migration-suite-prod',
+  [string]$ReleaseManifest = 'artifacts/release/image-manifest.txt',
   [switch]$NonDestructive
 )
 
@@ -10,6 +11,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $envPath = [IO.Path]::GetFullPath((Join-Path $root $EnvFile))
 $composePath = [IO.Path]::GetFullPath((Join-Path $root $ComposeFile))
+$manifestPath = [IO.Path]::GetFullPath((Join-Path $root $ReleaseManifest))
 $failures = [System.Collections.Generic.List[string]]::new()
 
 function Fail([string]$Message) { [void]$failures.Add($Message); Write-Host "FAIL: $Message" -ForegroundColor Red }
@@ -35,6 +37,7 @@ $required = @(
 )
 foreach ($name in $required) {
   if (-not $values.ContainsKey($name) -or [string]::IsNullOrWhiteSpace($values[$name])) { Fail "Required setting is missing: $name" }
+  elseif ($values[$name] -match '(?i)^(change[-_ ]?me|replace[-_ ]?me|todo|example|placeholder|validation-only|your[-_].*)$') { Fail "Required setting is still a placeholder: $name" }
 }
 
 if ($values.ContainsKey('IMAGE_TAG') -and ($values.IMAGE_TAG -eq 'latest' -or $values.IMAGE_TAG -match '[\s:]')) { Fail 'IMAGE_TAG must be an immutable release tag or digest, never latest.' }
@@ -53,7 +56,68 @@ if (Test-Path -LiteralPath $composePath) {
   if ((Get-Content -Raw -LiteralPath $composePath) -match '(?i)(image:|IMAGE_TAG).*latest') { Fail 'Production Compose contains a mutable latest image reference.' } else { Pass 'Production Compose has no latest image reference.' }
 }
 
-if (-not $NonDestructive -and $failures.Count -eq 0) {
+$services = @('gateway','discovery','topology','migration','dns','ad-migration','vm-migration','cloud-migration','install-wizard','ai-runbook','troubleshoot','reports','auth','hyperv-migration','standalone-migration','validation','risk-analysis','dependency','planning','migration-center','web')
+if ($values.ContainsKey('IMAGE_TAG') -and -not [string]::IsNullOrWhiteSpace($values.IMAGE_TAG) -and $dockerAvailable) {
+  $registryFailures = 0
+  foreach ($service in $services) {
+    $image = "ghcr.io/prowintech/pwt-migration-$service`:$($values.IMAGE_TAG)"
+    & docker manifest inspect $image *> $null
+    if ($LASTEXITCODE -ne 0) { $registryFailures++; Fail "Registry image is unavailable: $service" }
+  }
+  if ($registryFailures -eq 0) { Pass 'All production application images are available in the registry.' }
+}
+
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+  Fail "Release digest manifest is missing: $ReleaseManifest"
+}
+else {
+  $manifest = Get-Content -Raw -LiteralPath $manifestPath
+  if ($manifest -notmatch ('release=' + [regex]::Escape([string]$values.IMAGE_TAG))) { Fail 'Release digest manifest does not match IMAGE_TAG.' }
+  foreach ($service in $services) {
+    if ($manifest -notmatch ("pwt-migration-$service.*repoDigests=.*sha256:")) { Fail "Release digest manifest has no immutable digest for: $service" }
+  }
+  if ($failures.Count -eq 0) { Pass 'Release digest manifest matches the requested immutable release.' }
+}
+
+$monitoringFiles = @(
+  (Join-Path $root 'infrastructure/prometheus/prometheus.yml'),
+  (Join-Path $root 'infrastructure/prometheus/rules/pwt-workers.yml'),
+  (Join-Path $root 'infrastructure/grafana/provisioning/dashboards/netforge-overview.json')
+)
+foreach ($file in $monitoringFiles) {
+  if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { Fail "Monitoring configuration is missing: $([IO.Path]::GetRelativePath($root, $file))" }
+}
+$monitoringMissing = @($monitoringFiles | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
+if ($monitoringMissing.Count -eq 0) { Pass 'Prometheus rules and Grafana dashboard configuration are present.' }
+
+$proxyConfig = Join-Path $root 'infrastructure/nginx/conf.d/prowintech.conf'
+if (-not (Test-Path -LiteralPath $proxyConfig -PathType Leaf)) { Fail 'TLS reverse-proxy configuration is missing.' }
+elseif ((Get-Content -Raw -LiteralPath $proxyConfig) -notmatch 'ssl_certificate') { Fail 'TLS reverse-proxy configuration has no certificate directives.' }
+else { Pass 'TLS reverse-proxy configuration is present; certificate material remains host-managed.' }
+
+if (-not (Test-Path -LiteralPath (Join-Path $root 'scripts/backup-production.ps1') -PathType Leaf) -and
+    -not (Test-Path -LiteralPath (Join-Path $root 'scripts/backup-production.sh') -PathType Leaf) -and
+    -not (Test-Path -LiteralPath (Join-Path $root 'infrastructure/backup') -PathType Container)) {
+  Fail 'Production backup configuration or automation is missing.'
+}
+else { Pass 'Production backup configuration is present.' }
+
+foreach ($urlName in @('PWT_MS_WEB_PUBLIC_URL','PWT_MS_GATEWAY_PUBLIC_URL','PWT_MS_KEYCLOAK_PUBLIC_URL')) {
+  if ($values.ContainsKey($urlName) -and -not [string]::IsNullOrWhiteSpace($values[$urlName])) {
+    try {
+      $uri = [Uri]$values[$urlName]
+      if ($uri.Scheme -ne 'https') { Fail "$urlName must use HTTPS for production." }
+      elseif ($uri.Host -notin @('localhost','127.0.0.1')) {
+        if (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue) {
+          Resolve-DnsName -Name $uri.Host -ErrorAction Stop | Out-Null
+          Pass "DNS resolves for $urlName."
+        } else { Fail "DNS resolver is unavailable; cannot verify $urlName." }
+      }
+    } catch { Fail "$urlName is not a valid HTTPS URL or DNS lookup failed." }
+  }
+}
+
+if ($failures.Count -eq 0) {
   & npm run migrate:validate --prefix $root
   if ($LASTEXITCODE -eq 0) { Pass 'Migration registry validation passed.' } else { Fail 'Migration registry validation failed.' }
 }
