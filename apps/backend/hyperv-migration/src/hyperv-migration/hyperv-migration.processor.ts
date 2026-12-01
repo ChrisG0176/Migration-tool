@@ -10,6 +10,8 @@ import { MigrationStepEntity } from './entities/migration-step.entity';
 import { evaluateHyperVPreflight, type InventoryHostSnapshot, type InventoryVmSnapshot } from './hyperv-migration.preflight';
 import { HyperVExportImportExecutor } from './hyperv-export-import.executor';
 import type { ExportImportCheckpoint, ExportImportExecutionResult } from './hyperv-export-import.strategy';
+import { WinRmHyperVCapabilityProbe } from './hyperv-capability-probe';
+import { createHyperVInventorySnapshot, isInventorySnapshotFresh, isInventorySnapshotValid, type HyperVInventorySnapshot } from './hyperv-inventory-snapshot';
 
 interface ExecutePlanJobData {
   planId: string;
@@ -27,6 +29,7 @@ export class HyperVMigrationProcessor {
     private readonly stepRepo?: Repository<MigrationStepEntity>,
     @Optional() private readonly progressClient?: InternalServiceClient,
     @Optional() private readonly executionAdapter?: HyperVExportImportExecutor,
+    @Optional() private readonly capabilityProbe?: WinRmHyperVCapabilityProbe,
   ) {}
 
   @Process('execute-plan')
@@ -58,7 +61,10 @@ export class HyperVMigrationProcessor {
 
       plan.status = 'completed';
       await this.planRepo.save(plan);
-      await this.markStep(planId, 'succeeded', 1, execution?.checkpoint ? { ...execution.checkpoint, completed: true } : { completed: true }, null);
+      await this.markStep(planId, 'succeeded', 1, execution?.checkpoint ? { ...execution.checkpoint, completed: true } : { completed: true }, null, {
+        ...(execution?.evidence ?? {}),
+        inventorySnapshotFingerprint: (plan.inventorySnapshot as HyperVInventorySnapshot | null)?.fingerprint ?? null,
+      });
       await this.publishProgress(plan, 'migration', 'succeeded', 100);
       this.logger.log(`Hyper-V migration plan ${planId} completed`);
       this.metrics.observeQueueJob('hyperv-migration', 'completed', (Date.now() - startedAt) / 1000);
@@ -69,7 +75,9 @@ export class HyperVMigrationProcessor {
       if (plan.engineState) plan.engineState = 'failed';
       await this.planRepo.save(plan);
       const checkpointOnFailure = err && typeof err === 'object' && 'checkpoint' in err ? (err as { checkpoint?: ExportImportCheckpoint | null }).checkpoint ?? null : null;
-      await this.markStep(planId, 'failed', 1, checkpointOnFailure as Record<string, unknown> | null, message);
+      await this.markStep(planId, 'failed', 1, checkpointOnFailure as Record<string, unknown> | null, message, {
+        inventorySnapshotFingerprint: (plan.inventorySnapshot as HyperVInventorySnapshot | null)?.fingerprint ?? null,
+      });
       await this.publishProgress(plan, 'migration', 'failed', 0, message);
       this.metrics.observeQueueJob('hyperv-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
       throw err;
@@ -99,14 +107,15 @@ export class HyperVMigrationProcessor {
     }
   }
 
-  private async markStep(planId: string, status: string, ordinal: number, checkpoint: Record<string, unknown> | null, error: string | null): Promise<void> {
+  private async markStep(planId: string, status: string, ordinal: number, checkpoint: Record<string, unknown> | null, error: string | null, evidence: Record<string, unknown> | null = null): Promise<void> {
     if (!this.stepRepo) return;
     const existing = await this.stepRepo.findOne({ where: { planId, ordinal } });
     const step = existing ?? this.stepRepo.create({ planId, ordinal, kind: 'execute-plan', attempt: 0, checkpoint: null, evidence: null, error: null });
     step.status = status;
     if (status === 'running') step.attempt += 1;
     if (checkpoint !== null || status !== 'running' || step.checkpoint === null) step.checkpoint = checkpoint;
-    step.evidence = status === 'succeeded' ? { completed: true } : null;
+    if (evidence !== null) step.evidence = evidence;
+    else if (status === 'succeeded') step.evidence = { completed: true };
     step.error = error;
     await this.stepRepo.save(step);
   }
@@ -157,6 +166,10 @@ export class HyperVMigrationProcessor {
     if (!plan.sourceHostId || !plan.targetHostId) {
       throw new Error('Pre-validation failed: source and target hosts are required');
     }
+    const snapshot = plan.inventorySnapshot as HyperVInventorySnapshot | null;
+    if (!isInventorySnapshotValid(snapshot) || !isInventorySnapshotFresh(snapshot)) {
+      throw new Error('Pre-validation failed: a complete and fresh inventory snapshot is required');
+    }
     this.logger.debug(`[${plan.id}] Pre-validation passed for ${plan.vmIds.length} VM(s)`);
   }
 
@@ -168,7 +181,22 @@ export class HyperVMigrationProcessor {
         this.progressClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.targetHostId)}`),
         ...plan.vmIds.map((id) => this.progressClient!.get<InventoryVmSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(id)}`)),
       ]);
-      const report = evaluateHyperVPreflight({ plan, sourceHost, targetHost, vms });
+      const capabilityProbe = this.capabilityProbe
+        ? await this.capabilityProbe.probe(plan, sourceHost, targetHost, vms)
+        : undefined;
+      const currentSnapshot = createHyperVInventorySnapshot({ sourceHost, targetHost, vms });
+      const report = evaluateHyperVPreflight({
+        plan,
+        sourceHost,
+        targetHost,
+        vms,
+        capabilityProbe,
+        inventoryEvidence: {
+          approvedSnapshot: plan.inventorySnapshot as HyperVInventorySnapshot | null,
+          currentFingerprint: currentSnapshot.fingerprint,
+          fresh: isInventorySnapshotFresh(plan.inventorySnapshot as HyperVInventorySnapshot | null),
+        },
+      });
       if (!report.strategy.eligible) throw new Error(`Immediate Hyper-V preflight blocked execution: ${report.strategy.blockingCheckIds.join(', ') || 'unknown evidence'}`);
     } catch (error: unknown) {
       if (error instanceof Error && error.message.startsWith('Immediate Hyper-V preflight blocked')) throw error;

@@ -12,6 +12,8 @@ import { hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-eng
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { AuditService } from '@pwt-ms/audit';
 import { evaluateHyperVPreflight, type InventoryHostSnapshot, type InventoryVmSnapshot } from './hyperv-migration.preflight';
+import { WinRmHyperVCapabilityProbe } from './hyperv-capability-probe';
+import { createHyperVInventorySnapshot, isInventorySnapshotFresh, isInventorySnapshotValid, type HyperVInventorySnapshot } from './hyperv-inventory-snapshot';
 
 /** Bull v3 job retention (ADR-004 / M0-05): completed 24 h or last 1000, failed 7 days. `age` is in seconds. */
 export const JOB_RETENTION = {
@@ -34,6 +36,7 @@ export class HyperVMigrationService {
     private readonly approvalRepo?: Repository<PlanApprovalEntity>,
     @Optional() private readonly inventoryClient?: InternalServiceClient,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly capabilityProbe?: WinRmHyperVCapabilityProbe,
   ) {}
 
   async createPlan(dto: CreateHyperVPlanDto): Promise<HyperVMigrationPlanEntity> {
@@ -62,7 +65,7 @@ export class HyperVMigrationService {
   }
 
   /** Resolve all inventory references before a plan is persisted. */
-  private async validateInventoryReferences(dto: CreateHyperVPlanDto): Promise<Record<string, unknown> | null> {
+  private async validateInventoryReferences(dto: CreateHyperVPlanDto): Promise<HyperVInventorySnapshot | null> {
     if (dto.method === 'export-import' && !dto.transferPath?.trim()) {
       throw new BadRequestException('Export/import plans require an operator-provisioned transfer path');
     }
@@ -99,7 +102,7 @@ export class HyperVMigrationService {
       const invalidStorage = (dto.storageMapping ?? []).find((mapping) =>
         !sourceStorage.has(mapping.sourceStoragePool) || !targetStorage.has(mapping.targetStoragePool));
       if (invalidStorage) throw new BadRequestException('A storage mapping references a pool absent from the inventory snapshots');
-      return { capturedAt: new Date().toISOString(), sourceHost, targetHost, vms: vmSnapshots };
+      return createHyperVInventorySnapshot({ sourceHost, targetHost, vms: vmSnapshots });
     } catch (error: unknown) {
       if (error instanceof BadRequestException) throw error;
       throw new BadRequestException('The migration plan references an unknown or unavailable Hyper-V host or VM');
@@ -108,6 +111,7 @@ export class HyperVMigrationService {
 
   async executePlan(planId: string): Promise<{ jobId: string }> {
     const plan = await this.findOne(planId);
+    this.assertExecutableInventorySnapshot(plan);
     await this.requireCurrentApproval(plan);
     if (plan.engineState && plan.engineState !== 'approved') {
       throw new ConflictException(`Plan ${planId} is not approved for execution (state=${plan.engineState})`);
@@ -147,6 +151,7 @@ export class HyperVMigrationService {
 
   async resumePlan(planId: string): Promise<{ jobId: string }> {
     const plan = await this.findOne(planId);
+    this.assertExecutableInventorySnapshot(plan);
     await this.requireCurrentApproval(plan);
     const previousStatus = plan.status;
     if (plan.status !== 'failed' && plan.status !== 'paused') {
@@ -196,7 +201,18 @@ export class HyperVMigrationService {
   }
 
   private planHash(plan: HyperVMigrationPlanEntity): string {
-    return hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, transferPath: plan.transferPath, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
+    return hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, transferPath: plan.transferPath, inventorySnapshotFingerprint: this.snapshot(plan)?.fingerprint ?? null, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
+  }
+
+  private snapshot(plan: HyperVMigrationPlanEntity): HyperVInventorySnapshot | null {
+    return plan.inventorySnapshot as HyperVInventorySnapshot | null;
+  }
+
+  private assertExecutableInventorySnapshot(plan: HyperVMigrationPlanEntity): void {
+    const snapshot = this.snapshot(plan);
+    if (!isInventorySnapshotValid(snapshot) || !isInventorySnapshotFresh(snapshot)) {
+      throw new ConflictException(`Plan ${plan.id} requires a complete, valid and fresh inventory snapshot`);
+    }
   }
 
   private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string): Promise<void> {
@@ -229,16 +245,21 @@ export class HyperVMigrationService {
   /** Read-only preflight over the latest inventory snapshots; it never executes a migration. */
   async preflightPlan(planId: string) {
     const plan = await this.findOne(planId);
-    if (!this.inventoryClient) return evaluateHyperVPreflight({ plan, vms: [] });
+    const approvedSnapshot = this.snapshot(plan);
+    if (!this.inventoryClient) return evaluateHyperVPreflight({ plan, vms: [], inventoryEvidence: { approvedSnapshot, fresh: isInventorySnapshotFresh(approvedSnapshot) } });
     try {
       const [sourceHost, targetHost, ...vms] = await Promise.all([
         this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.sourceHostId)}`),
         this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.targetHostId)}`),
         ...plan.vmIds.map((vmId) => this.inventoryClient!.get<InventoryVmSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(vmId)}`)),
       ]);
-      return evaluateHyperVPreflight({ plan, sourceHost, targetHost, vms });
+      const capabilityProbe = this.capabilityProbe
+        ? await this.capabilityProbe.probe(plan, sourceHost, targetHost, vms)
+        : undefined;
+      const currentSnapshot = createHyperVInventorySnapshot({ sourceHost, targetHost, vms });
+      return evaluateHyperVPreflight({ plan, sourceHost, targetHost, vms, capabilityProbe, inventoryEvidence: { approvedSnapshot, currentFingerprint: currentSnapshot.fingerprint, fresh: isInventorySnapshotFresh(approvedSnapshot) } });
     } catch {
-      return evaluateHyperVPreflight({ plan, vms: [] });
+      return evaluateHyperVPreflight({ plan, vms: [], inventoryEvidence: { approvedSnapshot, fresh: isInventorySnapshotFresh(approvedSnapshot) } });
     }
   }
 

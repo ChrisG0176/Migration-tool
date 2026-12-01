@@ -1,5 +1,6 @@
 import type { HyperVMigrationMethod, NetworkMapping, StorageMapping } from '@pwt-ms/types';
 import { assessHyperVVmDisks } from '@pwt-ms/assessment-rules';
+import type { HyperVInventorySnapshot } from './hyperv-inventory-snapshot';
 
 export type PreflightResult = 'pass' | 'fail' | 'unknown';
 
@@ -29,6 +30,11 @@ export interface PreflightInput {
     result: PreflightResult;
     summary: string;
     evidence: Record<string, unknown>;
+  };
+  inventoryEvidence?: {
+    approvedSnapshot: HyperVInventorySnapshot | null;
+    currentFingerprint?: string;
+    fresh: boolean;
   };
 }
 
@@ -157,6 +163,19 @@ export function evaluateHyperVPreflight(input: PreflightInput, now = new Date())
     : input.capabilityProbeRegistered
       ? check('host-capability-probe', 'unknown', 'A capability probe is registered but has not produced live evidence', { method: plan.method })
       : check('host-capability-probe', 'unknown', 'Live Compare-VM and host capability evidence is not implemented', { method: plan.method, probeImplemented: false }));
+
+  if (input.inventoryEvidence) {
+    const { approvedSnapshot, currentFingerprint, fresh } = input.inventoryEvidence;
+    checks.push(!approvedSnapshot
+      ? check('inventory-snapshot', 'fail', 'The migration plan has no approved inventory snapshot', { snapshotPresent: false })
+      : !fresh
+        ? check('inventory-snapshot', 'fail', 'The approved inventory snapshot is missing, invalid, or stale', { snapshotPresent: true, fresh: false, approvedFingerprint: approvedSnapshot.fingerprint })
+        : !currentFingerprint
+          ? check('inventory-snapshot', 'unknown', 'Current inventory could not be fingerprinted for comparison', { approvedFingerprint: approvedSnapshot.fingerprint })
+          : currentFingerprint !== approvedSnapshot.fingerprint
+            ? check('inventory-snapshot', 'fail', 'Current inventory differs from the approved snapshot', { approvedFingerprint: approvedSnapshot.fingerprint, currentFingerprint })
+            : check('inventory-snapshot', 'pass', 'Current inventory matches the approved snapshot', { approvedFingerprint: approvedSnapshot.fingerprint, currentFingerprint }));
+  }
 
   const result: PreflightResult = checks.some((item) => item.result === 'fail') ? 'fail' : checks.some((item) => item.result === 'unknown') ? 'unknown' : 'pass';
   const blockingCheckIds = checks

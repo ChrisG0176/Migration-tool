@@ -4,6 +4,7 @@ import {
 } from 'typeorm';
 import type { HyperVMigrationMethod, MigrationPhaseStatus, StorageMapping, NetworkMapping, RollbackStep } from '@pwt-ms/types';
 import type { PlanState } from '@pwt-ms/migration-engine';
+import type { HyperVInventorySnapshot } from '../hyperv-inventory-snapshot';
 
 @Entity('hyperv_migration_plans')
 export class HyperVMigrationPlanEntity {
@@ -43,7 +44,7 @@ export class HyperVMigrationPlanEntity {
 
   /** Sanitized inventory evidence captured when the plan was created. */
   @Column({ type: 'jsonb', nullable: true })
-  inventorySnapshot!: Record<string, unknown> | null;
+  inventorySnapshot!: HyperVInventorySnapshot | null;
 
   @Column({ type: 'jsonb', default: '[]' })
   validationChecks!: string[];

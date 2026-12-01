@@ -4,6 +4,13 @@ import { MetricsService } from '@pwt-ms/metrics';
 import { HyperVMigrationProcessor } from '../src/hyperv-migration/hyperv-migration.processor';
 import { HyperVMigrationPlanEntity } from '../src/hyperv-migration/entities/hyperv-migration-plan.entity';
 import { MigrationStepEntity } from '../src/hyperv-migration/entities/migration-step.entity';
+import { createHyperVInventorySnapshot } from '../src/hyperv-migration/hyperv-inventory-snapshot';
+
+const TEST_SNAPSHOT = createHyperVInventorySnapshot({
+  sourceHost: { host: { id: 'host-src' }, switches: [] },
+  targetHost: { host: { id: 'host-tgt' }, switches: [] },
+  vms: [{ host: { id: 'host-src' }, vm: { id: 'vm-1', hostId: 'host-src', presence: 'present' } }],
+});
 
 const makePlan = (overrides: Partial<HyperVMigrationPlanEntity> = {}): HyperVMigrationPlanEntity =>
   ({
@@ -16,7 +23,7 @@ const makePlan = (overrides: Partial<HyperVMigrationPlanEntity> = {}): HyperVMig
     estimatedDurationMinutes: 30,
     storageMapping: [],
     networkMapping: [],
-    inventorySnapshot: null,
+    inventorySnapshot: TEST_SNAPSHOT,
     validationChecks: [],
     rollbackPlan: [],
     status: 'in-progress',
@@ -88,7 +95,7 @@ describe('HyperVMigrationProcessor', () => {
       const plan = makePlan();
       mockRepo.findOne.mockResolvedValue(plan);
       mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
-      jest.spyOn(processor as any, 'stepExecuteMigration').mockResolvedValue(undefined);
+      jest.spyOn(processor as any, 'stepExecuteMigration').mockResolvedValue({ evidence: { importedVmIds: ['vm-1'] }, checkpoint: { phase: 'imported', vmId: 'vm-1', completedVmIds: ['vm-1'] } });
       jest.spyOn(processor as any, 'stepPostValidate').mockResolvedValue(undefined);
       const job = makeJob({ planId: 'plan-1' });
 
@@ -99,6 +106,7 @@ describe('HyperVMigrationProcessor', () => {
       expect(job.progress).toHaveBeenNthCalledWith(3, 75);
       expect(job.progress).toHaveBeenNthCalledWith(4, 100);
       expect(plan.status).toBe('completed');
+      expect(mockStepRepo.save).toHaveBeenCalledWith(expect.objectContaining({ evidence: expect.objectContaining({ importedVmIds: ['vm-1'], inventorySnapshotFingerprint: TEST_SNAPSHOT.fingerprint }) }));
       expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('hyperv-migration', 'completed', expect.any(Number));
     });
 

@@ -9,12 +9,18 @@ import { hashPlan } from '@pwt-ms/migration-engine';
 import { HyperVMigrationPlanEntity } from '../src/hyperv-migration/entities/hyperv-migration-plan.entity';
 import { CreateHyperVPlanDto } from '../src/hyperv-migration/dto/create-hyperv-plan.dto';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
+import { createHyperVInventorySnapshot } from '../src/hyperv-migration/hyperv-inventory-snapshot';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 function makePlan(overrides: Partial<HyperVMigrationPlanEntity> = {}): HyperVMigrationPlanEntity {
+  const inventorySnapshot = createHyperVInventorySnapshot({
+    sourceHost: { host: { id: 'host-src' }, switches: [] },
+    targetHost: { host: { id: 'host-tgt' }, switches: [] },
+    vms: [],
+  });
   return {
     id: 'plan-1',
     migrationProjectId: 'proj-1',
@@ -28,7 +34,7 @@ function makePlan(overrides: Partial<HyperVMigrationPlanEntity> = {}): HyperVMig
     estimatedDurationMinutes: 60,
     storageMapping: [],
     networkMapping: [],
-    inventorySnapshot: null,
+    inventorySnapshot,
     scheduledStart: undefined,
     createdAt: new Date('2024-01-01'),
     updatedAt: new Date('2024-01-01'),
@@ -384,7 +390,7 @@ describe('HyperVMigrationService', () => {
       const plan = makePlan({ status: 'pending' as any });
       mockRepo.findOne.mockResolvedValue(plan);
       mockRepo.save.mockResolvedValue(plan);
-      const planHash = hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
+      const planHash = hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, transferPath: plan.transferPath, inventorySnapshotFingerprint: (plan.inventorySnapshot as { fingerprint?: string }).fingerprint ?? null, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
       const approvalRepo = { findOne: jest.fn().mockResolvedValue({ planId: plan.id, planHash, approvedAt: new Date() }) };
       (service as unknown as { approvalRepo: typeof approvalRepo }).approvalRepo = approvalRepo;
       await service.executePlan('plan-1');
@@ -400,6 +406,62 @@ describe('HyperVMigrationService', () => {
       await expect(service.executePlan('plan-1')).rejects.toThrow(/blocked by Hyper-V preflight/);
       expect(mockRepo.save).not.toHaveBeenCalled();
       expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('fails closed when the plan has no inventory snapshot', async () => {
+      const plan = makePlan({ inventorySnapshot: null });
+      mockRepo.findOne.mockResolvedValue(plan);
+      await expect(service.executePlan('plan-1')).rejects.toThrow(/complete, valid and fresh inventory snapshot/);
+      expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('rejects execution when current host evidence differs from the approved snapshot', async () => {
+      const plan = makePlan({ status: 'pending' as any });
+      mockRepo.findOne.mockResolvedValue(plan);
+      const approvalRepo = { findOne: jest.fn().mockResolvedValue({
+        planId: plan.id,
+        planHash: hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, transferPath: plan.transferPath, inventorySnapshotFingerprint: (plan.inventorySnapshot as { fingerprint?: string }).fingerprint ?? null, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping }),
+        approvedAt: new Date(),
+      }) };
+      const inventoryClient = { get: jest.fn()
+        .mockResolvedValueOnce({ host: { id: 'host-src', freeRamGb: 32, storagePools: [] }, switches: [] })
+        .mockResolvedValueOnce({ host: { id: 'host-tgt', freeRamGb: 1, storagePools: [] }, switches: [] })
+        .mockResolvedValueOnce({ host: { id: 'host-src' }, vm: { id: 'vm-1', hostId: 'host-src', presence: 'present', disks: [], nics: [] } })
+        .mockResolvedValueOnce({ host: { id: 'host-src' }, vm: { id: 'vm-2', hostId: 'host-src', presence: 'present', disks: [], nics: [] } }) };
+      (service as unknown as { approvalRepo: typeof approvalRepo; inventoryClient: typeof inventoryClient }).approvalRepo = approvalRepo;
+      (service as unknown as { inventoryClient: typeof inventoryClient }).inventoryClient = inventoryClient as never;
+
+      await expect(service.executePlan('plan-1')).rejects.toThrow(/blocked by Hyper-V preflight/);
+      expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('invalidates approval when the stored host capability snapshot changes', async () => {
+      const plan = makePlan({ status: 'pending' as any });
+      const originalSnapshot = plan.inventorySnapshot!;
+      plan.inventorySnapshot = createHyperVInventorySnapshot({
+        sourceHost: { host: { id: 'host-src' }, switches: [] },
+        targetHost: { host: { id: 'host-tgt', freeRamGb: 1 }, switches: [] },
+        vms: [],
+      });
+      mockRepo.findOne.mockResolvedValue(plan);
+      const originalHash = hashPlan({ id: plan.id, migrationProjectId: plan.migrationProjectId, sourceHostId: plan.sourceHostId, targetHostId: plan.targetHostId, vmIds: plan.vmIds, method: plan.method, transferPath: plan.transferPath, inventorySnapshotFingerprint: originalSnapshot.fingerprint, storageMapping: plan.storageMapping, networkMapping: plan.networkMapping });
+      const approvalRepo = { findOne: jest.fn().mockResolvedValue({ planId: plan.id, planHash: originalHash, approvedAt: new Date() }) };
+      (service as unknown as { approvalRepo: typeof approvalRepo }).approvalRepo = approvalRepo;
+
+      await expect(service.executePlan('plan-1')).rejects.toThrow(/current administrator approval/);
+      expect(mockQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('does not mutate the approved snapshot across repeated preflight reads', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      const inventoryClient = { get: jest.fn()
+        .mockResolvedValue({ host: { id: 'host-src' }, vm: { id: 'vm-1', hostId: 'host-src', presence: 'present', disks: [], nics: [] } }) };
+      (service as unknown as { inventoryClient: typeof inventoryClient }).inventoryClient = inventoryClient as never;
+      const before = JSON.stringify(plan.inventorySnapshot);
+      await service.preflightPlan('plan-1');
+      await service.preflightPlan('plan-1');
+      expect(JSON.stringify(plan.inventorySnapshot)).toBe(before);
     });
   });
 
