@@ -44,4 +44,31 @@ describe('MigrationEngine', () => {
     expect(() => assertAllowedScript('Move-VM', ['Move-VM'])).not.toThrow();
     expect(() => assertAllowedScript('Invoke-Expression Move-VM', ['Move-VM'])).toThrow(/allow-list/);
   });
+
+  it('verifies recovery only from fresh passing probe evidence', async () => {
+    const recovering = plan({ state: 'recovering' });
+    const verified = await engine.verifyRecovery(recovering, [async (current) => ({
+      id: 'source-heartbeat', probe: 'source-heartbeat', result: 'pass', observedAt: new Date(), details: { planId: current.id },
+    })]);
+    expect(verified.state).toBe('recovery-verified');
+    expect(verified.validationEvidence).toHaveLength(1);
+  });
+
+  it('fails recovery closed for non-passing or throwing probes', async () => {
+    const recovering = plan({ state: 'recovering' });
+    const failed = await engine.verifyRecovery(recovering, [async () => ({
+      id: 'source-disk', probe: 'source-disk', result: 'fail', observedAt: new Date(), details: { healthy: false },
+    })]);
+    expect(failed.state).toBe('recovery-failed');
+    const throwing = await engine.verifyRecovery(recovering, [async () => { throw new Error('source unavailable'); }]);
+    expect(throwing.state).toBe('recovery-failed');
+    expect(throwing.validationEvidence[0]).toMatchObject({ result: 'unknown', details: { error: 'source unavailable' } });
+  });
+
+  it('requires at least one recovery probe and the recovering state', async () => {
+    await expect(engine.verifyRecovery(plan({ state: 'recovering' }), [])).rejects.toThrow(EvidenceRequiredError);
+    await expect(engine.verifyRecovery(plan({ state: 'failed' }), [async () => ({
+      id: 'probe', probe: 'probe', result: 'pass', observedAt: new Date(), details: {},
+    })])).rejects.toThrow(InvalidTransitionError);
+  });
 });

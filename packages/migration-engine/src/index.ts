@@ -10,6 +10,7 @@ export type FindingResult = 'pass' | 'warn' | 'fail' | 'unknown';
 
 export interface PlanApproval { approverId: string; role: 'admin'; approvedAt: Date; planHash: string; }
 export interface ValidationEvidence { id: string; probe: string; result: FindingResult; observedAt: Date; details: Record<string, unknown>; }
+export type RecoveryProbe = (plan: EnginePlan) => Promise<ValidationEvidence>;
 export interface MigrationStep { ordinal: number; kind: string; status: StepState; attempt: number; checkpoint: Record<string, unknown> | null; evidence: Record<string, unknown> | null; error: string | null; }
 export interface EnginePlan { id: string; state: PlanState; planHash: string; approval: PlanApproval | null; steps: MigrationStep[]; validationEvidence: ValidationEvidence[]; }
 export interface StepExecutionResult { evidence: Record<string, unknown>; checkpoint?: Record<string, unknown> | null; }
@@ -56,6 +57,36 @@ export class MigrationEngine {
 
   assertApprovalCurrent(plan: EnginePlan): void {
     if (!plan.approval || plan.approval.planHash !== plan.planHash) throw new ApprovalRequiredError('Plan approval is missing or stale');
+  }
+
+  /**
+   * Re-run injected probes against the recovered source and record their fresh
+   * evidence. Recovery is verified only when every probe returns pass evidence;
+   * missing probes, unknown results, failures, and probe exceptions fail closed.
+   */
+  async verifyRecovery(plan: EnginePlan, probes: readonly RecoveryProbe[]): Promise<EnginePlan> {
+    if (plan.state !== 'recovering') throw new InvalidTransitionError(`Cannot verify recovery for plan in state ${plan.state}`);
+    if (probes.length === 0) throw new EvidenceRequiredError('Recovery verification requires at least one probe');
+
+    const evidence = await Promise.all(probes.map(async (probe, index): Promise<ValidationEvidence> => {
+      try {
+        return await probe(plan);
+      } catch (error: unknown) {
+        return {
+          id: `recovery-probe-${index + 1}`,
+          probe: 'recovery-probe',
+          result: 'unknown',
+          observedAt: new Date(),
+          details: { error: error instanceof Error ? error.message : String(error) },
+        };
+      }
+    }));
+    const verified = evidence.every((item) => item.result === 'pass');
+    return {
+      ...plan,
+      validationEvidence: [...plan.validationEvidence, ...evidence],
+      state: verified ? 'recovery-verified' : 'recovery-failed',
+    };
   }
 
   startStep(plan: EnginePlan, ordinal: number): EnginePlan {
