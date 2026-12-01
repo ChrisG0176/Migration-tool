@@ -131,58 +131,23 @@ describe('VmMigrationService', () => {
       expect(result.startedAt).toEqual(existingStart);
     });
 
-    it('should set completedAt when transitioning to complete', async () => {
-      const job = { id: 'job-1', status: 'in-progress', startedAt: new Date(), completedAt: null } as unknown as VmMigrationEntity;
-      repository.findOneOrFail.mockResolvedValue(job);
-      repository.save.mockImplementation(async (e) => e as VmMigrationEntity);
-      const result = await service.updateStatus('job-1', 'complete');
-      expect(result.completedAt).toBeDefined();
-    });
-
-    it('should set completedAt when transitioning to failed', async () => {
-      const job = { id: 'job-1', status: 'in-progress', startedAt: new Date(), completedAt: null } as unknown as VmMigrationEntity;
-      repository.findOneOrFail.mockResolvedValue(job);
-      repository.save.mockImplementation(async (e) => e as VmMigrationEntity);
-      const result = await service.updateStatus('job-1', 'failed');
-      expect(result.completedAt).toBeDefined();
-    });
-
-    it('should set completedAt when transitioning to rolled-back', async () => {
-      const job = { id: 'job-1', status: 'in-progress', startedAt: new Date(), completedAt: null } as unknown as VmMigrationEntity;
-      repository.findOneOrFail.mockResolvedValue(job);
-      repository.save.mockImplementation(async (e) => e as VmMigrationEntity);
-      const result = await service.updateStatus('job-1', 'rolled-back');
-      expect(result.completedAt).toBeDefined();
+    it.each(['complete', 'failed', 'rolled-back'])('should reject manual terminal status %s', async (status) => {
+      await expect(service.updateStatus('job-1', status)).rejects.toThrow(
+        `Manual terminal status '${status}' is disabled`,
+      );
+      expect(repository.findOneOrFail).not.toHaveBeenCalled();
+      expect(repository.save).not.toHaveBeenCalled();
     });
   });
 
   describe('getStoragePlan()', () => {
-    it('should return a stub storage plan based on source VM disk size', async () => {
+    it('should fail closed instead of returning a synthetic plan', async () => {
       const job = {
         id: 'job-1',
-        projectId: 'proj-123',
-        sourceVm: { hostname: 'vm-server-01', hypervisor: 'vmware' as const, cpuCount: 4, ramGb: 16, diskGb: 100, osType: 'Windows Server 2019' },
-        targetSpec: { provider: 'aws' as const, region: 'us-east-1' },
-      } as VmMigrationEntity;
-
-      repository.findOneOrFail.mockResolvedValue(job);
-      const plan = await service.getStoragePlan('job-1');
-      expect(plan.sourceDisks[0].sizeGb).toBe(100);
-      expect(plan.targetDisks[0].sizeGb).toBe(100);
-      expect(plan.estimatedTransferTimeHours).toBe(2);
-      expect(plan.notes).toContain('Stub plan');
-    });
-
-    it('should handle entity with undefined diskGb (fallback to 0)', async () => {
-      const job = {
-        id: 'job-1',
-        sourceVm: {},
-        targetSpec: { provider: 'azure' as const },
+        sourceVm: { diskGb: 100 },
       } as unknown as VmMigrationEntity;
       repository.findOneOrFail.mockResolvedValue(job);
-      const plan = await service.getStoragePlan('job-1');
-      expect(plan.sourceDisks[0].sizeGb).toBe(0);
-      expect(plan.estimatedTransferTimeHours).toBe(0);
+      await expect(service.getStoragePlan('job-1')).rejects.toThrow('no synthetic plan was generated');
     });
   });
 });

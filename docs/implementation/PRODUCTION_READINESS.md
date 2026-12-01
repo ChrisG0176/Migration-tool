@@ -22,7 +22,7 @@ The non-destructive `scripts/production-preflight.ps1 -NonDestructive` run faile
 | 11 | Deployment documentation | 🟡 | Stack deployment and Hyper-V/WinRM/staging-share prerequisite checklist are documented; environment review and real-host evidence remain open | M8-07 |
 | 12 | Seed/default accounts | ✅ | Removed from the production realm import (`ba90eb3`); `keycloak-prod-users.sh check` | – |
 | 13 | Internal service authentication | 🟡 | `@InternalRoute()` is in use: migration-center `internal/credentials/:id/secret` and `internal/audit-events` (unit tests with real HMAC verification; HTTP round trip on the deployed stack not run) | M0-02 |
-| 14 | Destructive-action safeguards | 🟡 | Hyper-V rollback now fails closed without an executor and no VM/plan state mutation; strategy-specific recovery, cutover confirmation, and real-host safeguards remain incomplete | M4-01, M4-09, M4-10 |
+| 14 | Destructive-action safeguards | 🟡 | Hyper-V rollback now fails closed without an executor and no VM/plan state mutation; legacy VM-migration manual terminal statuses and synthetic storage plans also fail closed; strategy-specific recovery, cutover confirmation, and real-host safeguards remain incomplete | M4-01, M4-09, M4-10 |
 
 ## Validation execution lifecycle evidence
 
@@ -76,6 +76,6 @@ Paths are shown as the service sees them. `migration-center` routes get the `/mi
 | migration-center | POST | `/internal/audit-events` | `InternalAuditEventsController.ingest` | none: `@InternalRoute` (HMAC service call only; gateway 404) | new (M0-06) |
 
 **Open risks (for the owners and later milestones):**
-- Manual terminal-state routes for standalone migration, migration-center, and validation have been removed under M4-11; execution and validation results now proceed through workers and the state machine.
+- Manual terminal-state routes for standalone migration, migration-center, and validation have been removed under M4-11; the legacy VM-migration status endpoint rejects terminal updates, and its storage-plan endpoint no longer returns synthetic data. Execution and validation results now proceed through workers and the state machine.
 - Credential management is `@Roles('admin')` (M0-04, rows above; `test/credentials.controller.roles.spec.ts` also pins both internal controllers to `@InternalRoute` with no `@Roles`/`@Public`). Approval is `@Roles('admin')`; cutover is not implemented yet and must be added to this matrix when delivered (M4-09). ADR-009 §3 says cutover confirmation may come from `admin` *or* `engineer`, while ADR-011 and this policy say `admin`. The Lead Architect needs to reconcile this before M4-09.
 - Roles come from the Keycloak JWT. The local `PATCH /auth/users/:id/role` has no effect (M8-02).

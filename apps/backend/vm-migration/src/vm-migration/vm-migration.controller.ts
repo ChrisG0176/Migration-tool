@@ -14,6 +14,7 @@ import {
   ApiQuery,
   ApiParam,
 } from '@nestjs/swagger';
+import { Roles } from '@pwt-ms/auth-guard';
 import { VmMigrationService } from './vm-migration.service';
 import { CreateVmMigrationDto } from './dto/create-vm-migration.dto';
 import { UpdateVmMigrationStatusDto } from './dto/update-vm-migration-status.dto';
@@ -32,6 +33,7 @@ export class VmMigrationController {
   }
 
   @Post('jobs')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Create a new VM migration job' })
   @ApiResponse({
     status: 201,
@@ -73,6 +75,7 @@ export class VmMigrationController {
   }
 
   @Patch('jobs/:jobId/status')
+  @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Update the status of a VM migration job' })
   @ApiParam({ name: 'jobId', description: 'UUID of the migration job' })
   @ApiResponse({
@@ -95,38 +98,10 @@ export class VmMigrationController {
   })
   @ApiParam({ name: 'jobId', description: 'UUID of the migration job' })
   @ApiResponse({
-    status: 200,
-    description: 'Storage migration plan (stub)',
-    schema: {
-      type: 'object',
-      properties: {
-        sourceDisks: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              name: { type: 'string' },
-              sizeGb: { type: 'number' },
-              type: { type: 'string' },
-            },
-          },
-        },
-        targetDisks: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              name: { type: 'string' },
-              sizeGb: { type: 'number' },
-              type: { type: 'string' },
-            },
-          },
-        },
-        estimatedTransferTimeHours: { type: 'number' },
-        notes: { type: 'string' },
-      },
-    },
+    status: 501,
+    description: 'Storage planning is not implemented for the legacy migration API',
   })
+  @ApiResponse({ status: 501, description: 'Storage planning is not implemented' })
   @ApiResponse({ status: 404, description: 'Migration job not found' })
   getStoragePlan(@Param('jobId') jobId: string): Promise<{
     sourceDisks: { name: string; sizeGb: number; type: string }[];

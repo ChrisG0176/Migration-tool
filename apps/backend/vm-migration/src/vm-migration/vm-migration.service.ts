@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, NotImplementedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { VmMigrationEntity } from './entities/vm-migration.entity';
@@ -48,16 +48,17 @@ export class VmMigrationService {
 
   async updateStatus(id: string, status: string): Promise<VmMigrationEntity> {
     this.logger.log(`Updating migration job ${id} status to ${status}`);
+    if (status === 'complete' || status === 'failed' || status === 'rolled-back') {
+      throw new ConflictException(
+        `Manual terminal status '${status}' is disabled; the migration worker must record terminal state`,
+      );
+    }
     const entity = await this.findOne(id);
 
     entity.status = status;
 
     if (status === 'in-progress' && !entity.startedAt) {
       entity.startedAt = new Date();
-    }
-
-    if (status === 'complete' || status === 'failed' || status === 'rolled-back') {
-      entity.completedAt = new Date();
     }
 
     const updated = await this.vmMigrationRepository.save(entity);
@@ -72,26 +73,9 @@ export class VmMigrationService {
     notes: string;
   }> {
     this.logger.log(`Generating storage plan for migration job ${id}`);
-    const entity = await this.findOne(id);
-    const diskGb = entity.sourceVm?.diskGb ?? 0;
-
-    return {
-      sourceDisks: [
-        {
-          name: 'C:',
-          sizeGb: diskGb,
-          type: 'HDD',
-        },
-      ],
-      targetDisks: [
-        {
-          name: 'disk0',
-          sizeGb: diskGb,
-          type: 'SSD',
-        },
-      ],
-      estimatedTransferTimeHours: diskGb / 50,
-      notes: 'Stub plan — run actual analysis for production',
-    };
+    await this.findOne(id);
+    throw new NotImplementedException(
+      `Storage planning is not implemented for legacy VM migration job ${id}; no synthetic plan was generated`,
+    );
   }
 }
