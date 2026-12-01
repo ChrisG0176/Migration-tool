@@ -6,12 +6,21 @@ import { api } from '@/lib/api-client';
 
 interface DashboardSummary {
   activeProjects: number;
-  totalDiscoveries: number;
+  completedProjects: number;
+  failedProjects: number;
   pendingValidations: number;
-  completedMigrations: number;
   failedTasks: number;
+  completedTasks: number;
+  rollbacksTriggered: number;
   avgRiskScore: number;
-  recentActivity: { id: string; message: string; timestamp: string; level: string }[];
+  recentActivity: {
+    id: string;
+    projectName: string;
+    action: string;
+    performedBy: string;
+    timestamp: string;
+    details?: string;
+  }[];
 }
 
 interface StatCardProps {
@@ -53,9 +62,9 @@ export default function MigrationCenterDashboard() {
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
         <StatCard label={t('activeProjects')} value={summary?.activeProjects ?? '—'} color="brand" />
-        <StatCard label={t('totalDiscoveries')} value={summary?.totalDiscoveries ?? '—'} color="blue" />
+        <StatCard label="Completed projects" value={summary?.completedProjects ?? '—'} color="blue" />
         <StatCard label={t('pendingValidations')} value={summary?.pendingValidations ?? '—'} color="yellow" />
-        <StatCard label={t('completedMigrations')} value={summary?.completedMigrations ?? '—'} color="green" />
+        <StatCard label="Failed projects" value={summary?.failedProjects ?? '—'} color="red" />
         <StatCard label={t('failedTasks')} value={summary?.failedTasks ?? '—'} color="red" />
         <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
           <p className="text-sm text-gray-500 dark:text-gray-400">{t('avgRiskScore')}</p>
@@ -78,15 +87,14 @@ export default function MigrationCenterDashboard() {
           ) : (
             summary.recentActivity.map((entry) => (
               <div key={entry.id} className="flex items-start gap-3 px-5 py-3">
-                <span
-                  className={`mt-0.5 h-2 w-2 flex-shrink-0 rounded-full ${
-                    entry.level === 'error' ? 'bg-red-500' :
-                    entry.level === 'warn' ? 'bg-yellow-500' : 'bg-green-500'
-                  }`}
-                />
+                <span className="mt-0.5 h-2 w-2 flex-shrink-0 rounded-full bg-green-500" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm text-gray-700 dark:text-gray-300">{entry.message}</p>
-                  <p className="text-xs text-gray-400">{new Date(entry.timestamp).toLocaleString()}</p>
+                  <p className="text-sm text-gray-700 dark:text-gray-300">
+                    {entry.projectName ? `${entry.projectName}: ` : ''}{entry.action}
+                  </p>
+                  <p className="text-xs text-gray-400">
+                    {entry.details ? `${entry.details} · ` : ''}{entry.performedBy} · {new Date(entry.timestamp).toLocaleString()}
+                  </p>
                 </div>
               </div>
             ))

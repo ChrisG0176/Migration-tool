@@ -31,7 +31,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-12-01.
 | M4 Engine + V2V | todo | – |
 | M5 P2V | blocked (ADR-008) | – |
 | M6 Validation & recovery | todo | – |
-| M7 Frontend | **in progress — contract-aligned project, wizard, and monitoring pages** | Web type-check, 103 Vitest tests, and Next production build pass; execution UI remains dependent on real executor endpoints |
+| M7 Frontend | **in progress — contract-aligned project, monitoring, and dashboard pages** | Web type-check and 103 Vitest tests pass; Next production build passes with existing locale-message warnings; execution UI remains dependent on real executor endpoints |
 | M8 Production readiness | in progress | M8-04 queue readiness added; tenant isolation, key rotation, backups, alerts, and runtime drills remain |
 
 ## 2a. M0 gate review (Lead Architect, 2026-11-12)
