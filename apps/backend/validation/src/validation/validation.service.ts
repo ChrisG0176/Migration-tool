@@ -37,9 +37,10 @@ export class ValidationService {
   async bulkCreate(
     migrationProjectId: string,
     checks: Array<{ validationType: string; description: string; taskId?: string }>,
+    binding: { migrationPlanId?: string; validationPhase?: 'pre' | 'post' } = {},
   ): Promise<MigrationValidationEntity[]> {
     const entities = checks.map((c) =>
-      this.validationRepo.create({ migrationProjectId, ...c, status: 'pending' }),
+      this.validationRepo.create({ migrationProjectId, ...binding, ...c, status: 'pending' }),
     );
     return this.validationRepo.save(entities);
   }
@@ -53,8 +54,8 @@ export class ValidationService {
     return { jobId: String(job.id) };
   }
 
-  async runAll(migrationProjectId: string): Promise<{ jobIds: string[] }> {
-    const validations = await this.getAll(migrationProjectId);
+  async runAll(migrationProjectId: string, migrationPlanId?: string, validationPhase?: 'pre' | 'post'): Promise<{ jobIds: string[] }> {
+    const validations = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase);
     const pending = validations.filter((v) => v.status === 'pending');
     const jobs = await Promise.all(
       pending.map((v) => this.queue.add('run-check', { validationId: v.id }, { attempts: 2, backoff: 3000, ...JOB_RETENTION })),
@@ -88,9 +89,11 @@ export class ValidationService {
     return this.validationRepo.save(validation);
   }
 
-  async getAll(migrationProjectId: string, status?: ValidationStatus): Promise<MigrationValidationEntity[]> {
+  async getAll(migrationProjectId: string, status?: ValidationStatus, migrationPlanId?: string, validationPhase?: 'pre' | 'post'): Promise<MigrationValidationEntity[]> {
     const where: Record<string, string> = { migrationProjectId };
     if (status) where['status'] = status;
+    if (migrationPlanId) where['migrationPlanId'] = migrationPlanId;
+    if (validationPhase) where['validationPhase'] = validationPhase;
     return this.validationRepo.find({ where, order: { createdAt: 'ASC' } });
   }
 
@@ -100,10 +103,10 @@ export class ValidationService {
     return v;
   }
 
-  async getSummary(migrationProjectId: string): Promise<{
+  async getSummary(migrationProjectId: string, migrationPlanId?: string, validationPhase?: 'pre' | 'post'): Promise<{
     total: number; passed: number; failed: number; pending: number; running: number; warning: number; skipped: number;
   }> {
-    const all = await this.getAll(migrationProjectId);
+    const all = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase);
     return {
       total: all.length,
       passed: all.filter((v) => v.status === 'passed').length,
@@ -121,10 +124,13 @@ export class ValidationService {
    */
   async acceptSuite(
     migrationProjectId: string,
-    dto: { waivers?: Array<{ validationId: string; reason: string }> },
+    dto: { migrationPlanId?: string; validationPhase?: 'pre' | 'post'; waivers?: Array<{ validationId: string; reason: string }> },
     user: JwtPayload,
   ): Promise<ValidationAcceptanceEntity> {
-    const validations = await this.getAll(migrationProjectId);
+    const validations = await this.getAll(migrationProjectId, undefined, dto.migrationPlanId, dto.validationPhase);
+    if (dto.migrationPlanId && validations.length === 0) {
+      throw new BadRequestException(`No validations are bound to migration plan ${dto.migrationPlanId}`);
+    }
     const byId = new Map(validations.map((v) => [v.id, v]));
     const waivers = dto.waivers ?? [];
     const waiverMap = new Map<string, string>();
@@ -142,11 +148,15 @@ export class ValidationService {
 
     const evidence = {
       validationCount: validations.length,
+      migrationPlanId: dto.migrationPlanId ?? null,
+      validationPhase: dto.validationPhase ?? null,
       statuses: Object.fromEntries(validations.map((v) => [v.id, v.status])),
       waivers: Object.fromEntries(waiverMap),
     };
     const acceptance = await this.acceptanceRepo.save(this.acceptanceRepo.create({
       migrationProjectId,
+      migrationPlanId: dto.migrationPlanId,
+      validationPhase: dto.validationPhase,
       actorId: user.sub,
       evidence,
     }));

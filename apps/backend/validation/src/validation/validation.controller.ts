@@ -21,18 +21,26 @@ export class ValidationController {
   @Roles('admin', 'engineer')
   bulkCreate(
     @Query('migrationProjectId') migrationProjectId: string,
+    @Query('migrationPlanId') migrationPlanId: string | undefined,
+    @Query('validationPhase') validationPhase: 'pre' | 'post' | undefined,
     @Body(new ParseArrayPipe({ items: BulkCheckItemDto })) checks: BulkCheckItemDto[],
-  ) { return this.service.bulkCreate(migrationProjectId, checks); }
+  ) { return this.service.bulkCreate(migrationProjectId, checks, { migrationPlanId, validationPhase }); }
 
   @Get()
   getAll(
     @Query('migrationProjectId') migrationProjectId: string,
     @Query('status') status?: ValidationStatus,
-  ) { return this.service.getAll(migrationProjectId, status); }
+    @Query('migrationPlanId') migrationPlanId?: string,
+    @Query('validationPhase') validationPhase?: 'pre' | 'post',
+  ) { return this.service.getAll(migrationProjectId, status, migrationPlanId, validationPhase); }
 
   @Get('summary')
-  getSummary(@Query('migrationProjectId') migrationProjectId: string) {
-    return this.service.getSummary(migrationProjectId);
+  getSummary(
+    @Query('migrationProjectId') migrationProjectId: string,
+    @Query('migrationPlanId') migrationPlanId?: string,
+    @Query('validationPhase') validationPhase?: 'pre' | 'post',
+  ) {
+    return this.service.getSummary(migrationProjectId, migrationPlanId, validationPhase);
   }
 
   @Get(':id')
@@ -46,8 +54,12 @@ export class ValidationController {
   @Post('run-all')
   @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
-  runAll(@Query('migrationProjectId') migrationProjectId: string) {
-    return this.service.runAll(migrationProjectId);
+  runAll(
+    @Query('migrationProjectId') migrationProjectId: string,
+    @Query('migrationPlanId') migrationPlanId?: string,
+    @Query('validationPhase') validationPhase?: 'pre' | 'post',
+  ) {
+    return this.service.runAll(migrationProjectId, migrationPlanId, validationPhase);
   }
 
   @Post('accept')
@@ -55,10 +67,12 @@ export class ValidationController {
   @HttpCode(HttpStatus.OK)
   accept(
     @Query('migrationProjectId') migrationProjectId: string,
+    @Query('migrationPlanId') migrationPlanId: string | undefined,
+    @Query('validationPhase') validationPhase: 'pre' | 'post' | undefined,
     @Body() dto: AcceptValidationDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.service.acceptSuite(migrationProjectId, dto, user);
+    return this.service.acceptSuite(migrationProjectId, { ...dto, migrationPlanId, validationPhase }, user);
   }
 
 }

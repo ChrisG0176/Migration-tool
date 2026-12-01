@@ -10,6 +10,13 @@ export class ValidationAcceptanceEntity {
   @Column()
   migrationProjectId!: string;
 
+  @Index()
+  @Column({ nullable: true })
+  migrationPlanId?: string;
+
+  @Column({ nullable: true })
+  validationPhase?: 'pre' | 'post';
+
   @Column()
   actorId!: string;
 

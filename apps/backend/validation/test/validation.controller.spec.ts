@@ -52,8 +52,8 @@ describe('ValidationController', () => {
     it('should delegate to service.bulkCreate', async () => {
       const checks = [{ validationType: 'dns', description: 'DNS check' }];
       mockService.bulkCreate.mockResolvedValue([makeValidation()]);
-      const result = await controller.bulkCreate('proj-1', checks);
-      expect(mockService.bulkCreate).toHaveBeenCalledWith('proj-1', checks);
+      const result = await controller.bulkCreate('proj-1', undefined, undefined, checks);
+      expect(mockService.bulkCreate).toHaveBeenCalledWith('proj-1', checks, { migrationPlanId: undefined, validationPhase: undefined });
       expect(result).toHaveLength(1);
     });
   });
@@ -61,15 +61,15 @@ describe('ValidationController', () => {
   describe('getAll()', () => {
     it('should return all validations for a project', async () => {
       mockService.getAll.mockResolvedValue([makeValidation()]);
-      const result = await controller.getAll('proj-1');
-      expect(mockService.getAll).toHaveBeenCalledWith('proj-1', undefined);
+      const result = await controller.getAll('proj-1', undefined, undefined, undefined);
+      expect(mockService.getAll).toHaveBeenCalledWith('proj-1', undefined, undefined, undefined);
       expect(result).toHaveLength(1);
     });
 
     it('should pass status filter when provided', async () => {
       mockService.getAll.mockResolvedValue([]);
-      await controller.getAll('proj-1', 'passed');
-      expect(mockService.getAll).toHaveBeenCalledWith('proj-1', 'passed');
+      await controller.getAll('proj-1', 'passed', 'plan-1', 'post');
+      expect(mockService.getAll).toHaveBeenCalledWith('proj-1', 'passed', 'plan-1', 'post');
     });
   });
 
@@ -77,8 +77,8 @@ describe('ValidationController', () => {
     it('should return validation summary', async () => {
       const summary = { total: 5, passed: 3, failed: 1, pending: 1 };
       mockService.getSummary.mockResolvedValue(summary);
-      const result = await controller.getSummary('proj-1');
-      expect(mockService.getSummary).toHaveBeenCalledWith('proj-1');
+      const result = await controller.getSummary('proj-1', 'plan-1', 'post');
+      expect(mockService.getSummary).toHaveBeenCalledWith('proj-1', 'plan-1', 'post');
       expect(result.total).toBe(5);
     });
   });
@@ -104,8 +104,8 @@ describe('ValidationController', () => {
   describe('runAll()', () => {
     it('should run all validations for a project and return jobIds', async () => {
       mockService.runAll.mockResolvedValue({ jobIds: ['job-1', 'job-2'] });
-      const result = await controller.runAll('proj-1');
-      expect(mockService.runAll).toHaveBeenCalledWith('proj-1');
+      const result = await controller.runAll('proj-1', 'plan-1', 'pre');
+      expect(mockService.runAll).toHaveBeenCalledWith('proj-1', 'plan-1', 'pre');
       expect(result.jobIds).toHaveLength(2);
     });
   });

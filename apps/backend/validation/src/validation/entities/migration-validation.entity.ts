@@ -13,6 +13,13 @@ export class MigrationValidationEntity {
   @Column()
   migrationProjectId!: string;
 
+  @Index()
+  @Column({ nullable: true })
+  migrationPlanId?: string;
+
+  @Column({ nullable: true })
+  validationPhase?: 'pre' | 'post';
+
   @Column({ nullable: true })
   taskId?: string;
 

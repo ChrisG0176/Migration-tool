@@ -124,6 +124,18 @@ describe('ValidationService', () => {
       (mockRepo.find as jest.Mock).mockResolvedValueOnce([mockEntity({ id: 'vc-1', status: 'failed' })]);
       await expect(service.acceptSuite('proj-1', { waivers: [{ validationId: 'vc-1', reason: 'Approved exception recorded in change ticket' }] }, { sub: 'admin-1' } as any)).resolves.toBeDefined();
     });
+
+    it('binds plan-scoped acceptance to the requested plan and phase', async () => {
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce([mockEntity({ id: 'vc-1', status: 'passed', migrationPlanId: 'plan-1', validationPhase: 'post' })]);
+      await service.acceptSuite('proj-1', { migrationPlanId: 'plan-1', validationPhase: 'post' }, { sub: 'admin-1' } as any);
+      expect(mockRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: { migrationProjectId: 'proj-1', migrationPlanId: 'plan-1', validationPhase: 'post' } }));
+      expect(mockAcceptanceRepo.save).toHaveBeenCalledWith(expect.objectContaining({ migrationPlanId: 'plan-1', validationPhase: 'post' }));
+    });
+
+    it('fails closed when a requested plan has no bound validations', async () => {
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce([]);
+      await expect(service.acceptSuite('proj-1', { migrationPlanId: 'missing-plan', validationPhase: 'pre' }, { sub: 'admin-1' } as any)).rejects.toThrow(/No validations are bound/);
+    });
   });
 
   describe('bulkCreate', () => {
@@ -202,6 +214,12 @@ describe('ValidationService', () => {
       expect(mockRepo.find).toHaveBeenCalledWith(
         expect.objectContaining({ where: { migrationProjectId: 'proj-1', status: 'passed' } }),
       );
+    });
+
+    it('filters by migration plan and validation phase', async () => {
+      (mockRepo.find as jest.Mock).mockResolvedValueOnce([]);
+      await service.getAll('proj-1', undefined, 'plan-1', 'pre');
+      expect(mockRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: { migrationProjectId: 'proj-1', migrationPlanId: 'plan-1', validationPhase: 'pre' } }));
     });
   });
 
