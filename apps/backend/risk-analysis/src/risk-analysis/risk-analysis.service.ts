@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type DeepPartial } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
-import { evaluatePhysicalToHyperV } from '@pwt-ms/assessment-rules';
+import { evaluatePhysical, evaluatePhysicalToHyperV } from '@pwt-ms/assessment-rules';
 import type { AssessmentFindingV1, HyperVHostInventoryV1, PhysicalDiscoveryResultV1 } from '@pwt-ms/types';
 import { RiskAssessmentEntity } from './entities/risk-assessment.entity';
 import { AssessmentFindingEntity } from './entities/assessment-finding.entity';
@@ -61,7 +61,8 @@ export class RiskAnalysisService {
       },
       storage: (host.storagePools as HyperVHostInventoryV1['storage']) ?? [],
     };
-    const findings = evaluatePhysicalToHyperV({
+    const sourceFindings = evaluatePhysical(sourceSnapshot.server.inventory);
+    const targetFindings = evaluatePhysicalToHyperV({
       source: sourceSnapshot.server.inventory,
       target,
       targetStoragePath: input.targetStoragePath ?? null,
@@ -75,6 +76,7 @@ export class RiskAnalysisService {
       networkMappings: input.networkMappings,
       targetSwitchNames: targetSnapshot.switches.map((item) => item.name),
     });
+    const findings = [...sourceFindings, ...targetFindings];
     const factors: RiskFactor[] = findings.map((finding) => {
       const score = finding.severity === 'blocker' ? 20 : finding.severity === 'warning' ? 10 : 3;
       const level: RiskLevel = finding.severity === 'blocker' ? 'critical' : finding.severity === 'warning' ? 'medium' : 'low';

@@ -1,6 +1,6 @@
 # Implementation Status
 
-Owner: Agent 1 (Lead Architect). Updated: 2026-11-10.
+Owner: Agent 1 (Lead Architect). Updated: 2026-12-01.
 
 ## 1. Baseline (repository analysis 2026-11-10, read-only, four parallel analyses + architect verification)
 
@@ -27,7 +27,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-11-10.
 | M0 Foundations | **conditionally passed** (see §2a) | Code complete and unit-verified; Docker-stack checks deferred to M0-10 |
 | M1 Hyper-V discovery | **conditionally passed — fake-verified** (see §2b) | Lab verification against real Hyper-V hosts (M1-08) and the Docker-stack checks are still open |
 | M2 Physical discovery | **conditionally passed — fake-verified** (see §2c) | Lab verification against real Windows and Linux servers (M2-07), A9 security review and Postgres/Redis checks still open |
-| M3 Assessment | todo | – |
+| M3 Assessment | **in progress — source/target assessment path verified in unit tests** | M3-02 target capability/lab evidence and M3-03 real migration-center integration remain |
 | M4 Engine + V2V | todo | – |
 | M5 P2V | blocked (ADR-008) | – |
 | M6 Validation & recovery | todo | – |

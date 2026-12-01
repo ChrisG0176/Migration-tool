@@ -101,6 +101,29 @@ describe('RiskAnalysisService', () => {
     expect(storage?.result).toBe('fail');
   });
 
+  it('persists source-side findings together with target preflight findings', async () => {
+    mockInternalClient.get
+      .mockResolvedValueOnce({ server: { inventory: windowsServer2022({
+        os: {
+          ...windowsServer2022().os,
+          name: 'Microsoft Windows Server 2008 R2 Standard',
+          version: '6.1.7601',
+        },
+      }) } })
+      .mockResolvedValueOnce({
+        host: { hostname: 'hv01', cpuLogicalProcessors: 128, totalRamGb: 512, freeRamGb: 512 },
+        switches: [],
+      });
+
+    await service.assessFromInventory('proj-1', { sourceServerId: 'source-1', targetHostId: 'host-1' });
+
+    const rows = mockFindingsRepo.save.mock.calls[0][0] as Array<Record<string, unknown>>;
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: 'physical.os.supported', result: 'fail', severity: 'blocker' }),
+      expect.objectContaining({ ruleId: 'target.storage.capacity', result: 'unknown' }),
+    ]));
+  });
+
   describe('scoreToLevel — private method accessed via cast', () => {
     it('maps 0-39 to low', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
