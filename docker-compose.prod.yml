@@ -117,7 +117,7 @@ services:
     logging: *default-logging
 
   minio:
-    image: minio/minio:latest
+    image: minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
     restart: unless-stopped
     command: server /data --console-address ':9001'
     environment:
@@ -186,7 +186,7 @@ services:
     logging: *default-logging
 
   gateway:
-    image: ghcr.io/prowintech/pwt-migration-gateway:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-gateway:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *redis-env]
@@ -207,7 +207,7 @@ services:
     logging: *default-logging
 
   discovery:
-    image: ghcr.io/prowintech/pwt-migration-discovery:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-discovery:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -228,7 +228,7 @@ services:
     logging: *default-logging
 
   topology:
-    image: ghcr.io/prowintech/pwt-migration-topology:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-topology:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -248,7 +248,7 @@ services:
     logging: *default-logging
 
   migration:
-    image: ghcr.io/prowintech/pwt-migration-migration:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-migration:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -268,7 +268,7 @@ services:
     logging: *default-logging
 
   dns:
-    image: ghcr.io/prowintech/pwt-migration-dns:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-dns:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -288,7 +288,7 @@ services:
     logging: *default-logging
 
   ad-migration:
-    image: ghcr.io/prowintech/pwt-migration-ad-migration:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-ad-migration:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -308,7 +308,7 @@ services:
     logging: *default-logging
 
   vm-migration:
-    image: ghcr.io/prowintech/pwt-migration-vm-migration:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-vm-migration:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -328,7 +328,7 @@ services:
     logging: *default-logging
 
   cloud-migration:
-    image: ghcr.io/prowintech/pwt-migration-cloud-migration:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-cloud-migration:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -348,7 +348,7 @@ services:
     logging: *default-logging
 
   install-wizard:
-    image: ghcr.io/prowintech/pwt-migration-install-wizard:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-install-wizard:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -368,7 +368,7 @@ services:
     logging: *default-logging
 
   ai-runbook:
-    image: ghcr.io/prowintech/pwt-migration-ai-runbook:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-ai-runbook:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env, *ai-env]
@@ -388,7 +388,7 @@ services:
     logging: *default-logging
 
   troubleshoot:
-    image: ghcr.io/prowintech/pwt-migration-troubleshoot:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-troubleshoot:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env, *ai-env]
@@ -408,7 +408,7 @@ services:
     logging: *default-logging
 
   reports:
-    image: ghcr.io/prowintech/pwt-migration-reports:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-reports:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -428,7 +428,7 @@ services:
     logging: *default-logging
 
   auth:
-    image: ghcr.io/prowintech/pwt-migration-auth:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-auth:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -449,7 +449,7 @@ services:
     logging: *default-logging
 
   hyperv-migration:
-    image: ghcr.io/prowintech/pwt-migration-hyperv-migration:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-hyperv-migration:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -470,7 +470,7 @@ services:
     logging: *default-logging
 
   standalone-migration:
-    image: ghcr.io/prowintech/pwt-migration-standalone-migration:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-standalone-migration:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -491,7 +491,7 @@ services:
     logging: *default-logging
 
   validation:
-    image: ghcr.io/prowintech/pwt-migration-validation:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-validation:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -512,7 +512,7 @@ services:
     logging: *default-logging
 
   risk-analysis:
-    image: ghcr.io/prowintech/pwt-migration-risk-analysis:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-risk-analysis:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env, *ai-env]
@@ -532,7 +532,7 @@ services:
     logging: *default-logging
 
   dependency:
-    image: ghcr.io/prowintech/pwt-migration-dependency:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-dependency:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -552,7 +552,7 @@ services:
     logging: *default-logging
 
   planning:
-    image: ghcr.io/prowintech/pwt-migration-planning:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-planning:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env, *ai-env]
@@ -572,7 +572,7 @@ services:
     logging: *default-logging
 
   migration-center:
-    image: ghcr.io/prowintech/pwt-migration-migration-center:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-migration-center:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       <<: [*common-env, *db-env, *redis-env]
@@ -596,7 +596,7 @@ services:
     logging: *default-logging
 
   web:
-    image: ghcr.io/prowintech/pwt-migration-web:${IMAGE_TAG:-latest}
+    image: ghcr.io/prowintech/pwt-migration-web:${IMAGE_TAG:?Set immutable IMAGE_TAG before production deployment}
     restart: unless-stopped
     environment:
       NODE_ENV: production
