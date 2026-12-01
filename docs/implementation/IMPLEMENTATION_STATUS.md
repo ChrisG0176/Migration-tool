@@ -32,7 +32,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-12-01.
 | M5 P2V | blocked (ADR-008) | – |
 | M6 Validation & recovery | todo | – |
 | M7 Frontend | todo | – |
-| M8 Production readiness | todo | – |
+| M8 Production readiness | in progress | M8-04 queue readiness added; tenant isolation, key rotation, backups, alerts, and runtime drills remain |
 
 ## 2a. M0 gate review (Lead Architect, 2026-11-12)
 **Verdict: conditionally passed.** M1 may start. M0 counts as `done` only when M0-10 (Docker-stack verification) is green.
