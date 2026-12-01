@@ -18,16 +18,17 @@ interface MigrationProject {
 
 interface HyperVHost {
   id: string;
-  hostName: string;
-  hostAddress: string;
-  totalVMs: number;
+  hostname: string | null;
+  address: string;
+  vmCount: number;
 }
 
 interface StandaloneServer {
   id: string;
-  hostname: string;
-  ipAddress: string;
-  osType: string;
+  hostname: string | null;
+  address: string;
+  osFamily: string | null;
+  ipAddresses: string[];
 }
 
 interface WizardState {
@@ -81,13 +82,13 @@ export default function MigrationWizardPage() {
 
   const hyperVHostsQuery = useQuery<HyperVHost[]>({
     queryKey: ['migration-center', 'hyperv-hosts'],
-    queryFn: () => api.get('/migration-center/hyperv-inventory'),
+    queryFn: () => api.get('/migration-center/hyperv-inventory/hosts'),
     enabled: state.sourceType === 'hyperv',
   });
 
   const standaloneServersQuery = useQuery<StandaloneServer[]>({
     queryKey: ['migration-center', 'standalone-servers'],
-    queryFn: () => api.get('/migration-center/standalone-inventory'),
+    queryFn: () => api.get('/migration-center/standalone-inventory/servers'),
     enabled: state.sourceType === 'physical',
   });
 
@@ -233,8 +234,8 @@ export default function MigrationWizardPage() {
                       className="h-4 w-4 rounded border-gray-300"
                     />
                     <div>
-                      <p className="text-sm font-medium text-gray-900 dark:text-white">{h.hostName}</p>
-                      <p className="text-xs text-gray-500">{h.hostAddress} · {h.totalVMs} VMs</p>
+                      <p className="text-sm font-medium text-gray-900 dark:text-white">{h.hostname ?? h.address}</p>
+                      <p className="text-xs text-gray-500">{h.address} · {h.vmCount} VMs</p>
                     </div>
                   </label>
                 ))}
@@ -256,7 +257,7 @@ export default function MigrationWizardPage() {
                     />
                     <div>
                       <p className="text-sm font-medium text-gray-900 dark:text-white">{s.hostname}</p>
-                      <p className="text-xs text-gray-500">{s.ipAddress} · {s.osType}</p>
+                      <p className="text-xs text-gray-500">{s.ipAddresses[0] ?? s.address} · {s.osFamily ?? 'OS not discovered'}</p>
                     </div>
                   </label>
                 ))}
