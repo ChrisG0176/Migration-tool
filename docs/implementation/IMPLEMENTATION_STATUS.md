@@ -79,6 +79,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-12-01.
 - Frontend discover flow now needs a credential picker (M7-01).
 - Hyper-V preflight now exposes `strategy.method`, `strategy.eligible`, and deterministic `blockingCheckIds`; execution remains blocked until live capability evidence and a real Hyper-V strategy backend exist.
 - Configured Hyper-V execution now performs a fresh preflight and refuses to enqueue a plan unless the selected strategy is eligible; the worker remains fail-closed until a real strategy backend is provisioned.
+- Export/import V2V now has a tested injectable command boundary: source `Export-VM`, target `Import-VM -Copy -GenerateNewId`, no source deletion/start/cutover, and resumable per-VM checkpoints. It is not yet wired to production plan credentials or a live Hyper-V host.
 - `PRODUCTION_READINESS.md` row 13 at 🟡 is confirmed.
 - Every service gets `PWT_MS_SERVICE_NAME` in both compose files. `migration-center` requires `PWT_MS_CREDENTIAL_MASTER_KEY` in production; the dev key is public and allowlisted in `.gitleaks.toml`.
 - `turbo.json` `globalDependencies` includes `test/setup/**`.
