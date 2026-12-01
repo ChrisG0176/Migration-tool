@@ -22,7 +22,7 @@ The non-destructive `scripts/production-preflight.ps1 -NonDestructive` run faile
 | 11 | Deployment documentation | 🟡 | Stack deployment and Hyper-V/WinRM/staging-share prerequisite checklist are documented; environment review and real-host evidence remain open | M8-07 |
 | 12 | Seed/default accounts | ✅ | Removed from the production realm import (`ba90eb3`); `keycloak-prod-users.sh check` | – |
 | 13 | Internal service authentication | 🟡 | `@InternalRoute()` is in use: migration-center `internal/credentials/:id/secret` and `internal/audit-events` (unit tests with real HMAC verification; HTTP round trip on the deployed stack not run) | M0-02 |
-| 14 | Destructive-action safeguards | ❌ | To be enforced by the engine (ADR-009) | M4-01 |
+| 14 | Destructive-action safeguards | 🟡 | Hyper-V rollback now fails closed without an executor and no VM/plan state mutation; strategy-specific recovery, cutover confirmation, and real-host safeguards remain incomplete | M4-01, M4-09, M4-10 |
 
 ## Validation execution lifecycle evidence
 

@@ -495,17 +495,16 @@ describe('HyperVMigrationService', () => {
   // -------------------------------------------------------------------------
 
   describe('rollbackPlan()', () => {
-    it('sets status to rolled-back, saves, and returns the updated plan', async () => {
+    it('fails closed without claiming rollback succeeded', async () => {
       const plan = makePlan({ status: 'in-progress' as any });
-      const updatedPlan = { ...plan, status: 'rolled-back' as any };
       mockRepo.findOne.mockResolvedValue(plan);
-      mockRepo.save.mockResolvedValue(updatedPlan);
 
-      const result = await service.rollbackPlan('plan-1');
+      await expect(service.rollbackPlan('plan-1')).rejects.toThrow(
+        'Rollback execution is not implemented for Hyper-V plan plan-1; no VM or plan state was changed',
+      );
 
-      expect((plan as any).status).toBe('rolled-back');
-      expect(mockRepo.save).toHaveBeenCalledWith(plan);
-      expect(result).toBe(updatedPlan);
+      expect((plan as any).status).toBe('in-progress');
+      expect(mockRepo.save).not.toHaveBeenCalled();
     });
 
     it('throws NotFoundException when plan does not exist', async () => {

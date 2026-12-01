@@ -253,9 +253,10 @@ export class HyperVMigrationService {
   }
 
   async rollbackPlan(planId: string): Promise<HyperVMigrationPlanEntity> {
-    const plan = await this.findOne(planId);
-    plan.status = 'rolled-back';
-    return this.planRepo.save(plan);
+    await this.findOne(planId);
+    throw new ConflictException(
+      `Rollback execution is not implemented for Hyper-V plan ${planId}; no VM or plan state was changed`,
+    );
   }
 
   async findAll(migrationProjectId: string): Promise<HyperVMigrationPlanEntity[]> {
