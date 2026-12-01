@@ -41,6 +41,10 @@ export class HyperVMigrationPlanEntity {
   @Column({ type: 'jsonb', default: '[]' })
   networkMapping!: NetworkMapping[];
 
+  /** Sanitized inventory evidence captured when the plan was created. */
+  @Column({ type: 'jsonb', nullable: true })
+  inventorySnapshot!: Record<string, unknown> | null;
+
   @Column({ type: 'jsonb', default: '[]' })
   validationChecks!: string[];
 

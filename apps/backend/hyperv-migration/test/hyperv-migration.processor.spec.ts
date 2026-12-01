@@ -16,6 +16,7 @@ const makePlan = (overrides: Partial<HyperVMigrationPlanEntity> = {}): HyperVMig
     estimatedDurationMinutes: 30,
     storageMapping: [],
     networkMapping: [],
+    inventorySnapshot: null,
     validationChecks: [],
     rollbackPlan: [],
     status: 'in-progress',

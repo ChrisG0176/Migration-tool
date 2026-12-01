@@ -37,7 +37,7 @@ export class HyperVMigrationService {
   ) {}
 
   async createPlan(dto: CreateHyperVPlanDto): Promise<HyperVMigrationPlanEntity> {
-    await this.validateInventoryReferences(dto);
+    const inventorySnapshot = await this.validateInventoryReferences(dto);
     const plan = this.planRepo.create({
       migrationProjectId: dto.migrationProjectId,
       sourceHostId: dto.sourceHostId,
@@ -49,6 +49,7 @@ export class HyperVMigrationService {
       estimatedDurationMinutes: dto.estimatedDurationMinutes ?? 0,
       storageMapping: dto.storageMapping ?? [],
       networkMapping: dto.networkMapping ?? [],
+      inventorySnapshot,
       validationChecks: this.buildDefaultValidationChecks(dto.method),
       rollbackPlan: [],
       status: 'pending',
@@ -61,12 +62,12 @@ export class HyperVMigrationService {
   }
 
   /** Resolve all inventory references before a plan is persisted. */
-  private async validateInventoryReferences(dto: CreateHyperVPlanDto): Promise<void> {
+  private async validateInventoryReferences(dto: CreateHyperVPlanDto): Promise<Record<string, unknown> | null> {
     if (dto.method === 'export-import' && !dto.transferPath?.trim()) {
       throw new BadRequestException('Export/import plans require an operator-provisioned transfer path');
     }
     // Isolated unit tests can exercise persistence without a migration-center process.
-    if (!this.inventoryClient) return;
+    if (!this.inventoryClient) return null;
     try {
       if (dto.sourceHostId === dto.targetHostId) throw new BadRequestException('The source and target Hyper-V hosts must be different');
       if (new Set(dto.vmIds).size !== dto.vmIds.length) throw new BadRequestException('A migration plan cannot contain duplicate VM references');
@@ -98,6 +99,7 @@ export class HyperVMigrationService {
       const invalidStorage = (dto.storageMapping ?? []).find((mapping) =>
         !sourceStorage.has(mapping.sourceStoragePool) || !targetStorage.has(mapping.targetStoragePool));
       if (invalidStorage) throw new BadRequestException('A storage mapping references a pool absent from the inventory snapshots');
+      return { capturedAt: new Date().toISOString(), sourceHost, targetHost, vms: vmSnapshots };
     } catch (error: unknown) {
       if (error instanceof BadRequestException) throw error;
       throw new BadRequestException('The migration plan references an unknown or unavailable Hyper-V host or VM');

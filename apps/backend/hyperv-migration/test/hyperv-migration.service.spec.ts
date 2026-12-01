@@ -28,6 +28,7 @@ function makePlan(overrides: Partial<HyperVMigrationPlanEntity> = {}): HyperVMig
     estimatedDurationMinutes: 60,
     storageMapping: [],
     networkMapping: [],
+    inventorySnapshot: null,
     scheduledStart: undefined,
     createdAt: new Date('2024-01-01'),
     updatedAt: new Date('2024-01-01'),
@@ -121,6 +122,26 @@ describe('HyperVMigrationService', () => {
     const guarded = new HyperVMigrationService(mockRepo as never, mockQueue as never, undefined, undefined, client);
     await expect(guarded.createPlan(BASE_DTO)).rejects.toThrow('Every selected VM');
     expect(mockRepo.create).not.toHaveBeenCalled();
+  });
+
+  it('persists sanitized inventory evidence when references validate', async () => {
+    const sourceHost = { capturedAt: '2026-12-01T00:00:00.000Z', host: { id: 'host-src', storagePools: [] }, switches: [] };
+    const targetHost = { capturedAt: '2026-12-01T00:00:01.000Z', host: { id: 'host-tgt', storagePools: [] }, switches: [] };
+    const vm1 = { capturedAt: '2026-12-01T00:00:02.000Z', host: { id: 'host-src' }, vm: { id: 'vm-1', hostId: 'host-src', presence: 'present' } };
+    const vm2 = { capturedAt: '2026-12-01T00:00:03.000Z', host: { id: 'host-src' }, vm: { id: 'vm-2', hostId: 'host-src', presence: 'present' } };
+    const client = { get: jest.fn()
+      .mockResolvedValueOnce(sourceHost).mockResolvedValueOnce(targetHost)
+      .mockResolvedValueOnce(vm1).mockResolvedValueOnce(vm2) } as unknown as InternalServiceClient;
+    const guarded = new HyperVMigrationService(mockRepo as never, mockQueue as never, undefined, undefined, client);
+    const saved = makePlan();
+    mockRepo.create.mockImplementation((value: unknown) => value);
+    mockRepo.save.mockResolvedValue(saved);
+
+    await guarded.createPlan(BASE_DTO);
+
+    expect(mockRepo.create).toHaveBeenCalledWith(expect.objectContaining({
+      inventorySnapshot: expect.objectContaining({ sourceHost, targetHost, vms: [vm1, vm2] }),
+    }));
   });
 
   // -------------------------------------------------------------------------
