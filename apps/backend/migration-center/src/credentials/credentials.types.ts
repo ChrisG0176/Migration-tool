@@ -39,6 +39,13 @@ export interface CredentialMetadata {
   lastUsedAt: Date | null;
 }
 
+/** Non-secret result of an administrator-triggered master-key rotation. */
+export interface CredentialRotationResult {
+  activeKeyVersion: string;
+  inspected: number;
+  rotated: number;
+}
+
 /** Decrypted credential, only for the internal resolve route and in-process workers. */
 export interface ResolvedCredential {
   id: string;

@@ -15,6 +15,7 @@ import { InternalAuditEventsController } from '../src/audit/internal-audit-event
 
 const EXPECTED_ROLES: Record<string, string[]> = {
   create: ['admin'],
+  rotateMasterKey: ['admin'],
   remove: ['admin'],
   list: ['admin', 'engineer'],
   get: ['admin', 'engineer'],

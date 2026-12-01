@@ -26,6 +26,7 @@ import {
   CREDENTIAL_VAULT,
   CredentialResolutionError,
   type CredentialMetadata,
+  type CredentialRotationResult,
   type CredentialReferenceChecker,
   type ResolveContext,
   type ResolvedCredential,
@@ -208,6 +209,41 @@ export class CredentialsService {
     const row = await this.repo.findOne({ select: METADATA_SELECT, where: { id } });
     if (!row) throw new NotFoundException(`Credential ${id} not found`);
     return toCredentialMetadata(row);
+  }
+
+  /**
+   * Re-encrypts every stored credential that is not under the active master key.
+   * The database update is transactional; plaintext exists only in the vault call
+   * and is wiped by CredentialVault.reEncrypt before the row is updated.
+   */
+  async rotateMasterKey(user: AuditJwtLike, correlationId?: string): Promise<CredentialRotationResult> {
+    const actor = auditActorFromJwt(user);
+    const rows = await this.repo.find();
+    const candidates = rows.filter((row) => this.vault.needsReEncryption(row.ciphertext));
+    const rotated = await this.repo.manager.transaction(async (manager) => {
+      let count = 0;
+      for (const row of candidates) {
+        const encrypted = this.vault.reEncrypt(row.ciphertext, credentialAad(row.id, row.kind));
+        await manager.update(ManagedCredentialEntity, { id: row.id }, {
+          ciphertext: serializeEncryptedSecret(encrypted),
+          keyVersion: encrypted.keyVersion,
+        });
+        count += 1;
+      }
+      return count;
+    });
+
+    const result = { activeKeyVersion: this.vault.activeKeyVersion, inspected: rows.length, rotated };
+    await this.audit.record({
+      actor,
+      action: 'credential.master-key.rotate',
+      target: { type: 'credential-store' },
+      outcome: 'success',
+      correlationId,
+      details: result,
+    });
+    this.logger.log(`Credential master-key rotation completed (inspected=${result.inspected}, rotated=${result.rotated}, activeKeyVersion=${result.activeKeyVersion})`);
+    return result;
   }
 
   async remove(id: string, user: AuditJwtLike, correlationId?: string): Promise<void> {

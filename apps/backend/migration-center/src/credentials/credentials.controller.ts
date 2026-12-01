@@ -15,7 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
 import { CredentialsService } from './credentials.service';
 import { CreateCredentialDto } from './dto/create-credential.dto';
-import type { CredentialMetadata } from './credentials.types';
+import type { CredentialMetadata, CredentialRotationResult } from './credentials.types';
 
 /**
  * Public credential API (`/migration-center/credentials`, ADR-004).
@@ -36,6 +36,17 @@ export class CredentialsController {
     @Headers('x-request-id') requestId?: string,
   ): Promise<CredentialMetadata> {
     return this.service.create(dto, user, requestId);
+  }
+
+  @Post('rotate-master-key')
+  @Roles('admin')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Re-encrypt credentials under the active master-key version; returns counts only' })
+  rotateMasterKey(
+    @CurrentUser() user: JwtPayload,
+    @Headers('x-request-id') requestId?: string,
+  ): Promise<CredentialRotationResult> {
+    return this.service.rotateMasterKey(user, requestId);
   }
 
   @Get()
