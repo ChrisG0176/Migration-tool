@@ -1,4 +1,5 @@
 import type { HyperVMigrationMethod, NetworkMapping, StorageMapping } from '@pwt-ms/types';
+import { assessHyperVVmDisks } from '@pwt-ms/assessment-rules';
 
 export type PreflightResult = 'pass' | 'fail' | 'unknown';
 
@@ -45,7 +46,7 @@ export interface InventoryVmSnapshot {
     presence: string;
     memoryAssignedGb: number | null;
     memoryStartupGb: number | null;
-    disks: Array<{ virtualSizeGb: number | null; path?: string | null }>;
+    disks: Array<{ virtualSizeGb: number | null; path?: string | null; format?: 'VHD' | 'VHDX' | 'VHDSet' | 'Unknown'; vhdType?: 'Fixed' | 'Dynamic' | 'Differencing' | 'Unknown'; isPassThrough?: boolean; parentPath?: string | null }>;
     nics: Array<{ switchName: string | null }>;
   };
 }
@@ -111,6 +112,20 @@ export function evaluateHyperVPreflight(input: PreflightInput, now = new Date())
   checks.push(mappedNetworks.every((name) => targetSwitches.has(name))
     ? check('network-mapping', 'pass', 'Every mapped target switch is present in the target snapshot', { mappedNetworks })
     : check('network-mapping', 'fail', 'A mapped target switch is absent from the target snapshot', { mappedNetworks, availableSwitches: [...targetSwitches], sourceSwitches: [...sourceSwitches] }));
+
+  const diskFindings = assessHyperVVmDisks(presentVms.flatMap((item) => item.vm.disks.map((disk) => ({
+    controllerType: 'SCSI' as const, controllerNumber: 0, controllerLocation: 0,
+    path: disk.path ?? null, isPassThrough: disk.isPassThrough ?? false,
+    format: disk.format ?? 'Unknown', vhdType: disk.vhdType ?? 'Unknown',
+    virtualSizeGb: disk.virtualSizeGb, fileSizeGb: null, parentPath: disk.parentPath ?? null,
+  }))));
+  const diskFailure = diskFindings.find((item) => item.result === 'fail');
+  const diskUnknown = diskFindings.find((item) => item.result === 'unknown');
+  checks.push(diskFailure
+    ? check('disk-format', 'fail', `${diskFailure.title}: ${diskFailure.explanation}`, { findings: diskFindings })
+    : diskUnknown
+      ? check('disk-format', 'unknown', `${diskUnknown.title}: ${diskUnknown.explanation}`, { findings: diskFindings })
+      : check('disk-format', 'pass', 'All planned VM disks use formats supported by the initial V2V assessment', { diskCount: presentVms.reduce((count, item) => count + item.vm.disks.length, 0) }));
 
   checks.push(input.capabilityProbeRegistered
     ? check('host-capability-probe', 'unknown', 'A capability probe is registered but has not produced live evidence', { method: plan.method })

@@ -24,4 +24,10 @@ describe('evaluateHyperVPreflight', () => {
     expect(report.result).toBe('fail');
     expect(report.checks.find((item) => item.id === 'source-vms-present')?.result).toBe('fail');
   });
+
+  it('blocks unsupported disk formats in the preflight report', () => {
+    const report = evaluateHyperVPreflight({ plan, sourceHost, targetHost, vms: [{ ...vm, vm: { ...vm.vm, disks: [{ ...vm.vm.disks[0], format: 'VHDSet' as const }] } }] });
+    expect(report.result).toBe('fail');
+    expect(report.checks.find((item) => item.id === 'disk-format')).toMatchObject({ result: 'fail' });
+  });
 });

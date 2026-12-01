@@ -26,6 +26,7 @@
     "bull": "^4.16.0",
     "socket.io": "^4.7.0",
     "@pwt-ms/types": "*",
+    "@pwt-ms/assessment-rules": "*",
     "typeorm": "^0.3.20",
     "pg": "^8.11.0",
     "class-validator": "^0.14.0",
