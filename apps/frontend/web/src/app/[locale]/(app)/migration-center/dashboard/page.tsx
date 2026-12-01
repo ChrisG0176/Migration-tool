@@ -43,7 +43,7 @@ export default function MigrationCenterDashboard() {
 
   const summaryQuery = useQuery<DashboardSummary>({
     queryKey: ['migration-center', 'dashboard'],
-    queryFn: () => api.get('/migration-center/projects/dashboard/summary'),
+    queryFn: () => api.get('/migration-center/migration-projects/dashboard'),
     refetchInterval: 30_000,
   });
 

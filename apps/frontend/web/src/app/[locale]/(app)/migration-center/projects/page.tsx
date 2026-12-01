@@ -49,11 +49,11 @@ export default function MigrationProjectsPage() {
 
   const projectsQuery = useQuery<MigrationProject[]>({
     queryKey: ['migration-center', 'projects'],
-    queryFn: () => api.get('/migration-center/projects'),
+    queryFn: () => api.get('/migration-center/migration-projects'),
   });
 
   const createMutation = useMutation({
-    mutationFn: (dto: CreateProjectDto) => api.post('/migration-center/projects', dto),
+    mutationFn: (dto: CreateProjectDto) => api.post('/migration-center/migration-projects', dto),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['migration-center', 'projects'] });
       setShowForm(false);

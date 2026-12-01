@@ -54,7 +54,7 @@ export default function MigrationMonitoringPage() {
 
   const projectsQuery = useQuery<MigrationProject[]>({
     queryKey: ['migration-center', 'projects'],
-    queryFn: () => api.get('/migration-center/projects'),
+    queryFn: () => api.get('/migration-center/migration-projects'),
   });
 
   const executionsQuery = useQuery<MigrationExecution[]>({

@@ -76,7 +76,7 @@ export default function MigrationWizardPage() {
 
   const projectsQuery = useQuery<MigrationProject[]>({
     queryKey: ['migration-center', 'projects'],
-    queryFn: () => api.get('/migration-center/projects'),
+    queryFn: () => api.get('/migration-center/migration-projects'),
   });
 
   const hyperVHostsQuery = useQuery<HyperVHost[]>({
@@ -93,7 +93,7 @@ export default function MigrationWizardPage() {
 
   const createProjectMutation = useMutation({
     mutationFn: () =>
-      api.post<MigrationProject>('/migration-center/projects', {
+      api.post<MigrationProject>('/migration-center/migration-projects', {
         name: state.projectName,
         scenario: state.scenario,
         sourceEnvironmentType: state.sourceType,

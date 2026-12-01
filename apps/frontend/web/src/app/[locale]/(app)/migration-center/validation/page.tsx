@@ -50,7 +50,7 @@ export default function MigrationValidationPage() {
 
   const projectsQuery = useQuery<MigrationProject[]>({
     queryKey: ['migration-center', 'projects'],
-    queryFn: () => api.get('/migration-center/projects'),
+    queryFn: () => api.get('/migration-center/migration-projects'),
   });
 
   const validationsQuery = useQuery<ValidationCheck[]>({

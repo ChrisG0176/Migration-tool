@@ -45,7 +45,7 @@ export default function MigrationReportsPage() {
 
   const projectsQuery = useQuery<MigrationProject[]>({
     queryKey: ['migration-center', 'projects'],
-    queryFn: () => api.get('/migration-center/projects'),
+    queryFn: () => api.get('/migration-center/migration-projects'),
   });
 
   const reportsQuery = useQuery<MigrationReport[]>({
