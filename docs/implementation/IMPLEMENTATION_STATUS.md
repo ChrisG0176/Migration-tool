@@ -28,7 +28,7 @@ Owner: Agent 1 (Lead Architect). Updated: 2026-12-01.
 | M1 Hyper-V discovery | **conditionally passed — fake-verified** (see §2b) | Lab verification against real Hyper-V hosts (M1-08) and the Docker-stack checks are still open |
 | M2 Physical discovery | **conditionally passed — fake-verified** (see §2c) | Lab verification against real Windows and Linux servers (M2-07), A9 security review and Postgres/Redis checks still open |
 | M3 Assessment | **in progress — source/target assessment path verified in unit tests** | M3-02 target capability/lab evidence and M3-03 real migration-center integration remain |
-| M4 Engine + V2V | **in progress — approval-gated execution, recovery resume, and authenticated progress relay implemented** | Real V2V execution backend, lab evidence, and multi-container WebSocket verification remain |
+| M4 Engine + V2V | **in progress — approval-gated execution, engine-backed validation completion, recovery resume, and authenticated progress relay implemented** | Real V2V execution backend, lab evidence, and multi-container WebSocket verification remain |
 | M5 P2V | blocked (ADR-008) | – |
 | M6 Validation & recovery | **in progress — plan-bound validation lifecycle and fail-closed execution evidence implemented** | Fake/in-memory lifecycle tests and builds pass; real probes, deployed HMAC/DB runtime, and migration-lab recovery remain |
 | M7 Frontend | **in progress — contract-aligned project, monitoring, dashboard, and validation lifecycle views** | Web type-check, 105 Vitest tests, and Next production build pass; execution controls and live runtime verification remain dependent on supported executor endpoints |

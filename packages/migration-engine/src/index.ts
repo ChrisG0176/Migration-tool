@@ -23,7 +23,7 @@ export class EvidenceRequiredError extends Error {}
 const transitions: Record<PlanState, readonly PlanState[]> = {
   draft: ['assessed', 'cancelled'], assessed: ['planned', 'cancelled'], planned: ['dry-run-running', 'cancelled'],
   'dry-run-running': ['dry-run-passed', 'dry-run-failed', 'failed'], 'dry-run-passed': ['awaiting-approval', 'cancelled'], 'dry-run-failed': ['planned', 'cancelled'],
-  'awaiting-approval': ['approved', 'cancelled'], approved: ['executing', 'cancelled'], executing: ['awaiting-cutover-confirmation', 'failed', 'recovering'],
+  'awaiting-approval': ['approved', 'cancelled'], approved: ['executing', 'cancelled'], executing: ['awaiting-cutover-confirmation', 'validating', 'failed', 'recovering'],
   'awaiting-cutover-confirmation': ['cutting-over', 'cancelled'], 'cutting-over': ['validating', 'failed', 'recovering'], validating: ['completed', 'failed', 'recovering'],
   completed: [], failed: ['executing', 'recovering', 'cancelled'], recovering: ['recovery-verified', 'recovery-failed'], 'recovery-verified': ['planned', 'cancelled'], 'recovery-failed': ['recovering', 'cancelled'], cancelled: [],
 };

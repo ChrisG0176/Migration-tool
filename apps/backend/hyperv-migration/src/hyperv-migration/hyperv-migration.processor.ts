@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bull';
 import { MetricsService } from '@pwt-ms/metrics';
+import { MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.entity';
 import { MigrationStepEntity } from './entities/migration-step.entity';
@@ -22,6 +23,7 @@ export interface ExecutePlanJobData {
 @Processor('hyperv-migration')
 export class HyperVMigrationProcessor {
   private readonly logger = new Logger(HyperVMigrationProcessor.name);
+  private readonly engine = new MigrationEngine();
 
   constructor(
     @InjectRepository(HyperVMigrationPlanEntity)
@@ -60,12 +62,20 @@ export class HyperVMigrationProcessor {
       await this.publishProgress(plan, 'migration', 'succeeded', 75);
       await job.progress(75);
 
+      if (plan.engineState) plan.engineState = this.engineTransition(plan, 'validating');
       await this.publishProgress(plan, 'post-validation', 'running', 75);
-      await this.stepPostValidate(plan, executionId);
+      const postValidation = await this.stepPostValidate(plan, executionId);
       await this.publishProgress(plan, 'post-validation', 'succeeded', 100);
       await job.progress(100);
 
       plan.status = 'completed';
+      if (plan.engineState) plan.engineState = this.engineTransition(plan, 'completed', [{
+        id: `post-validation:${executionId}`,
+        probe: 'plan-post-validation',
+        result: 'pass',
+        observedAt: new Date(),
+        details: { executionId, status: postValidation.status },
+      }]);
       await this.planRepo.save(plan);
       await this.markStep(planId, 'succeeded', 1, execution?.checkpoint ? { ...execution.checkpoint, completed: true } : { completed: true }, null, {
         ...(execution?.evidence ?? {}),
@@ -102,6 +112,21 @@ export class HyperVMigrationProcessor {
   private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string, details: Record<string, unknown>): Promise<void> {
     if (!this.eventRepo) return;
     await this.eventRepo.save({ planId, fromState, toState, eventType, actorId: null, details });
+  }
+
+  private engineTransition(
+    plan: HyperVMigrationPlanEntity,
+    state: 'validating' | 'completed',
+    validationEvidence: Array<{ id: string; probe: string; result: 'pass'; observedAt: Date; details: Record<string, unknown> }> = [],
+  ): PlanState {
+    return this.engine.transition({
+      id: plan.id,
+      state: plan.engineState as PlanState,
+      planHash: 'worker-execution',
+      approval: null,
+      steps: [],
+      validationEvidence,
+    }, state).state;
   }
 
   private async publishProgress(
@@ -235,7 +260,7 @@ export class HyperVMigrationProcessor {
     return this.executionAdapter.execute(plan, checkpoint);
   }
 
-  private async stepPostValidate(plan: HyperVMigrationPlanEntity, executionId: string): Promise<void> {
+  private async stepPostValidate(plan: HyperVMigrationPlanEntity, executionId: string): Promise<{ status: 'passed' }> {
     if (plan.method !== 'export-import') throw new Error(`Hyper-V post-migration validation is not implemented for '${plan.method}'.`);
     if (!this.executionAdapter) throw new Error('Hyper-V export/import execution adapter is not configured');
     await this.executionAdapter.validate(plan);
@@ -251,5 +276,6 @@ export class HyperVMigrationProcessor {
       throw new Error('post-migration validation infrastructure error');
     }
     if (result.status !== 'passed') throw new Error(`post-migration validation ${result.failureKind ?? 'validation'} failure`);
+    return { status: 'passed' };
   }
 }

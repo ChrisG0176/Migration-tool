@@ -12,6 +12,7 @@ describe('MigrationEngine', () => {
   it('enforces the ADR-005 transition table', () => {
     expect(() => assertTransition('draft', 'executing')).toThrow(InvalidTransitionError);
     expect(engine.transition(plan(), 'assessed').state).toBe('assessed');
+    expect(engine.transition({ ...plan(), state: 'executing' }, 'validating').state).toBe('validating');
   });
   it('requires an admin approval whose hash matches the plan', () => {
     const awaiting = plan({ state: 'awaiting-approval' });

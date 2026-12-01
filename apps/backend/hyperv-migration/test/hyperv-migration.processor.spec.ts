@@ -96,7 +96,7 @@ describe('HyperVMigrationProcessor', () => {
       mockRepo.findOne.mockResolvedValue(plan);
       mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
       jest.spyOn(processor as any, 'stepExecuteMigration').mockResolvedValue({ evidence: { importedVmIds: ['vm-1'] }, checkpoint: { phase: 'imported', vmId: 'vm-1', completedVmIds: ['vm-1'] } });
-      jest.spyOn(processor as any, 'stepPostValidate').mockResolvedValue(undefined);
+      jest.spyOn(processor as any, 'stepPostValidate').mockResolvedValue({ status: 'passed' });
       const job = makeJob({ planId: 'plan-1' });
 
       await processor.handleExecute(job as any);
@@ -108,6 +108,19 @@ describe('HyperVMigrationProcessor', () => {
       expect(plan.status).toBe('completed');
       expect(mockStepRepo.save).toHaveBeenCalledWith(expect.objectContaining({ evidence: expect.objectContaining({ importedVmIds: ['vm-1'], inventorySnapshotFingerprint: TEST_SNAPSHOT.fingerprint }) }));
       expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('hyperv-migration', 'completed', expect.any(Number));
+    });
+
+    it('advances the shared engine through validating before completing', async () => {
+      const plan = makePlan({ engineState: 'executing' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      jest.spyOn(processor as any, 'stepExecuteMigration').mockResolvedValue({ evidence: { importedVmIds: ['vm-1'] } });
+      jest.spyOn(processor as any, 'stepPostValidate').mockResolvedValue({ status: 'passed' });
+
+      await processor.handleExecute(makeJob({ planId: 'plan-1' }) as any);
+
+      expect(plan.engineState).toBe('completed');
+      expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ engineState: 'completed', status: 'completed' }));
     });
 
     it('throws without saving when plan is not found', async () => {
