@@ -27,6 +27,13 @@ function inventorySnapshot(h: ReturnType<typeof makeHarness>) {
 }
 
 describe('HyperVInventoryService — host registration', () => {
+  it.each(['169.254.169.254', '0.0.0.0', 'localhost'])('rejects unsafe target %s before credential resolution or persistence', async (address) => {
+    const h = makeHarness();
+    await expect(h.register(address)).rejects.toBeInstanceOf(BadRequestException);
+    expect(h.credentials.get).not.toHaveBeenCalled();
+    expect(h.db.rows('hosts')).toHaveLength(0);
+  });
+
   it('registers with defaults https/5986/verifyCert=true, status unknown, no discoveredAt; audited', async () => {
     const h = makeHarness();
     const host = await h.register();
