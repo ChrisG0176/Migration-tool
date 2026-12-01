@@ -11,6 +11,7 @@ import { PHYSICAL_ADAPTER_FACTORY, PHYSICAL_DISCOVERY_QUEUE, defaultPhysicalAdap
 import { StandaloneServerEntity } from './entities/standalone-server.entity';
 import { StandaloneDiscoveryRunEntity } from './entities/standalone-discovery-run.entity';
 import { CredentialsModule } from '../credentials/credentials.module';
+import { PhysicalQueueHealthRegistration } from '../queue-health-registration';
 
 /**
  * Physical servers: registration, discovery runs and inventory (M2-05). AuditService comes from the
@@ -30,6 +31,7 @@ import { CredentialsModule } from '../credentials/credentials.module';
     PhysicalDiscoveryProcessor,
     PhysicalResyncScheduler,
     StandaloneServerCredentialReferenceChecker,
+    PhysicalQueueHealthRegistration,
   ],
   exports: [StandaloneInventoryService],
 })

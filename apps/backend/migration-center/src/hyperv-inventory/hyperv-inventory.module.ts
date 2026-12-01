@@ -17,6 +17,7 @@ import { HyperVVmDiskEntity } from './entities/hyperv-vm-disk.entity';
 import { HyperVVmNicEntity } from './entities/hyperv-vm-nic.entity';
 import { HyperVDiscoveryRunEntity } from './entities/hyperv-discovery-run.entity';
 import { CredentialsModule } from '../credentials/credentials.module';
+import { HyperVQueueHealthRegistration } from '../queue-health-registration';
 
 /** Production adapter; tests inject one built with a fake WinRM client factory. */
 const hypervAdapterProvider = { provide: HYPERV_ADAPTER, useFactory: (): HyperVAdapter => new HyperVAdapter() };
@@ -38,6 +39,7 @@ const hypervAdapterProvider = { provide: HYPERV_ADAPTER, useFactory: (): HyperVA
     HyperVDiscoveryProcessor,
     HyperVResyncScheduler,
     HyperVHostCredentialReferenceChecker,
+    HyperVQueueHealthRegistration,
   ],
   exports: [HyperVInventoryService],
 })

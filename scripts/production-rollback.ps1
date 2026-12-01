@@ -1,0 +1,47 @@
+[CmdletBinding(SupportsShouldProcess)]
+param(
+  [Parameter(Mandatory = $true)][string]$ReleaseReference,
+  [Parameter(Mandatory = $true)][switch]$ConfirmRollback,
+  [string]$EnvFile = '.env.production',
+  [string]$ComposeFile = 'docker-compose.prod.yml',
+  [string]$ProjectName = 'prowintech-migration-suite-prod',
+  [string]$AuditDirectory = 'artifacts/production-deployments'
+)
+
+$ErrorActionPreference = 'Stop'
+if (-not $ConfirmRollback) { throw 'Rollback changes running services. Re-run with -ConfirmRollback after an authorised rollback decision.' }
+if ($ReleaseReference -eq 'latest' -or $ReleaseReference -notmatch '^[A-Za-z0-9._-]+$') { throw 'ReleaseReference must be an explicit immutable release tag from the digest manifest, not latest or a malformed value.' }
+
+$root = Split-Path -Parent $PSScriptRoot
+$envPath = [IO.Path]::GetFullPath((Join-Path $root $EnvFile))
+$composePath = [IO.Path]::GetFullPath((Join-Path $root $ComposeFile))
+$auditPath = [IO.Path]::GetFullPath((Join-Path $root $AuditDirectory))
+if (-not (Test-Path -LiteralPath $envPath -PathType Leaf)) { throw "Environment file not found: $EnvFile" }
+if (-not (Test-Path -LiteralPath $composePath -PathType Leaf)) { throw "Compose file not found: $ComposeFile" }
+
+$lines = Get-Content -LiteralPath $envPath
+$updated = foreach ($line in $lines) {
+  if ($line -match '^\s*IMAGE_TAG=') { "IMAGE_TAG=$ReleaseReference" } else { $line }
+}
+$tempEnv = Join-Path ([IO.Path]::GetTempPath()) ("pwt-production-rollback-{0}.env" -f ([guid]::NewGuid().ToString('N')))
+try {
+  Set-Content -LiteralPath $tempEnv -Value $updated -Encoding utf8
+  $services = @('gateway','discovery','topology','migration','dns','ad-migration','vm-migration','cloud-migration','install-wizard','ai-runbook','troubleshoot','reports','auth','hyperv-migration','standalone-migration','validation','risk-analysis','dependency','planning','migration-center','web')
+  foreach ($service in $services) {
+    & docker manifest inspect "ghcr.io/prowintech/pwt-migration-$service`:$ReleaseReference" *> $null
+    if ($LASTEXITCODE -ne 0) { throw "The requested release image for $service was not found in the registry. No deployment was changed." }
+  }
+  & docker compose --project-name $ProjectName --env-file $tempEnv --file $composePath config --quiet 2>$null
+  if ($LASTEXITCODE -ne 0) { throw 'Rollback Compose configuration did not validate. No deployment was changed.' }
+  if ($PSCmdlet.ShouldProcess($ProjectName, "redeploy immutable release $ReleaseReference")) {
+    New-Item -ItemType Directory -Force -Path $auditPath | Out-Null
+    $audit = [ordered]@{ timestamp = (Get-Date).ToUniversalTime().ToString('o'); project = $ProjectName; releaseReference = $ReleaseReference; operator = $env:USERNAME; databaseSchemaDowngrade = $false }
+    $audit | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $auditPath ("rollback-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))) -Encoding utf8
+    & docker compose --project-name $ProjectName --env-file $tempEnv --file $composePath up -d --no-build
+    if ($LASTEXITCODE -ne 0) { throw 'Rollback deployment failed.' }
+    & docker compose --project-name $ProjectName --env-file $tempEnv --file $composePath ps
+    if ($LASTEXITCODE -ne 0) { throw 'Rollback health/status verification failed.' }
+    Write-Host 'Rollback completed. Database schemas were not downgraded and persistent data was not removed.'
+  }
+}
+finally { Remove-Item -LiteralPath $tempEnv -Force -ErrorAction SilentlyContinue }

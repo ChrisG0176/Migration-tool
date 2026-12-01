@@ -3,6 +3,7 @@ import { TerminusModule } from '@nestjs/terminus';
 import { HealthController } from './health.controller';
 import { RedisHealthIndicator } from './redis.health';
 import { HEALTH_MODULE_OPTIONS, HealthModuleOptions } from './health.options';
+import { QueueHealthRegistry } from './queue.health';
 
 const DEFAULT_OPTIONS: HealthModuleOptions = { database: true };
 
@@ -10,8 +11,8 @@ const DEFAULT_OPTIONS: HealthModuleOptions = { database: true };
 @Module({
   imports: [TerminusModule],
   controllers: [HealthController],
-  providers: [RedisHealthIndicator, { provide: HEALTH_MODULE_OPTIONS, useValue: DEFAULT_OPTIONS }],
-  exports: [RedisHealthIndicator],
+  providers: [RedisHealthIndicator, QueueHealthRegistry, { provide: HEALTH_MODULE_OPTIONS, useValue: DEFAULT_OPTIONS }],
+  exports: [RedisHealthIndicator, QueueHealthRegistry],
 })
 export class HealthModule {
   /**
@@ -27,10 +28,10 @@ export class HealthModule {
       imports: [TerminusModule],
       controllers: [HealthController],
       providers: [
-        RedisHealthIndicator,
+        RedisHealthIndicator, QueueHealthRegistry,
         { provide: HEALTH_MODULE_OPTIONS, useValue: { ...DEFAULT_OPTIONS, ...options } },
       ],
-      exports: [RedisHealthIndicator],
+      exports: [RedisHealthIndicator, QueueHealthRegistry],
     };
   }
 }

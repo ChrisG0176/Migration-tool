@@ -35,7 +35,7 @@ steps:
     commands:
       - npm ci
       - npx turbo build --filter=./packages/*
-      - npm test -- --runInBand
+      - npm test
     depends_on: [install-and-lockfile]
 
   - name: frontend-build

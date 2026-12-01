@@ -20,6 +20,12 @@ steps:
     commands:
       - trivy fs --scanners vuln,secret,misconfig --exit-code 1 --severity HIGH,CRITICAL .
 
+  - name: release-evidence-directory
+    image: alpine:3.22
+    commands:
+      - mkdir -p artifacts/security
+      - printf '%s\n' 'Container image scanning is executed after release images are built on the isolated Docker agent.' > artifacts/security/container-scan-policy.txt
+
 when:
   event: [push, pull_request, manual]
   branch: [main, develop]

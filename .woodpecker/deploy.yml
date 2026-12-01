@@ -12,12 +12,16 @@ steps:
       script:
         - test "${CI_COMMIT_BRANCH}" = "main"
         - test "${DEPLOY_STAGING:-false}" = "true"
+        - test -n "${RELEASE_REFERENCE}"
+        - test "${RELEASE_REFERENCE}" != "latest"
         - cd /opt/prowintech-migration-suite
-        - docker compose -f docker-compose.prod.yml pull
-        - docker compose -f docker-compose.prod.yml up -d --remove-orphans
+        - pwsh -NoLogo -NoProfile -File ./scripts/production-preflight.ps1 -NonDestructive
+        - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml pull
+        - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml up -d --remove-orphans
         - curl --fail --silent --show-error http://127.0.0.1/health
     environment:
       DEPLOY_STAGING: { from_secret: deploy_staging }
+      RELEASE_REFERENCE: { from_secret: staging_release_reference }
     when:
       event: manual
       branch: main
@@ -32,13 +36,19 @@ steps:
         - test "${CI_COMMIT_BRANCH}" = "main"
         - test "${DEPLOY_PRODUCTION:-false}" = "true"
         - test "${RELEASE_APPROVED:-false}" = "true"
+        - test "${RELEASE_REQUESTED:-false}" = "true"
+        - test -n "${RELEASE_REFERENCE}"
+        - test "${RELEASE_REFERENCE}" != "latest"
         - cd /opt/prowintech-migration-suite
-        - docker compose -f docker-compose.prod.yml pull
-        - docker compose -f docker-compose.prod.yml up -d --remove-orphans
+        - pwsh -NoLogo -NoProfile -File ./scripts/production-preflight.ps1 -NonDestructive
+        - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml pull
+        - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml up -d --remove-orphans
         - curl --fail --silent --show-error http://127.0.0.1/health
     environment:
       DEPLOY_PRODUCTION: { from_secret: deploy_production }
       RELEASE_APPROVED: { from_secret: release_approved }
+      RELEASE_REQUESTED: { from_secret: release_requested }
+      RELEASE_REFERENCE: { from_secret: production_release_reference }
     depends_on: [deploy-staging]
     when:
       event: manual

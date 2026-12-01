@@ -1,4 +1,4 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import { Controller, Get, Inject, Optional } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   HealthCheckService,
@@ -12,6 +12,7 @@ import { Public } from '@pwt-ms/auth-guard';
 import { SkipThrottle } from '@nestjs/throttler';
 import { RedisHealthIndicator } from './redis.health';
 import { HEALTH_MODULE_OPTIONS, HealthModuleOptions } from './health.options';
+import { QueueHealthRegistry } from './queue.health';
 
 // Flags a runaway leak, not routine GC pressure - these are deliberately
 // generous relative to the 512MB/1G container memory limits in
@@ -45,6 +46,7 @@ export class HealthController {
     private readonly disk: DiskHealthIndicator,
     private readonly redis: RedisHealthIndicator,
     @Inject(HEALTH_MODULE_OPTIONS) private readonly options: HealthModuleOptions,
+    @Optional() private readonly queues?: QueueHealthRegistry,
   ) {}
 
   // Liveness: is this process itself in good shape? Deliberately does not
@@ -74,6 +76,7 @@ export class HealthController {
     if (this.options.database !== false) {
       checks.unshift(() => this.db.pingCheck('database', { timeout: DB_PING_TIMEOUT_MS }));
     }
+    if (this.queues?.hasReaders()) checks.push(() => this.queues!.check('queues'));
     return this.health.check(checks);
   }
 }

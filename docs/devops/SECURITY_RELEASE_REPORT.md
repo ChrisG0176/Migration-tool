@@ -1,0 +1,16 @@
+# Security release report
+
+## Controls implemented
+
+- Dependency audit with `npm audit --audit-level=high`.
+- CycloneDX npm SBOM generation.
+- Gitleaks secret detection with redacted output.
+- Trivy filesystem, secret, and misconfiguration scanning.
+- Production Compose rejects missing image references and has no mutable application `latest` fallback.
+- Production preflight checks required secret names without printing values.
+- Production deployment requires protected secrets, an explicit request, and an approval value separate from ordinary builds.
+- Rollback requires an explicit immutable reference and never downgrades database schemas.
+
+## Findings and limitations
+
+The security pipeline is repository configuration; no live Woodpecker execution has been authenticated in this environment. Registry image scanning, digest publication, and release evidence retention therefore remain unverified. High/critical findings must be resolved or formally accepted by the release owner before production approval.

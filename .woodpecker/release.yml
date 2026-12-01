@@ -3,18 +3,45 @@ type: docker
 name: container-release
 
 steps:
-  - name: build-images
+  - name: publish-images
     image: docker:28.5.1-cli
+    volumes:
+      - name: docker-socket
+        path: /var/run/docker.sock
     commands:
       - test -n "${CI_COMMIT_SHA}"
-      - docker compose -f docker-compose.prod.yml build
-      - docker image ls --format '{{.Repository}}:{{.Tag}}'
+      - test -n "${IMAGE_TAG}"
+      - echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USERNAME" --password-stdin
+      - PUSH_IMAGES=true IMAGE_TAG="$IMAGE_TAG" sh scripts/build-release-images.sh
+    environment:
+      REGISTRY_USERNAME: { from_secret: registry_username }
+      REGISTRY_TOKEN: { from_secret: registry_token }
+      IMAGE_TAG: { from_secret: release_image_tag }
+
+  - name: container-scan
+    image: aquasec/trivy:0.68.1
+    depends_on: [publish-images]
+    volumes:
+      - name: docker-socket
+        path: /var/run/docker.sock
+    commands:
+      - test -n "${IMAGE_TAG}"
+      - for image in gateway discovery topology migration dns ad-migration vm-migration cloud-migration install-wizard ai-runbook troubleshoot reports auth hyperv-migration standalone-migration validation risk-analysis dependency planning migration-center web; do trivy image --exit-code 1 --severity HIGH,CRITICAL "ghcr.io/prowintech/pwt-migration-$image:${IMAGE_TAG}"; done
+    environment:
+      IMAGE_TAG: { from_secret: release_image_tag }
 
   - name: digest-manifest
     image: alpine:3.22
+    depends_on: [container-scan]
     commands:
-      - printf '%s\n' "commit=${CI_COMMIT_SHA}" "build=${CI_BUILD_NUMBER}" > release-manifest.txt
+      - test -s artifacts/release/image-manifest.txt
+      - printf '%s\n' "commit=${CI_COMMIT_SHA}" "build=${CI_BUILD_NUMBER}" >> artifacts/release/image-manifest.txt
 
 when:
   event: [tag, manual]
   branch: main
+
+volumes:
+  - name: docker-socket
+    host:
+      path: /var/run/docker.sock

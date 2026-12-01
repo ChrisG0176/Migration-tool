@@ -1,0 +1,37 @@
+#!/usr/bin/env sh
+set -eu
+
+: "${IMAGE_TAG:?IMAGE_TAG must be an immutable release tag}"
+case "$IMAGE_TAG" in latest|*\ *|*:* ) echo 'IMAGE_TAG must not be latest, contain spaces, or contain a second tag separator.' >&2; exit 1 ;; esac
+
+repo_prefix='ghcr.io/prowintech/pwt-migration'
+backend_services='gateway discovery topology migration dns ad-migration vm-migration cloud-migration install-wizard ai-runbook troubleshoot reports auth hyperv-migration standalone-migration validation risk-analysis dependency planning migration-center'
+
+for service in $backend_services; do
+  image="$repo_prefix-$service:$IMAGE_TAG"
+  echo "Building $repo_prefix-$service"
+  docker build --pull -f "apps/backend/$service/Dockerfile" -t "$image" .
+  if [ "${PUSH_IMAGES:-false}" = 'true' ]; then docker push "$image" >/dev/null; fi
+done
+
+web_image="$repo_prefix-web:$IMAGE_TAG"
+echo 'Building ghcr.io/prowintech/pwt-migration-web'
+docker build --pull -f apps/frontend/web/Dockerfile -t "$web_image" .
+if [ "${PUSH_IMAGES:-false}" = 'true' ]; then docker push "$web_image" >/dev/null; fi
+
+mkdir -p artifacts/release
+{
+  echo "commit=${CI_COMMIT_SHA:-local}"
+  echo "release=${IMAGE_TAG}"
+  for service in $backend_services web; do
+    image="$repo_prefix-$service:$IMAGE_TAG"
+    id=$(docker image inspect "$image" --format '{{.Id}}')
+    digest=$(docker image inspect "$image" --format '{{join .RepoDigests " "}}')
+    echo "image=$image id=$id repoDigests=${digest:-unpublished}"
+  done
+} > artifacts/release/image-manifest.txt
+
+if [ "${PUSH_IMAGES:-false}" != 'true' ]; then
+  echo 'Images were built locally only; PUSH_IMAGES=true is required for a publishable release.' >&2
+  exit 2
+fi
