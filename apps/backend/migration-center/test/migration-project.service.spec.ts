@@ -10,6 +10,8 @@ import { MigrationTaskEntity } from '../src/migration-project/entities/migration
 import { MigrationCheckpointEntity } from '../src/migration-project/entities/migration-checkpoint.entity';
 import { MigrationRollbackEntity } from '../src/migration-project/entities/migration-rollback.entity';
 import { ActivityLogEntity } from '../src/migration-project/entities/activity-log.entity';
+import { HyperVVMEntity } from '../src/hyperv-inventory/entities/hyperv-vm.entity';
+import { StandaloneServerEntity } from '../src/standalone-inventory/entities/standalone-server.entity';
 
 // ---------------------------------------------------------------------------
 // Shared repo factory
@@ -95,6 +97,8 @@ describe('MigrationProjectService', () => {
   let checkpointRepo: ReturnType<typeof makeRepo>;
   let rollbackRepo: ReturnType<typeof makeRepo>;
   let activityRepo: ReturnType<typeof makeRepo>;
+  let hypervVmRepo: ReturnType<typeof makeRepo>;
+  let physicalServerRepo: ReturnType<typeof makeRepo>;
 
   beforeEach(async () => {
     projectRepo = makeRepo();
@@ -103,6 +107,8 @@ describe('MigrationProjectService', () => {
     checkpointRepo = makeRepo();
     rollbackRepo = makeRepo();
     activityRepo = makeRepo();
+    hypervVmRepo = makeRepo();
+    physicalServerRepo = makeRepo();
 
     const manager = makeManager(new Map<unknown, ReturnType<typeof makeRepo>>([
       [MigrationProjectEntity, projectRepo],
@@ -111,6 +117,8 @@ describe('MigrationProjectService', () => {
       [MigrationCheckpointEntity, checkpointRepo],
       [MigrationRollbackEntity, rollbackRepo],
       [ActivityLogEntity, activityRepo],
+      [HyperVVMEntity, hypervVmRepo],
+      [StandaloneServerEntity, physicalServerRepo],
     ]));
     (projectRepo as unknown as { manager: unknown }).manager = manager;
 
@@ -123,6 +131,8 @@ describe('MigrationProjectService', () => {
         { provide: getRepositoryToken(MigrationCheckpointEntity), useValue: checkpointRepo },
         { provide: getRepositoryToken(MigrationRollbackEntity), useValue: rollbackRepo },
         { provide: getRepositoryToken(ActivityLogEntity), useValue: activityRepo },
+        { provide: getRepositoryToken(HyperVVMEntity), useValue: hypervVmRepo },
+        { provide: getRepositoryToken(StandaloneServerEntity), useValue: physicalServerRepo },
       ],
     }).compile();
 

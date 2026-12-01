@@ -8,12 +8,15 @@ import { MigrationTaskEntity } from './entities/migration-task.entity';
 import { MigrationCheckpointEntity } from './entities/migration-checkpoint.entity';
 import { MigrationRollbackEntity } from './entities/migration-rollback.entity';
 import { ActivityLogEntity } from './entities/activity-log.entity';
+import { HyperVVMEntity } from '../hyperv-inventory/entities/hyperv-vm.entity';
+import { StandaloneServerEntity } from '../standalone-inventory/entities/standalone-server.entity';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       MigrationProjectEntity, MigrationPhaseEntity, MigrationTaskEntity,
       MigrationCheckpointEntity, MigrationRollbackEntity, ActivityLogEntity,
+      HyperVVMEntity, StandaloneServerEntity,
     ]),
   ],
   controllers: [MigrationProjectController],

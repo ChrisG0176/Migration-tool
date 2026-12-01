@@ -1,13 +1,15 @@
 // ProWinTech Migration Suite — migration-center — migration project service
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Repository } from 'typeorm';
+import { EntityManager, In, IsNull, Not, Repository } from 'typeorm';
 import { MigrationProjectEntity } from './entities/migration-project.entity';
 import { MigrationPhaseEntity } from './entities/migration-phase.entity';
 import { MigrationTaskEntity } from './entities/migration-task.entity';
 import { MigrationCheckpointEntity } from './entities/migration-checkpoint.entity';
 import { MigrationRollbackEntity } from './entities/migration-rollback.entity';
 import { ActivityLogEntity } from './entities/activity-log.entity';
+import { HyperVVMEntity } from '../hyperv-inventory/entities/hyperv-vm.entity';
+import { StandaloneServerEntity } from '../standalone-inventory/entities/standalone-server.entity';
 import { CreateMigrationProjectDto } from './dto/create-migration-project.dto';
 import { UpdateProjectStatusDto } from './dto/update-project-status.dto';
 import { CreateCheckpointDto } from './dto/create-checkpoint.dto';
@@ -31,6 +33,8 @@ export class MigrationProjectService {
     @InjectRepository(MigrationCheckpointEntity) private readonly checkpointRepo: Repository<MigrationCheckpointEntity>,
     @InjectRepository(MigrationRollbackEntity) private readonly rollbackRepo: Repository<MigrationRollbackEntity>,
     @InjectRepository(ActivityLogEntity) private readonly activityRepo: Repository<ActivityLogEntity>,
+    @InjectRepository(HyperVVMEntity) private readonly hypervVmRepo: Repository<HyperVVMEntity>,
+    @InjectRepository(StandaloneServerEntity) private readonly physicalServerRepo: Repository<StandaloneServerEntity>,
   ) {}
 
   async create(dto: CreateMigrationProjectDto): Promise<MigrationProjectEntity> {
@@ -218,16 +222,29 @@ export class MigrationProjectService {
       take: 20,
     });
 
+    const projectIds = projects.map((project) => project.id);
+    const projectScope = projectIds.length ? { migrationProjectId: In(projectIds) } : { migrationProjectId: In(['__no_projects__']) };
+    const [totalHyperv, discoveredHyperv, totalPhysical, discoveredPhysical, pendingValidations, failedTasks, completedTasks, rollbacksTriggered] = await Promise.all([
+      this.hypervVmRepo.count({ where: projectScope }),
+      this.hypervVmRepo.count({ where: { ...projectScope, presence: 'present' } }),
+      this.physicalServerRepo.count({ where: projectScope }),
+      this.physicalServerRepo.count({ where: { ...projectScope, discoveredAt: Not(IsNull()) } }),
+      Promise.resolve(0),
+      this.taskRepo.count({ where: { ...projectScope, status: 'failed' } }),
+      this.taskRepo.count({ where: { ...projectScope, status: 'completed' } }),
+      this.rollbackRepo.count({ where: projectScope }),
+    ]);
+
     return {
       activeProjects: projects.filter((p) => ['executing', 'monitoring', 'discovery', 'planning'].includes(p.status)).length,
       completedProjects: projects.filter((p) => p.status === 'completed').length,
       failedProjects: projects.filter((p) => p.status === 'failed').length,
-      totalAssets: 0,
-      discoveredAssets: 0,
-      pendingValidations: 0,
-      failedTasks: 0,
-      completedTasks: 0,
-      rollbacksTriggered: 0,
+      totalAssets: totalHyperv + totalPhysical,
+      discoveredAssets: discoveredHyperv + discoveredPhysical,
+      pendingValidations,
+      failedTasks,
+      completedTasks,
+      rollbacksTriggered,
       avgRiskScore: projects.reduce((s, p) => s + (p.riskScore ?? 0), 0) / Math.max(projects.length, 1),
       estimatedTotalDowntimeMinutes: projects.reduce((s, p) => s + (p.estimatedDowntimeMinutes ?? 0), 0),
       recentActivity: recentActivity.map((a) => ({
