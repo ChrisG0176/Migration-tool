@@ -76,7 +76,6 @@ COPY --from=builder /workspace/packages/tracing/package.json ./node_modules/@pwt
 # Copy service dist
 COPY --from=builder /workspace/apps/backend/cloud-migration/dist ./dist
 
-RUN chown -R pwt-migration:pwt-migration /app
 USER pwt-migration
 
 EXPOSE 3107

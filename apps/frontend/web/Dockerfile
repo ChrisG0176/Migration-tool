@@ -49,7 +49,6 @@ COPY --from=builder /workspace/apps/frontend/web/.next/standalone ./
 COPY --from=builder /workspace/apps/frontend/web/.next/static ./apps/frontend/web/.next/static
 COPY --from=builder /workspace/apps/frontend/web/public ./apps/frontend/web/public
 
-RUN chown -R pwt-migration:pwt-migration /app
 USER pwt-migration
 
 EXPOSE 3000
