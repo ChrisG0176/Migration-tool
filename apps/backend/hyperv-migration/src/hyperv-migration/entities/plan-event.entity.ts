@@ -4,10 +4,10 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 
 export class PlanEventEntity {
   @PrimaryGeneratedColumn('uuid') id!: string;
   @Index() @Column() planId!: string;
-  @Column({ nullable: true }) fromState!: string | null;
+  @Column({ type: 'varchar', nullable: true }) fromState!: string | null;
   @Column() toState!: string;
   @Column() eventType!: string;
-  @Column({ nullable: true }) actorId!: string | null;
+  @Column({ type: 'varchar', nullable: true }) actorId!: string | null;
   @Column({ type: 'jsonb', default: '{}' }) details!: Record<string, unknown>;
   @CreateDateColumn() createdAt!: Date;
 }

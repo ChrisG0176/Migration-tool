@@ -35,6 +35,6 @@ export class AssessmentFindingEntity {
   @Column({ type: 'jsonb' })
   correctiveActions!: string[];
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   ref!: string | null;
 }
