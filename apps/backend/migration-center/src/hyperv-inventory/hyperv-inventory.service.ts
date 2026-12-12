@@ -480,7 +480,17 @@ export class HyperVInventoryService {
     if (q.hostId) await this.getHostEntity(q.hostId, tenantId);
     const where: FindOptionsWhere<HyperVVMEntity> = {};
     if (q.hostId) where.hostId = q.hostId;
-    if (q.migrationProjectId) where.migrationProjectId = q.migrationProjectId;
+    if (q.migrationProjectId) {
+      where.migrationProjectId = q.migrationProjectId;
+      // VMs inherit tenant ownership from their host. When filtering by project
+      // rather than host, constrain the child query to hosts visible to the
+      // caller; otherwise a project-key lookup could cross tenant boundaries.
+      if (tenantId) {
+        const hosts = await this.hostRepo.find({ where: { migrationProjectId: q.migrationProjectId, tenantId } });
+        if (hosts.length === 0) return [];
+        where.hostId = In(hosts.map((host) => host.id));
+      }
+    }
     const presence = q.presence ?? 'present';
     if (presence !== 'all') where.presence = presence;
     const rows = await this.vmRepo.find({ where, order: { vmName: 'ASC' } });
