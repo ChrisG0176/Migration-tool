@@ -9,7 +9,7 @@
 - Production Compose rejects missing image references and has no mutable application `latest` fallback.
 - Production preflight checks required secret names without printing values.
 - Production deployment requires protected secrets, an explicit request, and an approval value separate from ordinary builds.
-- Rollback requires an explicit immutable reference and never downgrades database schemas.
+- Release, deployment, preflight, and rollback gates require the 40-64 character Git commit SHA; database schemas are never downgraded automatically.
 
 ## Findings and limitations
 

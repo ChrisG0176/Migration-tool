@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if (-not $ConfirmRollback) { throw 'Rollback changes running services. Re-run with -ConfirmRollback after an authorised rollback decision.' }
-if ($ReleaseReference -eq 'latest' -or $ReleaseReference -notmatch '^[A-Za-z0-9._-]+$') { throw 'ReleaseReference must be an explicit immutable release tag from the digest manifest, not latest or a malformed value.' }
+if ($ReleaseReference -notmatch '^[0-9a-fA-F]{40,64}$') { throw 'ReleaseReference must be the 40-64 character Git commit SHA recorded in the release digest manifest.' }
 
 $root = Split-Path -Parent $PSScriptRoot
 $envPath = [IO.Path]::GetFullPath((Join-Path $root $EnvFile))

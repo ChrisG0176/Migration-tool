@@ -3,9 +3,9 @@
 Owner: Agent 9 (Security Engineer), with Agent 4 (operations) and Agent 1. Updated: 2026-12-12.
 Legend: ✅ done with evidence · 🟡 partial · ❌ missing
 
-## Runtime gate snapshot — 2026-12-01
+## Runtime gate snapshot — 2026-12-12
 
-The non-destructive `scripts/production-preflight.ps1 -NonDestructive` run failed with 21 findings. The required `.env.production` file and immutable release digest manifest (`artifacts/release/image-manifest.txt`) are absent, so no production Compose validation, registry verification, migration execution, or deployment was attempted. Docker is available; TLS reverse-proxy configuration, Prometheus/Grafana monitoring configuration, and backup automation are present. The missing environment values and published immutable images remain external release prerequisites.
+The latest non-destructive `scripts/production-preflight.ps1 -ImageTag <commit-sha> -NonDestructive` checks fail closed because `.env.production`, the release digest manifest (`artifacts/release/image-manifest.txt`), production environment values, and published application images are absent. No production Compose deployment was attempted. Docker is available; TLS reverse-proxy configuration, Prometheus/Grafana monitoring configuration, and backup automation are present. Release, deployment, preflight, and rollback now require a 40-64 character Git commit SHA. The missing environment values and published immutable images remain external release prerequisites.
 
 | # | Requirement | State | Evidence / gap | Backlog |
 |---|---|---|---|---|
