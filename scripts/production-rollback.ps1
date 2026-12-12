@@ -23,6 +23,11 @@ if (-not (Test-Path -LiteralPath $composePath -PathType Leaf)) { throw "Compose 
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Release digest manifest not found: $ReleaseManifest" }
 
 $manifest = Get-Content -Raw -LiteralPath $manifestPath
+$values = @{}
+foreach ($line in Get-Content -LiteralPath $envPath) {
+  if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { $values[$Matches[1]] = $Matches[2].Trim().Trim("'").Trim('"') }
+}
+if (-not $values.ContainsKey('IMAGE_REPOSITORY_PREFIX') -or $values.IMAGE_REPOSITORY_PREFIX -notmatch '^[A-Za-z0-9._/-]+$') { throw 'IMAGE_REPOSITORY_PREFIX is missing or invalid in the production environment.' }
 if ($manifest -notmatch ('release=' + [regex]::Escape($ReleaseReference))) { throw 'Release digest manifest does not match the requested rollback SHA.' }
 $services = @('gateway','discovery','topology','migration','dns','ad-migration','vm-migration','cloud-migration','install-wizard','ai-runbook','troubleshoot','reports','auth','hyperv-migration','standalone-migration','validation','risk-analysis','dependency','planning','migration-center','web')
 foreach ($service in $services) {
@@ -37,7 +42,7 @@ $tempEnv = Join-Path ([IO.Path]::GetTempPath()) ("pwt-production-rollback-{0}.en
 try {
   Set-Content -LiteralPath $tempEnv -Value $updated -Encoding utf8
   foreach ($service in $services) {
-    & docker manifest inspect "ghcr.io/prowintech/pwt-migration-$service`:$ReleaseReference" *> $null
+    & docker manifest inspect "$($values.IMAGE_REPOSITORY_PREFIX)-$service`:$ReleaseReference" *> $null
     if ($LASTEXITCODE -ne 0) { throw "The requested release image for $service was not found in the registry. No deployment was changed." }
   }
   & docker compose --project-name $ProjectName --env-file $tempEnv --file $composePath config --quiet 2>$null

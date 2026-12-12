@@ -39,7 +39,7 @@ $required = @(
   'PWT_MS_KEYCLOAK_ADMIN_USER', 'PWT_MS_KEYCLOAK_ADMIN_PASSWORD', 'PWT_MS_KEYCLOAK_HOSTNAME',
   'PWT_MS_KEYCLOAK_ISSUER', 'PWT_MS_KEYCLOAK_JWKS_URI', 'PWT_MS_INTERNAL_AUTH_SECRET',
   'PWT_MS_CORS_ORIGINS', 'PWT_MS_WEB_PUBLIC_URL', 'PWT_MS_GATEWAY_PUBLIC_URL',
-  'PWT_MS_KEYCLOAK_PUBLIC_URL', 'PWT_MS_GRAFANA_PASSWORD', 'IMAGE_TAG'
+  'PWT_MS_KEYCLOAK_PUBLIC_URL', 'PWT_MS_GRAFANA_PASSWORD', 'IMAGE_TAG', 'IMAGE_REPOSITORY_PREFIX'
 )
 foreach ($name in $required) {
   if (-not $values.ContainsKey($name) -or [string]::IsNullOrWhiteSpace($values[$name])) { Fail "Required setting is missing: $name" }
@@ -47,6 +47,10 @@ foreach ($name in $required) {
 }
 
 if ($values.ContainsKey('IMAGE_TAG') -and $values.IMAGE_TAG -notmatch '^[0-9a-fA-F]{40,64}$') { Fail 'IMAGE_TAG must be the 40-64 character Git commit SHA.' }
+if ($values.ContainsKey('IMAGE_REPOSITORY_PREFIX')) {
+  if ($values.IMAGE_REPOSITORY_PREFIX -match '(?i)^change_me_') { Fail 'IMAGE_REPOSITORY_PREFIX is still a placeholder.' }
+  elseif ($values.IMAGE_REPOSITORY_PREFIX -notmatch '^[A-Za-z0-9._/-]+$') { Fail 'IMAGE_REPOSITORY_PREFIX contains invalid characters.' }
+}
 foreach ($urlName in @('PWT_MS_WEB_PUBLIC_URL','PWT_MS_GATEWAY_PUBLIC_URL','PWT_MS_KEYCLOAK_PUBLIC_URL','PWT_MS_KEYCLOAK_ISSUER','PWT_MS_KEYCLOAK_JWKS_URI')) {
   if ($values.ContainsKey($urlName) -and $values[$urlName] -notmatch '^https://') { Fail "$urlName must use HTTPS for production." }
 }
@@ -66,7 +70,7 @@ $services = @('gateway','discovery','topology','migration','dns','ad-migration',
 if ($values.ContainsKey('IMAGE_TAG') -and -not [string]::IsNullOrWhiteSpace($values.IMAGE_TAG) -and $dockerAvailable) {
   $registryFailures = 0
   foreach ($service in $services) {
-    $image = "ghcr.io/prowintech/pwt-migration-$service`:$($values.IMAGE_TAG)"
+    $image = "$($values.IMAGE_REPOSITORY_PREFIX)-$service`:$($values.IMAGE_TAG)"
     & docker manifest inspect $image *> $null
     if ($LASTEXITCODE -ne 0) { $registryFailures++; Fail "Registry image is unavailable: $service" }
   }

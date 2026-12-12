@@ -2,12 +2,14 @@
 set -eu
 
 : "${IMAGE_TAG:?IMAGE_TAG must be the Git commit SHA for the release}"
+: "${IMAGE_REPOSITORY_PREFIX:?IMAGE_REPOSITORY_PREFIX must be the approved registry repository prefix}"
 if ! printf '%s' "$IMAGE_TAG" | grep -Eq '^[0-9a-fA-F]{40,64}$'; then
   echo 'IMAGE_TAG must be the 40-64 character Git commit SHA.' >&2
   exit 1
 fi
 
-repo_prefix='ghcr.io/prowintech/pwt-migration'
+case "$IMAGE_REPOSITORY_PREFIX" in *' '*|*/|*:) echo 'IMAGE_REPOSITORY_PREFIX must not contain spaces or end with a separator.' >&2; exit 1 ;; esac
+repo_prefix="$IMAGE_REPOSITORY_PREFIX"
 backend_services='gateway discovery topology migration dns ad-migration vm-migration cloud-migration install-wizard ai-runbook troubleshoot reports auth hyperv-migration standalone-migration validation risk-analysis dependency planning migration-center'
 
 for service in $backend_services; do
@@ -18,7 +20,7 @@ for service in $backend_services; do
 done
 
 web_image="$repo_prefix-web:$IMAGE_TAG"
-echo 'Building ghcr.io/prowintech/pwt-migration-web'
+echo "Building $repo_prefix-web"
 docker build --pull -f apps/frontend/web/Dockerfile -t "$web_image" .
 if [ "${PUSH_IMAGES:-false}" = 'true' ]; then docker push "$web_image" >/dev/null; fi
 

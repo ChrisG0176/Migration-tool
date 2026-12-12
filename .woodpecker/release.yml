@@ -10,9 +10,11 @@ steps:
         path: /var/run/docker.sock
     commands:
       - test -n "${CI_COMMIT_SHA}"
-      - echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USERNAME" --password-stdin
-      - PUSH_IMAGES=true IMAGE_TAG="$CI_COMMIT_SHA" sh scripts/build-release-images.sh
+      - echo "$REGISTRY_TOKEN" | docker login "$REGISTRY_HOST" --username "$REGISTRY_USERNAME" --password-stdin
+      - PUSH_IMAGES=true IMAGE_TAG="$CI_COMMIT_SHA" IMAGE_REPOSITORY_PREFIX="$IMAGE_REPOSITORY_PREFIX" sh scripts/build-release-images.sh
     environment:
+      REGISTRY_HOST: { from_secret: registry_host }
+      IMAGE_REPOSITORY_PREFIX: { from_secret: image_repository_prefix }
       REGISTRY_USERNAME: { from_secret: registry_username }
       REGISTRY_TOKEN: { from_secret: registry_token }
 
@@ -24,7 +26,10 @@ steps:
         path: /var/run/docker.sock
     commands:
       - test -n "${CI_COMMIT_SHA}"
-      - for image in gateway discovery topology migration dns ad-migration vm-migration cloud-migration install-wizard ai-runbook troubleshoot reports auth hyperv-migration standalone-migration validation risk-analysis dependency planning migration-center web; do trivy image --exit-code 1 --severity HIGH,CRITICAL "ghcr.io/prowintech/pwt-migration-$image:${CI_COMMIT_SHA}"; done
+      - test -n "${IMAGE_REPOSITORY_PREFIX}"
+      - for image in gateway discovery topology migration dns ad-migration vm-migration cloud-migration install-wizard ai-runbook troubleshoot reports auth hyperv-migration standalone-migration validation risk-analysis dependency planning migration-center web; do trivy image --exit-code 1 --severity HIGH,CRITICAL "${IMAGE_REPOSITORY_PREFIX}-$image:${CI_COMMIT_SHA}"; done
+    environment:
+      IMAGE_REPOSITORY_PREFIX: { from_secret: image_repository_prefix }
 
   - name: digest-manifest
     image: alpine:3.22
