@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-: "${IMAGE_TAG:?IMAGE_TAG must be an immutable release tag}"
+: "${IMAGE_TAG:?IMAGE_TAG must be the Git commit SHA for the release}"
 if ! printf '%s' "$IMAGE_TAG" | grep -Eq '^[0-9a-fA-F]{40,64}$'; then
   echo 'IMAGE_TAG must be the 40-64 character Git commit SHA.' >&2
   exit 1
