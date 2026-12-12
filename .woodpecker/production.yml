@@ -2,6 +2,11 @@ kind: pipeline
 type: docker
 name: production-deployment
 
+# Keep production SSH material off general build agents. Provision a separate
+# restricted agent with this label before enabling the deployment workflow.
+labels:
+  deployment: production
+
 # Production is deliberately a separate Woodpecker deployment workflow. The
 # project must enable deployment events, and an operator must create a
 # deployment targeting production after the release and approval controls have

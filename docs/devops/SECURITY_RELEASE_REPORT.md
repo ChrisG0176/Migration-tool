@@ -9,6 +9,7 @@
 - Production Compose rejects missing image references and has no mutable application `latest` fallback.
 - Production preflight checks required secret names without printing values.
 - Production deployment requires a separate Woodpecker `deployment` event targeting `production`, protected secrets, an explicit request, and an approval value separate from ordinary builds.
+- The production workflow requires the `deployment=production` agent label, keeping production SSH material off general build agents; the restricted agent remains to be provisioned and verified.
 - Release, deployment, preflight, and rollback gates require the 40-64 character Git commit SHA; database schemas are never downgraded automatically.
 - Release image publication fails closed if any pushed image has no registry `sha256` digest to record in the release manifest.
 
