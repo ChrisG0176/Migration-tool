@@ -11,6 +11,7 @@ import { PHYSICAL_ADAPTER_FACTORY, PHYSICAL_DISCOVERY_QUEUE, defaultPhysicalAdap
 import { StandaloneServerEntity } from './entities/standalone-server.entity';
 import { StandaloneDiscoveryRunEntity } from './entities/standalone-discovery-run.entity';
 import { CredentialsModule } from '../credentials/credentials.module';
+import { MigrationProjectModule } from '../migration-project/migration-project.module';
 import { PhysicalQueueHealthRegistration } from '../queue-health-registration';
 
 /**
@@ -23,6 +24,7 @@ import { PhysicalQueueHealthRegistration } from '../queue-health-registration';
     TypeOrmModule.forFeature([StandaloneServerEntity, StandaloneDiscoveryRunEntity]),
     BullModule.registerQueue({ name: PHYSICAL_DISCOVERY_QUEUE }),
     CredentialsModule,
+    MigrationProjectModule,
   ],
   controllers: [StandaloneInventoryController, InternalStandaloneInventoryController],
   providers: [

@@ -12,6 +12,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -33,6 +34,7 @@ import type {
 import { StandaloneServerEntity } from './entities/standalone-server.entity';
 import { StandaloneDiscoveryRunEntity } from './entities/standalone-discovery-run.entity';
 import { CredentialsService } from '../credentials/credentials.service';
+import { MigrationProjectService } from '../migration-project/migration-project.service';
 import type { ResolvedCredential } from '../credentials/credentials.types';
 import { UpsertStandaloneServerDto } from './dto/upsert-standalone-server.dto';
 import { ListPhysicalServersQueryDto, RegisterPhysicalServerDto, UpdatePhysicalServerDto } from './dto/server.dto';
@@ -142,12 +144,14 @@ export class StandaloneInventoryService {
     private readonly credentials: CredentialsService,
     private readonly audit: AuditService,
     @Inject(PHYSICAL_ADAPTER_FACTORY) private readonly adapters: PhysicalAdapterFactory,
+    @Optional() private readonly projects?: MigrationProjectService,
   ) {}
 
   // ─── Servers ──────────────────────────────────────────────────────────────
 
   async registerServer(dto: RegisterPhysicalServerDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<PhysicalServerView> {
     const actor = auditActorFromJwt(user);
+    await this.assertTenantProject(dto.migrationProjectId, tenantId);
     const address = dto.address.trim();
     const auditFail = (reason: string, extra: Record<string, unknown> = {}) => this.audit.record({
       actor, action: 'physical.server.create', target: { type: TARGET }, outcome: 'failure', correlationId,
@@ -546,6 +550,7 @@ export class StandaloneInventoryService {
    * Finds by (projectId, hostname), then by lower(address); new rows get `address = fqdn ?? hostname`.
    */
   async upsert(migrationProjectId: string, data: UpsertStandaloneServerDto, user?: AuditJwtLike, tenantId?: string): Promise<StandaloneServerEntity> {
+    await this.assertTenantProject(migrationProjectId, tenantId);
     // Two layers of defense against mass assignment: `data` is a whitelisted DTO (no id /
     // migrationProjectId / timestamps), and only the explicit fields below are copied, so even a
     // direct caller cannot overwrite identity or ownership; migrationProjectId comes from the parameter.
@@ -821,6 +826,10 @@ export class StandaloneInventoryService {
     if (!(allowed as readonly string[]).includes(credential.kind)) {
       throw new BadRequestException(`Credential ${credentialId} has kind ${credential.kind}; ${osFamily ?? 'physical'} servers need kind ${allowed.join(' or ')}`);
     }
+  }
+
+  private async assertTenantProject(projectId: string, tenantId?: string): Promise<void> {
+    if (tenantId && this.projects) await this.projects.findOne(projectId, tenantId);
   }
 
   /**

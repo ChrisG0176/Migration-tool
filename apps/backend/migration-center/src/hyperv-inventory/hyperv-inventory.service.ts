@@ -11,6 +11,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -31,6 +32,7 @@ import { HyperVVmDiskEntity } from './entities/hyperv-vm-disk.entity';
 import { HyperVVmNicEntity } from './entities/hyperv-vm-nic.entity';
 import { HyperVDiscoveryRunEntity } from './entities/hyperv-discovery-run.entity';
 import { CredentialsService } from '../credentials/credentials.service';
+import { MigrationProjectService } from '../migration-project/migration-project.service';
 import type { ResolvedCredential } from '../credentials/credentials.types';
 import { DiscoverHyperVDto } from './dto/discover-hyperv.dto';
 import { ListHyperVVmsQueryDto, RegisterHyperVHostDto, UpdateHyperVHostDto } from './dto/host.dto';
@@ -127,12 +129,14 @@ export class HyperVInventoryService {
     private readonly credentials: CredentialsService,
     private readonly audit: AuditService,
     @Inject(HYPERV_ADAPTER) private readonly adapter: HyperVAdapter,
+    @Optional() private readonly projects?: MigrationProjectService,
   ) {}
 
   // ─── Hosts ────────────────────────────────────────────────────────────────
 
   async registerHost(dto: RegisterHyperVHostDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<HyperVHostView> {
     const actor = auditActorFromJwt(user);
+    await this.assertTenantProject(dto.migrationProjectId, tenantId);
     const address = dto.address.trim();
     const target = checkTargetAddress(address, { allowLoopback: process.env.PWT_MS_INVENTORY_ALLOW_LOOPBACK === 'true' });
     if (!target.ok) throw new BadRequestException(`address ${address} is not a permitted inventory target: ${target.reason}`);
@@ -507,7 +511,7 @@ export class HyperVInventoryService {
   }
 
   async getClusters(migrationProjectId: string, tenantId?: string): Promise<HyperVClusterEntity[]> {
-    if (tenantId && (await this.hostRepo.count({ where: { migrationProjectId, tenantId } })) === 0) return [];
+    await this.assertTenantProject(migrationProjectId, tenantId);
     return this.clusterRepo.find({ where: { migrationProjectId }, order: { clusterName: 'ASC' } });
   }
 
@@ -690,6 +694,10 @@ export class HyperVInventoryService {
     if (credential.kind !== 'winrm') {
       throw new BadRequestException(`Credential ${credentialId} has kind ${credential.kind}; Hyper-V hosts need kind winrm`);
     }
+  }
+
+  private async assertTenantProject(projectId: string, tenantId?: string): Promise<void> {
+    if (tenantId && this.projects) await this.projects.findOne(projectId, tenantId);
   }
 
   /**
