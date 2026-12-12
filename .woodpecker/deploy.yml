@@ -15,7 +15,7 @@ steps:
         - test -n "${RELEASE_REFERENCE}"
         - test "${RELEASE_REFERENCE}" != "latest"
         - cd /opt/prowintech-migration-suite
-        - pwsh -NoLogo -NoProfile -File ./scripts/production-preflight.ps1 -NonDestructive
+        - pwsh -NoLogo -NoProfile -File ./scripts/production-preflight.ps1 -ImageTag "${RELEASE_REFERENCE}" -NonDestructive
         - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml pull
         - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml up -d --remove-orphans
         - curl --fail --silent --show-error http://127.0.0.1/health
@@ -40,7 +40,7 @@ steps:
         - test -n "${RELEASE_REFERENCE}"
         - test "${RELEASE_REFERENCE}" != "latest"
         - cd /opt/prowintech-migration-suite
-        - pwsh -NoLogo -NoProfile -File ./scripts/production-preflight.ps1 -NonDestructive
+        - pwsh -NoLogo -NoProfile -File ./scripts/production-preflight.ps1 -ImageTag "${RELEASE_REFERENCE}" -NonDestructive
         - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml pull
         - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml up -d --remove-orphans
         - curl --fail --silent --show-error http://127.0.0.1/health

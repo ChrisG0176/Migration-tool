@@ -4,6 +4,7 @@ param(
   [string]$ComposeFile = 'docker-compose.prod.yml',
   [string]$ProjectName = 'prowintech-migration-suite-prod',
   [string]$ReleaseManifest = 'artifacts/release/image-manifest.txt',
+  [string]$ImageTag,
   [switch]$NonDestructive
 )
 
@@ -26,6 +27,11 @@ if (Test-Path -LiteralPath $envPath -PathType Leaf) {
     if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { $values[$Matches[1]] = $Matches[2].Trim().Trim("'").Trim('"') }
   }
 }
+
+# A deployment must preflight the exact release reference it will deploy. The
+# protected deployment pipeline passes this explicitly so a stale IMAGE_TAG in
+# .env.production cannot validate one release while Compose deploys another.
+if (-not [string]::IsNullOrWhiteSpace($ImageTag)) { $values['IMAGE_TAG'] = $ImageTag }
 
 $required = @(
   'PWT_MS_CREDENTIAL_MASTER_KEY', 'PWT_MS_DB_NAME', 'PWT_MS_DB_USER', 'PWT_MS_DB_PASS',
