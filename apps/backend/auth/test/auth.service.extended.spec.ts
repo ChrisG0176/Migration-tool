@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
 import { AuthService } from '../src/auth/auth.service';
+import type { KeycloakRoleAdmin } from '../src/auth/keycloak-role-admin.service';
 
 // For jwks-rsa (CJS module that exports a factory function), the auto-mock IS the
 // jest.fn() itself. jwksClient.default in the service resolves to this same fn.
@@ -53,17 +54,20 @@ const makeConfig = () => ({
 describe('AuthService (extended)', () => {
   let service: AuthService;
   let repo: ReturnType<typeof makeRepo>;
+  let roleAdmin: jest.Mocked<KeycloakRoleAdmin>;
 
   beforeEach(async () => {
     repo = makeRepo();
+    roleAdmin = { assignRealmRole: jest.fn().mockResolvedValue(undefined) };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: getRepositoryToken(UserProfileEntity), useValue: repo },
         { provide: ConfigService, useFactory: makeConfig },
+        { provide: 'KeycloakRoleAdmin', useValue: roleAdmin },
       ],
     }).compile();
-    service = module.get<AuthService>(AuthService);
+    service = new AuthService(repo as never, makeConfig() as never, roleAdmin);
     jest.clearAllMocks();
     mockJwksFactory.mockReturnValue(mockClient);
     service.onModuleInit();
@@ -242,6 +246,16 @@ describe('AuthService (extended)', () => {
     it('throws NotFoundException when user is not found', async () => {
       repo.findOne.mockResolvedValue(null);
       await expect(service.updateRole('missing', 'admin')).rejects.toThrow(NotFoundException);
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('does not mutate the local cache when Keycloak assignment fails', async () => {
+      const profile = makeProfile({ role: 'engineer' });
+      repo.findOne.mockResolvedValue(profile);
+      roleAdmin.assignRealmRole.mockRejectedValue(new Error('Keycloak unavailable'));
+
+      await expect(service.updateRole('sub-001', 'admin')).rejects.toThrow('Keycloak unavailable');
+      expect(profile.role).toBe('engineer');
       expect(repo.save).not.toHaveBeenCalled();
     });
   });

@@ -1,8 +1,11 @@
 import {
   Injectable,
+  Inject,
   Logger,
   NotFoundException,
   OnModuleInit,
+  Optional,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -12,6 +15,8 @@ import * as jwt from 'jsonwebtoken';
 import * as jwksClient from 'jwks-rsa';
 import { UserProfileEntity } from './entities/user-profile.entity';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { KEYCLOAK_ROLE_ADMIN } from './keycloak-role-admin.service';
+import type { KeycloakRole, KeycloakRoleAdmin } from './keycloak-role-admin.service';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -22,6 +27,7 @@ export class AuthService implements OnModuleInit {
     @InjectRepository(UserProfileEntity)
     private readonly userProfileRepo: Repository<UserProfileEntity>,
     private readonly configService: ConfigService,
+    @Optional() @Inject(KEYCLOAK_ROLE_ADMIN) private readonly keycloakRoleAdmin?: KeycloakRoleAdmin,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -155,6 +161,12 @@ export class AuthService implements OnModuleInit {
       throw new NotFoundException(`User with id "${userId}" not found`);
     }
 
+    if (!this.keycloakRoleAdmin) {
+      throw new ServiceUnavailableException('Keycloak role administration is unavailable');
+    }
+    await this.keycloakRoleAdmin.assignRealmRole(userId, role as KeycloakRole);
+    // Keep the profile field as a non-authoritative display cache. Authorization
+    // comes from the next Keycloak-issued JWT, not this database column.
     profile.role = role;
     this.logger.log(`Updating role for userId=${userId} to role=${role}`);
     return this.userProfileRepo.save(profile);
