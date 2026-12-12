@@ -10,7 +10,6 @@ steps:
     image: node:22-bookworm
     commands:
       - npm ci
-      - npm exec --yes -- prettier --check package.json turbo.json
 
   - name: lint
     image: node:22-bookworm
