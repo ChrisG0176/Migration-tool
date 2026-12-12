@@ -49,7 +49,11 @@ Create a GitHub OAuth App under the owning account/organization, set the callbac
 
 ## Pipelines
 
-The canonical pipeline files are under the repository `.woodpecker/` directory. Validation is automatic for push and pull-request events. Security, release, Windows, and deployment workflows are restricted by event/agent requirements and are documented in `docs/devops/WOODPECKER_RELEASE_PROCESS.md`. Production deployment is manual and requires protected secrets plus an independent approval control; no normal build deploys production.
+The canonical pipeline files are under the repository `.woodpecker/` directory. Validation is automatic for push and pull-request events. Security, release, Windows, and deployment workflows are restricted by event/agent requirements and are documented in `docs/devops/WOODPECKER_RELEASE_PROCESS.md`. Production is a separate `deployment` event workflow targeting `production`/`migration`, and requires the `deployment=production` agent label, protected secrets, and independent approval controls; no normal build or staging run deploys production.
+
+## Production deployment agent
+
+The initial Compose project provisions only the general Linux Docker agent. Do not add production secrets to that agent. Provision a separate restricted agent on an isolated host or Docker daemon with the Woodpecker label `deployment=production`, allow only the production deployment workflow to target it, and keep registry/build credentials and production SSH material separated. Verify the agent label and access boundary before enabling the protected production deployment event.
 
 ## Backup and recovery
 
