@@ -5,6 +5,7 @@ param(
   [string]$EnvFile = '.env.production',
   [string]$ComposeFile = 'docker-compose.prod.yml',
   [string]$ProjectName = 'prowintech-migration-suite-prod',
+  [string]$ReleaseManifest = 'artifacts/release/image-manifest.txt',
   [string]$AuditDirectory = 'artifacts/production-deployments'
 )
 
@@ -15,9 +16,18 @@ if ($ReleaseReference -notmatch '^[0-9a-fA-F]{40,64}$') { throw 'ReleaseReferenc
 $root = Split-Path -Parent $PSScriptRoot
 $envPath = [IO.Path]::GetFullPath((Join-Path $root $EnvFile))
 $composePath = [IO.Path]::GetFullPath((Join-Path $root $ComposeFile))
+$manifestPath = [IO.Path]::GetFullPath((Join-Path $root $ReleaseManifest))
 $auditPath = [IO.Path]::GetFullPath((Join-Path $root $AuditDirectory))
 if (-not (Test-Path -LiteralPath $envPath -PathType Leaf)) { throw "Environment file not found: $EnvFile" }
 if (-not (Test-Path -LiteralPath $composePath -PathType Leaf)) { throw "Compose file not found: $ComposeFile" }
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Release digest manifest not found: $ReleaseManifest" }
+
+$manifest = Get-Content -Raw -LiteralPath $manifestPath
+if ($manifest -notmatch ('release=' + [regex]::Escape($ReleaseReference))) { throw 'Release digest manifest does not match the requested rollback SHA.' }
+$services = @('gateway','discovery','topology','migration','dns','ad-migration','vm-migration','cloud-migration','install-wizard','ai-runbook','troubleshoot','reports','auth','hyperv-migration','standalone-migration','validation','risk-analysis','dependency','planning','migration-center','web')
+foreach ($service in $services) {
+  if ($manifest -notmatch ("pwt-migration-$service.*repoDigests=.*sha256:")) { throw "Release digest manifest has no immutable digest for: $service" }
+}
 
 $lines = Get-Content -LiteralPath $envPath
 $updated = foreach ($line in $lines) {
@@ -26,7 +36,6 @@ $updated = foreach ($line in $lines) {
 $tempEnv = Join-Path ([IO.Path]::GetTempPath()) ("pwt-production-rollback-{0}.env" -f ([guid]::NewGuid().ToString('N')))
 try {
   Set-Content -LiteralPath $tempEnv -Value $updated -Encoding utf8
-  $services = @('gateway','discovery','topology','migration','dns','ad-migration','vm-migration','cloud-migration','install-wizard','ai-runbook','troubleshoot','reports','auth','hyperv-migration','standalone-migration','validation','risk-analysis','dependency','planning','migration-center','web')
   foreach ($service in $services) {
     & docker manifest inspect "ghcr.io/prowintech/pwt-migration-$service`:$ReleaseReference" *> $null
     if ($LASTEXITCODE -ne 0) { throw "The requested release image for $service was not found in the registry. No deployment was changed." }
