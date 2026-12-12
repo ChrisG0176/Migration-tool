@@ -13,7 +13,7 @@ steps:
         - test "${CI_COMMIT_BRANCH}" = "main"
         - test "${DEPLOY_STAGING:-false}" = "true"
         - test -n "${RELEASE_REFERENCE}"
-        - test "${RELEASE_REFERENCE}" != "latest"
+        - printf '%s' "${RELEASE_REFERENCE}" | grep -Eq '^[0-9a-fA-F]{40,64}$'
         - cd /opt/prowintech-migration-suite
         - pwsh -NoLogo -NoProfile -File ./scripts/production-preflight.ps1 -ImageTag "${RELEASE_REFERENCE}" -NonDestructive
         - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml pull
@@ -38,7 +38,7 @@ steps:
         - test "${RELEASE_APPROVED:-false}" = "true"
         - test "${RELEASE_REQUESTED:-false}" = "true"
         - test -n "${RELEASE_REFERENCE}"
-        - test "${RELEASE_REFERENCE}" != "latest"
+        - printf '%s' "${RELEASE_REFERENCE}" | grep -Eq '^[0-9a-fA-F]{40,64}$'
         - cd /opt/prowintech-migration-suite
         - pwsh -NoLogo -NoProfile -File ./scripts/production-preflight.ps1 -ImageTag "${RELEASE_REFERENCE}" -NonDestructive
         - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml pull

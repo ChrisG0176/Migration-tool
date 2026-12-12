@@ -2,7 +2,10 @@
 set -eu
 
 : "${IMAGE_TAG:?IMAGE_TAG must be an immutable release tag}"
-case "$IMAGE_TAG" in latest|*\ *|*:* ) echo 'IMAGE_TAG must not be latest, contain spaces, or contain a second tag separator.' >&2; exit 1 ;; esac
+if ! printf '%s' "$IMAGE_TAG" | grep -Eq '^[0-9a-fA-F]{40,64}$'; then
+  echo 'IMAGE_TAG must be the 40-64 character Git commit SHA.' >&2
+  exit 1
+fi
 
 repo_prefix='ghcr.io/prowintech/pwt-migration'
 backend_services='gateway discovery topology migration dns ad-migration vm-migration cloud-migration install-wizard ai-runbook troubleshoot reports auth hyperv-migration standalone-migration validation risk-analysis dependency planning migration-center'

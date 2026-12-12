@@ -46,7 +46,7 @@ foreach ($name in $required) {
   elseif ($values[$name] -match '(?i)^(change[-_ ]?me|replace[-_ ]?me|todo|example|placeholder|validation-only|your[-_].*)$') { Fail "Required setting is still a placeholder: $name" }
 }
 
-if ($values.ContainsKey('IMAGE_TAG') -and ($values.IMAGE_TAG -eq 'latest' -or $values.IMAGE_TAG -match '[\s:]')) { Fail 'IMAGE_TAG must be an immutable release tag or digest, never latest.' }
+if ($values.ContainsKey('IMAGE_TAG') -and $values.IMAGE_TAG -notmatch '^[0-9a-fA-F]{40,64}$') { Fail 'IMAGE_TAG must be the 40-64 character Git commit SHA.' }
 foreach ($urlName in @('PWT_MS_WEB_PUBLIC_URL','PWT_MS_GATEWAY_PUBLIC_URL','PWT_MS_KEYCLOAK_PUBLIC_URL','PWT_MS_KEYCLOAK_ISSUER','PWT_MS_KEYCLOAK_JWKS_URI')) {
   if ($values.ContainsKey($urlName) -and $values[$urlName] -notmatch '^https://') { Fail "$urlName must use HTTPS for production." }
 }

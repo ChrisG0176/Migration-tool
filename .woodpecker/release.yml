@@ -11,6 +11,7 @@ steps:
     commands:
       - test -n "${CI_COMMIT_SHA}"
       - test -n "${IMAGE_TAG}"
+      - test "${IMAGE_TAG}" = "${CI_COMMIT_SHA}"
       - echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USERNAME" --password-stdin
       - PUSH_IMAGES=true IMAGE_TAG="$IMAGE_TAG" sh scripts/build-release-images.sh
     environment:
@@ -26,6 +27,7 @@ steps:
         path: /var/run/docker.sock
     commands:
       - test -n "${IMAGE_TAG}"
+      - test "${IMAGE_TAG}" = "${CI_COMMIT_SHA}"
       - for image in gateway discovery topology migration dns ad-migration vm-migration cloud-migration install-wizard ai-runbook troubleshoot reports auth hyperv-migration standalone-migration validation risk-analysis dependency planning migration-center web; do trivy image --exit-code 1 --severity HIGH,CRITICAL "ghcr.io/prowintech/pwt-migration-$image:${IMAGE_TAG}"; done
     environment:
       IMAGE_TAG: { from_secret: release_image_tag }
