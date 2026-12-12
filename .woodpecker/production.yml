@@ -37,5 +37,6 @@ steps:
       RELEASE_APPROVED: { from_secret: release_approved }
       RELEASE_REQUESTED: { from_secret: release_requested }
       RELEASE_REFERENCE: { from_secret: production_release_reference }
-    when:
-      event: deployment
+
+when:
+  evaluate: 'CI_PIPELINE_EVENT == "deployment" && CI_PIPELINE_DEPLOY_TARGET == "production" && CI_PIPELINE_DEPLOY_TASK == "migration" && CI_COMMIT_BRANCH == "main"'
