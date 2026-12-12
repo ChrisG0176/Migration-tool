@@ -67,7 +67,7 @@ if (Test-Path -LiteralPath $composePath) {
 }
 
 $services = @('gateway','discovery','topology','migration','dns','ad-migration','vm-migration','cloud-migration','install-wizard','ai-runbook','troubleshoot','reports','auth','hyperv-migration','standalone-migration','validation','risk-analysis','dependency','planning','migration-center','web')
-if ($values.ContainsKey('IMAGE_TAG') -and -not [string]::IsNullOrWhiteSpace($values.IMAGE_TAG) -and $dockerAvailable) {
+if ($failures.Count -eq 0 -and $values.ContainsKey('IMAGE_TAG') -and -not [string]::IsNullOrWhiteSpace($values.IMAGE_TAG) -and $dockerAvailable) {
   $registryFailures = 0
   foreach ($service in $services) {
     $image = "$($values.IMAGE_REPOSITORY_PREFIX)-$service`:$($values.IMAGE_TAG)"
