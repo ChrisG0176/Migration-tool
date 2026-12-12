@@ -2,7 +2,7 @@
 
 1. Run Woodpecker validation and security pipelines on the release commit.
 2. Build all 20 backend services and the web image from `docker-compose.yml` build contexts.
-3. Authenticate to the configured registry and push immutable release references.
+3. Authenticate to the configured registry and push the immutable `CI_COMMIT_SHA` release references. The release pipeline derives this value from Woodpecker and does not accept a separately supplied image-tag secret.
 4. Record each image digest, commit SHA, SBOM, security reports, and checksums as release evidence.
 5. Set `IMAGE_TAG` to the approved 40-64 character Git commit SHA in the protected production environment file. Release and deployment gates reject arbitrary or mutable tag names.
 6. Run `scripts/production-preflight.ps1 -ImageTag <approved-reference> -NonDestructive` and review every result. The protected Woodpecker deployment pipeline passes the exact release reference explicitly, preventing a stale environment-file value from being preflighted while a different image is deployed.
