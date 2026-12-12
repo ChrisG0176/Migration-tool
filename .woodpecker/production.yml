@@ -1,0 +1,36 @@
+kind: pipeline
+type: docker
+name: production-deployment
+
+# Production is deliberately a separate Woodpecker deployment workflow. The
+# project must enable deployment events, and an operator must create a
+# deployment targeting production after the release and approval controls have
+# been satisfied.
+steps:
+  - name: deploy-production
+    image: appleboy/drone-ssh:1.8.0
+    settings:
+      host: { from_secret: production_host }
+      username: { from_secret: production_user }
+      key: { from_secret: production_ssh_key }
+      script:
+        - test "${CI_COMMIT_BRANCH}" = "main"
+        - test "${CI_PIPELINE_DEPLOY_TARGET}" = "production"
+        - test "${CI_PIPELINE_DEPLOY_TASK}" = "migration"
+        - test "${DEPLOY_PRODUCTION:-false}" = "true"
+        - test "${RELEASE_APPROVED:-false}" = "true"
+        - test "${RELEASE_REQUESTED:-false}" = "true"
+        - test -n "${RELEASE_REFERENCE}"
+        - printf '%s' "${RELEASE_REFERENCE}" | grep -Eq '^[0-9a-fA-F]{40,64}$'
+        - cd /opt/prowintech-migration-suite
+        - pwsh -NoLogo -NoProfile -File ./scripts/production-preflight.ps1 -ImageTag "${RELEASE_REFERENCE}" -NonDestructive
+        - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml pull
+        - IMAGE_TAG="${RELEASE_REFERENCE}" docker compose -f docker-compose.prod.yml up -d --remove-orphans
+        - curl --fail --silent --show-error http://127.0.0.1/health
+    environment:
+      DEPLOY_PRODUCTION: { from_secret: deploy_production }
+      RELEASE_APPROVED: { from_secret: release_approved }
+      RELEASE_REQUESTED: { from_secret: release_requested }
+      RELEASE_REFERENCE: { from_secret: production_release_reference }
+    when:
+      event: deployment
