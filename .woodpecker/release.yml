@@ -10,6 +10,8 @@ steps:
         path: /var/run/docker.sock
     commands:
       - test -n "${CI_COMMIT_SHA}"
+      - test -n "${REGISTRY_HOST}"
+      - test -n "${IMAGE_REPOSITORY_PREFIX}"
       - echo "$REGISTRY_TOKEN" | docker login "$REGISTRY_HOST" --username "$REGISTRY_USERNAME" --password-stdin
       - PUSH_IMAGES=true IMAGE_TAG="$CI_COMMIT_SHA" IMAGE_REPOSITORY_PREFIX="$IMAGE_REPOSITORY_PREFIX" sh scripts/build-release-images.sh
     environment:
