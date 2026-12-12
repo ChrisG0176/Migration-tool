@@ -15,7 +15,7 @@ COPY packages/throttler/package.json packages/throttler/
 COPY packages/internal-auth/package.json packages/internal-auth/
 COPY packages/tracing/package.json packages/tracing/
 COPY apps/backend/install-wizard/package.json apps/backend/install-wizard/
-RUN npm ci
+RUN npm ci --fetch-retries=5 --fetch-retry-factor=2 --fetch-retry-mintimeout=1000 --fetch-retry-maxtimeout=120000
 
 # ---- Stage 2: Build packages + service ----
 FROM node:22-alpine@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2 AS builder
@@ -43,7 +43,7 @@ COPY packages/throttler/package.json packages/throttler/
 COPY packages/internal-auth/package.json packages/internal-auth/
 COPY packages/tracing/package.json packages/tracing/
 COPY apps/backend/install-wizard/package.json apps/backend/install-wizard/
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --fetch-retries=5 --fetch-retry-factor=2 --fetch-retry-mintimeout=1000 --fetch-retry-maxtimeout=120000
 
 # ---- Stage 4: Minimal runtime image ----
 FROM node:22-alpine@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2 AS runner

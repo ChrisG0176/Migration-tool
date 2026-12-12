@@ -5,7 +5,7 @@ COPY package.json package-lock.json turbo.json ./
 COPY packages/types/package.json packages/types/
 COPY packages/i18n/package.json packages/i18n/
 COPY apps/frontend/web/package.json apps/frontend/web/
-RUN npm ci
+RUN npm ci --fetch-retries=5 --fetch-retry-factor=2 --fetch-retry-mintimeout=1000 --fetch-retry-maxtimeout=120000
 
 # ---- Stage 2: Build packages + Next.js app ----
 FROM node:22-alpine@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2 AS builder
