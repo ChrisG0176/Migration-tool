@@ -26,7 +26,7 @@ Both server and agent are pinned to `v3.21.0`, the stable release identified fro
 - Compose interpolation/configuration: valid without credentials; `scripts/validate.ps1` passed. Startup remains fail-closed when `.env` is absent.
 - Pinned images pulled successfully: server digest `sha256:54000bd06b022dcac0b8fd987072c43766ed10b7643cf25ad9ff70af51196f08`; agent digest `sha256:9cf65859a977c20b44f27d4a1d69a5d1fcb2dfae21d2f6a08711f2b3cfac4e72`.
 - Runtime `.env`: absent, so no Woodpecker containers were started.
-- Docker runtime currently has no running containers; no Woodpecker objects were created or modified.
+- Docker runtime currently has no running containers, no dedicated Woodpecker volumes or network, and no Woodpecker objects were created or modified.
 - Git worktree: clean and synchronized with `origin/main`; no application Compose files or application volumes were modified.
 
 ## Not claimed

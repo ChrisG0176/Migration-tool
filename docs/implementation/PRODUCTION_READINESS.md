@@ -5,7 +5,7 @@ Legend: ✅ done with evidence · 🟡 partial · ❌ missing
 
 ## Runtime gate snapshot — 2026-12-12
 
-The latest non-destructive `scripts/production-preflight.ps1 -ImageTag <commit-sha> -NonDestructive` checks fail closed because `.env.production`, the release digest manifest (`artifacts/release/image-manifest.txt`), production environment values, and published application images are absent. No production Compose deployment was attempted. Docker is available; TLS reverse-proxy configuration, Prometheus/Grafana monitoring configuration, and backup automation are present. Release, deployment, preflight, and rollback now require a 40-64 character Git commit SHA. The missing environment values and published immutable images remain external release prerequisites.
+The latest non-destructive `scripts/production-preflight.ps1 -ImageTag <commit-sha> -NonDestructive` checks fail closed because `.env.production`, the release digest manifest (`artifacts/release/image-manifest.txt`), production environment values, and published application images are absent. No production Compose deployment was attempted. Docker is available, but the current local inspection found no running application or Woodpecker containers; TLS reverse-proxy configuration, Prometheus/Grafana monitoring configuration, and backup automation are present. Release, deployment, preflight, and rollback now require a 40-64 character Git commit SHA. The missing environment values and published immutable images remain external release prerequisites.
 
 | # | Requirement | State | Evidence / gap | Backlog |
 |---|---|---|---|---|
