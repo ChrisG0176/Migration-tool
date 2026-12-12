@@ -24,6 +24,7 @@ import { AddHyperVRegistrationAndStableInventory1794528000000 } from '../../../m
 import { MakeHyperVDiscoveryFieldsNullable1794614400000 } from '../../../migrations/1794614400000-MakeHyperVDiscoveryFieldsNullable';
 import { RemoveInventedHyperVVmDefaults1794700800000 } from '../../../migrations/1794700800000-RemoveInventedHyperVVmDefaults';
 import { AddPhysicalRegistrationAndInventory1794787200000 } from '../../../migrations/1794787200000-AddPhysicalRegistrationAndInventory';
+import { AddInventoryTenant1795046400000 } from '../../../migrations/1795046400000-AddInventoryTenant';
 
 // ── Recording runner + schema model ─────────────────────────────────────────
 
@@ -82,7 +83,7 @@ function apply(s: Schema, q: string): void {
     s.indexes.set(m[1], q);
   } else if ((m = q.match(/^DROP INDEX (?:IF EXISTS )?"(\w+)"$/))) {
     s.indexes.delete(m[1]);
-  } else if ((m = q.match(/^ALTER TABLE "(\w+)" ADD COLUMN "(\w+)" (.*)$/))) {
+  } else if ((m = q.match(/^ALTER TABLE "(\w+)" ADD(?: COLUMN)? "(\w+)" (.*)$/))) {
     table(s, m[1]).cols.set(m[2], parseColDef(m[3]));
   } else if ((m = q.match(/^ALTER TABLE "(\w+)" DROP COLUMN (?:IF EXISTS )?"(\w+)"$/))) {
     table(s, m[1]).cols.delete(m[2]);
@@ -191,7 +192,9 @@ describe('Physical server schema (M2-03)', () => {
     ];
     for (const m of prior) for (const q of await record((r) => m.up(r))) apply(schema, q);
     before = clone(schema);
-
+    const tenant = new AddInventoryTenant1795046400000();
+    const tenantUpSql = await record((r) => tenant.up(r));
+    for (const q of tenantUpSql) apply(schema, q);
     const migration = new AddPhysicalRegistrationAndInventory1794787200000();
     upSql = await record((r) => migration.up(r));
     for (const q of upSql) apply(schema, q);
@@ -199,6 +202,8 @@ describe('Physical server schema (M2-03)', () => {
 
     downSql = await record((r) => migration.down(r));
     for (const q of downSql) apply(schema, q);
+    const tenantDownSql = await record((r) => tenant.down(r));
+    for (const q of tenantDownSql) apply(schema, q);
     reverted = schema;
   });
 
@@ -225,7 +230,8 @@ describe('Physical server schema (M2-03)', () => {
     const cols = meta.columns.filter((c) => !prev?.cols.has(c.databaseName) || (prev && changed.has(c.databaseName)));
     expect(cols.length).toBeGreaterThan(0);
     for (const c of cols) {
-      expect({ col: c.databaseName, type: t.cols.get(c.databaseName)!.type })
+      const actualType = t.cols.get(c.databaseName)!.type.replace(/^CHARACTER VARYING/i, 'VARCHAR');
+      expect({ col: c.databaseName, type: actualType })
         .toEqual({ col: c.databaseName, type: expectedType(c) });
     }
   });

@@ -41,6 +41,11 @@ export class StandaloneServerEntity {
   @Column()
   migrationProjectId!: string;
 
+  /** Null is retained for legacy inventory pending tenant assignment. */
+  @Index('IDX_standalone_servers_tenantId')
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  tenantId!: string | null;
+
   // ── Registration ──────────────────────────────────────────────────────────
   /** What the user registered and what WinRM/SSH connects to (FQDN, hostname or IP). */
   @Column({ type: 'varchar', length: 255 })

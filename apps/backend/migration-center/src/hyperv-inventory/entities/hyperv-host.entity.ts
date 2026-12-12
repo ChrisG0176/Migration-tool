@@ -33,6 +33,11 @@ export class HyperVHostEntity {
   @Column()
   migrationProjectId!: string;
 
+  /** Null is retained for legacy inventory pending tenant assignment. */
+  @Index('IDX_hyperv_hosts_tenantId')
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  tenantId!: string | null;
+
   // ── Registration ──────────────────────────────────────────────────────────
   /** What the user registered and what WinRM connects to (FQDN, hostname or IP). */
   @Column({ type: 'varchar', length: 255 })

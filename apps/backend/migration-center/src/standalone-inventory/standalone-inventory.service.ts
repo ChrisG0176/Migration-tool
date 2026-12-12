@@ -146,7 +146,7 @@ export class StandaloneInventoryService {
 
   // ─── Servers ──────────────────────────────────────────────────────────────
 
-  async registerServer(dto: RegisterPhysicalServerDto, user: AuditJwtLike, correlationId?: string): Promise<PhysicalServerView> {
+  async registerServer(dto: RegisterPhysicalServerDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<PhysicalServerView> {
     const actor = auditActorFromJwt(user);
     const address = dto.address.trim();
     const auditFail = (reason: string, extra: Record<string, unknown> = {}) => this.audit.record({
@@ -160,18 +160,19 @@ export class StandaloneInventoryService {
       throw new BadRequestException(`address ${address} is not a permitted inventory target: ${verdict.reason}`);
     }
     try {
-      await this.assertCredentialKind(dto.credentialId, dto.osFamily);
+      await this.assertCredentialKind(dto.credentialId, dto.osFamily, tenantId);
     } catch (err) {
       await auditFail('credential-invalid');
       throw err;
     }
-    if (await this.findByAddress(dto.migrationProjectId, address)) {
+    if (await this.findByAddress(dto.migrationProjectId, address, tenantId)) {
       await auditFail('duplicate-address');
       throw new ConflictException(`Server ${address} is already registered in this project`);
     }
 
     const entity = this.serverRepo.create({
       migrationProjectId: dto.migrationProjectId,
+      tenantId: tenantId ?? null,
       address,
       osFamily: dto.osFamily,
       osType: dto.osFamily,
@@ -211,19 +212,20 @@ export class StandaloneInventoryService {
     return toServerView(saved);
   }
 
-  async listServers(q: ListPhysicalServersQueryDto = {}): Promise<PhysicalServerView[]> {
+  async listServers(q: ListPhysicalServersQueryDto = {}, tenantId?: string): Promise<PhysicalServerView[]> {
     const where: FindOptionsWhere<StandaloneServerEntity> = {};
     if (q.migrationProjectId) where.migrationProjectId = q.migrationProjectId;
     if (q.osFamily) where.osFamily = q.osFamily;
+    if (tenantId) where.tenantId = tenantId;
     const rows = await this.serverRepo.find({ where, order: { address: 'ASC' } });
     return rows.map(toServerView);
   }
 
-  async getServerDetail(id: string): Promise<PhysicalServerDetailView> {
-    return toServerDetailView(await this.getEntity(id));
+  async getServerDetail(id: string, tenantId?: string): Promise<PhysicalServerDetailView> {
+    return toServerDetailView(await this.getEntity(id, tenantId));
   }
 
-  async updateServer(id: string, dto: UpdatePhysicalServerDto, user: AuditJwtLike, correlationId?: string): Promise<PhysicalServerView> {
+  async updateServer(id: string, dto: UpdatePhysicalServerDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<PhysicalServerView> {
     const actor = auditActorFromJwt(user);
     const auditFail = (reason: string, action = 'physical.server.update') => this.audit.record({
       actor, action, target: { type: TARGET, id }, outcome: 'failure', correlationId, details: { reason },
@@ -233,7 +235,7 @@ export class StandaloneInventoryService {
       await auditFail('forbidden', 'physical.server.host-key-reset');
       throw new ForbiddenException('resetHostKey requires the admin role');
     }
-    const server = await this.getEntity(id);
+    const server = await this.getEntity(id, tenantId);
     const patch: QueryDeepPartialEntity<StandaloneServerEntity> = {};
 
     if (dto.resetHostKey === true && server.osFamily !== 'linux') {
@@ -247,7 +249,7 @@ export class StandaloneInventoryService {
         await auditFail('target-policy');
         throw new BadRequestException(`address ${address} is not a permitted inventory target: ${verdict.reason}`);
       }
-      const other = await this.findByAddress(server.migrationProjectId, address);
+      const other = await this.findByAddress(server.migrationProjectId, address, tenantId);
       if (other && other.id !== id) {
         await auditFail('duplicate-address');
         throw new ConflictException(`Server ${address} is already registered in this project`);
@@ -269,7 +271,7 @@ export class StandaloneInventoryService {
     // Check the credential kind when the credential changes, or when the family is newly set on a row that already has one.
     if (credentialId && (credentialChanged || 'osFamily' in patch)) {
       try {
-        await this.assertCredentialKind(credentialId, family);
+        await this.assertCredentialKind(credentialId, family, tenantId);
       } catch (err) {
         await auditFail('credential-invalid');
         throw err;
@@ -311,13 +313,13 @@ export class StandaloneInventoryService {
         actor, action: 'physical.server.update', target: { type: TARGET, id }, outcome: 'success', correlationId, details: { changed },
       });
     }
-    return toServerView(await this.getEntity(id));
+    return toServerView(await this.getEntity(id, tenantId));
   }
 
   /** Removes the server's inventory records (runs cascade). Nothing on the server is touched. */
-  async removeServer(id: string, user: AuditJwtLike, correlationId?: string): Promise<void> {
+  async removeServer(id: string, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<void> {
     const actor = auditActorFromJwt(user);
-    const server = await this.serverRepo.findOne({ where: { id } });
+    const server = await this.serverRepo.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!server) {
       await this.audit.record({ actor, action: 'physical.server.delete', target: { type: TARGET, id }, outcome: 'failure', correlationId, details: { reason: 'not-found' } });
       throw new NotFoundException(`Physical server ${id} not found`);
@@ -340,9 +342,9 @@ export class StandaloneInventoryService {
 
   // ─── Test connection (synchronous) ──────────────────────────────────────
 
-  async testConnection(id: string, user: AuditJwtLike, correlationId?: string): Promise<PhysicalTestConnectionResponse> {
+  async testConnection(id: string, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<PhysicalTestConnectionResponse> {
     const actor = auditActorFromJwt(user);
-    const server = await this.getEntity(id);
+    const server = await this.getEntity(id, tenantId);
     const { osFamily, credentialId } = this.requireDiscoverable(server);
     const startedAt = new Date();
     const run = await this.runRepo.save(this.runRepo.create({
@@ -355,7 +357,7 @@ export class StandaloneInventoryService {
     let resolved: ResolvedCredential | undefined;
     const secrets: (string | undefined)[] = [];
     try {
-      resolved = await this.credentials.resolveSecret(credentialId, { actorId: SYSTEM_ACTOR, purpose: 'physical-test-connection', correlationId: run.id }, CREDENTIAL_KINDS_FOR[osFamily]);
+      resolved = await this.credentials.resolveSecret(credentialId, { actorId: SYSTEM_ACTOR, purpose: 'physical-test-connection', correlationId: run.id, tenantId: server.tenantId ?? undefined }, CREDENTIAL_KINDS_FOR[osFamily]);
       secrets.push(resolved.secret, resolved.passphrase);
       const conn = this.buildAdapter(server, osFamily, resolved, this.testConnectionTimeoutMs);
       try {
@@ -403,8 +405,8 @@ export class StandaloneInventoryService {
   // ─── Discovery runs ─────────────────────────────────────────────────────
 
   /** Creates a queued run and enqueues `{runId, serverId}` (nothing else) on the discovery queue. */
-  async enqueueDiscovery(serverId: string, trigger: Exclude<DiscoveryRunTrigger, 'test-connection'>, requester: Requester, correlationId?: string): Promise<{ runId: string }> {
-    const server = await this.getEntity(serverId);
+  async enqueueDiscovery(serverId: string, trigger: Exclude<DiscoveryRunTrigger, 'test-connection'>, requester: Requester, correlationId?: string, tenantId?: string): Promise<{ runId: string }> {
+    const server = await this.getEntity(serverId, tenantId);
     const run = await this.createQueuedRun(server, trigger, requester, correlationId);
     const data: PhysicalDiscoveryJobData = { runId: run.id, serverId: server.id };
     try {
@@ -452,7 +454,7 @@ export class StandaloneInventoryService {
     const secrets: (string | undefined)[] = [];
     try {
       // Secret resolved in-process right before connecting (audited as credential.resolve).
-      resolved = await this.credentials.resolveSecret(server.credentialId, { actorId: SYSTEM_ACTOR, purpose: 'physical-discovery', correlationId: run.id }, CREDENTIAL_KINDS_FOR[osFamily]);
+      resolved = await this.credentials.resolveSecret(server.credentialId, { actorId: SYSTEM_ACTOR, purpose: 'physical-discovery', correlationId: run.id, tenantId: server.tenantId ?? undefined }, CREDENTIAL_KINDS_FOR[osFamily]);
       secrets.push(resolved.secret, resolved.passphrase);
       const conn = this.buildAdapter(server, osFamily, resolved);
       try {
@@ -490,15 +492,16 @@ export class StandaloneInventoryService {
     }
   }
 
-  async listRuns(serverId: string, limit = 50): Promise<PhysicalDiscoveryRunView[]> {
-    await this.getEntity(serverId);
+  async listRuns(serverId: string, limit = 50, tenantId?: string): Promise<PhysicalDiscoveryRunView[]> {
+    await this.getEntity(serverId, tenantId);
     const rows = await this.runRepo.find({ where: { serverId }, order: { queuedAt: 'DESC' }, take: Math.min(Math.max(limit, 1), 200) });
     return rows.map(toRunView);
   }
 
-  async getRun(runId: string): Promise<PhysicalDiscoveryRunView> {
+  async getRun(runId: string, tenantId?: string): Promise<PhysicalDiscoveryRunView> {
     const run = await this.runRepo.findOne({ where: { id: runId } });
     if (!run) throw new NotFoundException(`Discovery run ${runId} not found`);
+    await this.getEntity(run.serverId, tenantId);
     return toRunView(run);
   }
 
@@ -532,8 +535,8 @@ export class StandaloneInventoryService {
 
   // ─── Internal snapshot (M5 planners) ────────────────────────────────────
 
-  async getServerSnapshot(id: string): Promise<PhysicalServerSnapshot> {
-    return { capturedAt: new Date(), server: await this.getServerDetail(id) };
+  async getServerSnapshot(id: string, tenantId?: string): Promise<PhysicalServerSnapshot> {
+    return { capturedAt: new Date(), server: await this.getServerDetail(id, tenantId) };
   }
 
   // ─── Legacy (deprecated, one release) ───────────────────────────────────
@@ -542,15 +545,15 @@ export class StandaloneInventoryService {
    * @deprecated POST /standalone-inventory?migrationProjectId= — manual upsert of a server record.
    * Finds by (projectId, hostname), then by lower(address); new rows get `address = fqdn ?? hostname`.
    */
-  async upsert(migrationProjectId: string, data: UpsertStandaloneServerDto, user?: AuditJwtLike): Promise<StandaloneServerEntity> {
+  async upsert(migrationProjectId: string, data: UpsertStandaloneServerDto, user?: AuditJwtLike, tenantId?: string): Promise<StandaloneServerEntity> {
     // Two layers of defense against mass assignment: `data` is a whitelisted DTO (no id /
     // migrationProjectId / timestamps), and only the explicit fields below are copied, so even a
     // direct caller cannot overwrite identity or ownership; migrationProjectId comes from the parameter.
     const address = String(data.fqdn ?? data.hostname).trim();
-    let server = await this.serverRepo.findOne({ where: { migrationProjectId, hostname: data.hostname } });
-    if (!server) server = await this.findByAddress(migrationProjectId, address);
+    let server = await this.serverRepo.findOne({ where: { migrationProjectId, hostname: data.hostname, ...(tenantId ? { tenantId } : {}) } });
+    if (!server) server = await this.findByAddress(migrationProjectId, address, tenantId);
     const isNew = !server;
-    if (!server) server = this.serverRepo.create({ migrationProjectId, hostname: data.hostname, address });
+    if (!server) server = this.serverRepo.create({ migrationProjectId, tenantId: tenantId ?? null, hostname: data.hostname, address });
 
     server.hostname = data.hostname;
     server.fqdn = data.fqdn;
@@ -606,30 +609,31 @@ export class StandaloneInventoryService {
   }
 
   /** @deprecated GET /standalone-inventory?migrationProjectId=&osType= */
-  async getServers(migrationProjectId: string, osType?: string): Promise<StandaloneServerEntity[]> {
+  async getServers(migrationProjectId: string, osType?: string, tenantId?: string): Promise<StandaloneServerEntity[]> {
     const where: Record<string, string> = { migrationProjectId };
     if (osType) where['osType'] = osType;
+    if (tenantId) where['tenantId'] = tenantId;
     return this.serverRepo.find({ where, order: { hostname: 'ASC' } });
   }
 
   /** @deprecated GET /standalone-inventory/:id (raw record). */
-  async getServer(id: string): Promise<StandaloneServerEntity> {
-    const server = await this.serverRepo.findOne({ where: { id } });
+  async getServer(id: string, tenantId?: string): Promise<StandaloneServerEntity> {
+    const server = await this.serverRepo.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!server) throw new NotFoundException(`Server ${id} not found`);
     return server;
   }
 
   /** @deprecated DELETE /standalone-inventory/:id — audited inventory-only delete; a missing id is not an error (legacy behaviour). */
-  async deleteServer(id: string, user?: AuditJwtLike, correlationId?: string): Promise<void> {
+  async deleteServer(id: string, user?: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<void> {
     try {
-      await this.removeServer(id, user ?? { sub: 'unknown' }, correlationId);
+      await this.removeServer(id, user ?? { sub: 'unknown' }, correlationId, tenantId);
     } catch (err) {
       if (!(err instanceof NotFoundException)) throw err;
     }
   }
 
   /** @deprecated GET /standalone-inventory/summary. Unknown (NULL) numbers count as 0. */
-  async getInventorySummary(migrationProjectId: string): Promise<{
+  async getInventorySummary(migrationProjectId: string, tenantId?: string): Promise<{
     total: number;
     windows: number;
     linux: number;
@@ -639,7 +643,7 @@ export class StandaloneInventoryService {
     totalRamGb: number;
     totalDiskGb: number;
   }> {
-    const servers = await this.getServers(migrationProjectId);
+    const servers = await this.getServers(migrationProjectId, undefined, tenantId);
     const roleCounts: Record<string, number> = {};
     servers.forEach((s) => (s.windowsRoles ?? []).forEach((r) => { roleCounts[r] = (roleCounts[r] ?? 0) + 1; }));
     const topRoles = Object.entries(roleCounts).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([r]) => r);
@@ -797,8 +801,8 @@ export class StandaloneInventoryService {
     }
   }
 
-  private async getEntity(id: string): Promise<StandaloneServerEntity> {
-    const server = await this.serverRepo.findOne({ where: { id } });
+  private async getEntity(id: string, tenantId?: string): Promise<StandaloneServerEntity> {
+    const server = await this.serverRepo.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!server) throw new NotFoundException(`Physical server ${id} not found`);
     return server;
   }
@@ -811,8 +815,8 @@ export class StandaloneInventoryService {
   }
 
   /** Metadata only (no decryption): must exist (404) and match the OS family (400). */
-  private async assertCredentialKind(credentialId: string, osFamily: PhysicalOsFamily | null): Promise<void> {
-    const credential = await this.credentials.get(credentialId);
+  private async assertCredentialKind(credentialId: string, osFamily: PhysicalOsFamily | null, tenantId?: string): Promise<void> {
+    const credential = await this.credentials.get(credentialId, tenantId);
     const allowed = osFamily ? CREDENTIAL_KINDS_FOR[osFamily] : [...CREDENTIAL_KINDS_FOR.windows, ...CREDENTIAL_KINDS_FOR.linux];
     if (!(allowed as readonly string[]).includes(credential.kind)) {
       throw new BadRequestException(`Credential ${credentialId} has kind ${credential.kind}; ${osFamily ?? 'physical'} servers need kind ${allowed.join(' or ')}`);
@@ -823,9 +827,9 @@ export class StandaloneInventoryService {
    * Case-insensitive lookup matching the expression index UQ_standalone_servers_project_address
    * (migrationProjectId, lower(address)). Projects hold few servers, so filtering in memory is fine.
    */
-  private async findByAddress(migrationProjectId: string, address: string): Promise<StandaloneServerEntity | null> {
+  private async findByAddress(migrationProjectId: string, address: string, tenantId?: string): Promise<StandaloneServerEntity | null> {
     const needle = address.trim().toLowerCase();
-    const rows = await this.serverRepo.find({ where: { migrationProjectId } });
+    const rows = await this.serverRepo.find({ where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) } });
     return rows.find((s) => (s.address ?? '').toLowerCase() === needle) ?? null;
   }
 

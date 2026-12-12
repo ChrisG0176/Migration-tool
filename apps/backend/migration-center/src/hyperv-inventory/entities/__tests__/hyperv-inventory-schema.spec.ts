@@ -27,6 +27,7 @@ import { AddManagedCredentialsAndAuditEvents1794441600000 } from '../../../migra
 import { AddHyperVRegistrationAndStableInventory1794528000000 } from '../../../migrations/1794528000000-AddHyperVRegistrationAndStableInventory';
 import { MakeHyperVDiscoveryFieldsNullable1794614400000 } from '../../../migrations/1794614400000-MakeHyperVDiscoveryFieldsNullable';
 import { RemoveInventedHyperVVmDefaults1794700800000 } from '../../../migrations/1794700800000-RemoveInventedHyperVVmDefaults';
+import { AddInventoryTenant1795046400000 } from '../../../migrations/1795046400000-AddInventoryTenant';
 
 // ── Recording runner + schema model ─────────────────────────────────────────
 
@@ -85,7 +86,7 @@ function apply(s: Schema, q: string): void {
     s.indexes.set(m[1], q);
   } else if ((m = q.match(/^DROP INDEX (?:IF EXISTS )?"(\w+)"$/))) {
     s.indexes.delete(m[1]);
-  } else if ((m = q.match(/^ALTER TABLE "(\w+)" ADD COLUMN "(\w+)" (.*)$/))) {
+  } else if ((m = q.match(/^ALTER TABLE "(\w+)" ADD(?: COLUMN)? "(\w+)" (.*)$/))) {
     table(s, m[1]).cols.set(m[2], parseColDef(m[3]));
   } else if ((m = q.match(/^ALTER TABLE "(\w+)" DROP COLUMN (?:IF EXISTS )?"(\w+)"$/))) {
     table(s, m[1]).cols.delete(m[2]);
@@ -185,6 +186,7 @@ describe('Hyper-V inventory schema (M1-03/04/05)', () => {
   let followUpReverted: Schema;
   let followUpUpSql: string[];
   let followUpDownSql: string[];
+  let tenantDownSql: string[];
 
   beforeAll(async () => {
     ds = new DataSource({ type: 'postgres', entities: [...ENTITIES, ManagedCredentialEntity] });
@@ -212,6 +214,16 @@ describe('Hyper-V inventory schema (M1-03/04/05)', () => {
     defaultsDownSql = await record((r) => defaults.down(r));
     for (const q of defaultsDownSql) apply(schema, q);
     defaultsReverted = clone(schema);
+
+    const tenant = new AddInventoryTenant1795046400000();
+    const defaultsUpAgain = await record((r) => defaults.up(r));
+    for (const q of defaultsUpAgain) apply(schema, q);
+    const tenantUpSql = await record((r) => tenant.up(r));
+    for (const q of tenantUpSql) apply(schema, q);
+    final = clone(schema);
+    tenantDownSql = await record((r) => tenant.down(r));
+    for (const q of tenantDownSql) apply(schema, q);
+    for (const q of defaultsDownSql) apply(schema, q);
 
     followUpDownSql = await record((r) => followUp.down(r));
     for (const q of followUpDownSql) apply(schema, q);
@@ -248,7 +260,8 @@ describe('Hyper-V inventory schema (M1-03/04/05)', () => {
         expect(t.cols.get(c.databaseName)!.type).toBe('TIMESTAMPTZ');
         continue;
       }
-      expect({ col: c.databaseName, type: t.cols.get(c.databaseName)!.type })
+      const actualType = t.cols.get(c.databaseName)!.type.replace(/^CHARACTER VARYING/i, 'VARCHAR');
+      expect({ col: c.databaseName, type: actualType })
         .toEqual({ col: c.databaseName, type: expectedType(c) });
     }
   });

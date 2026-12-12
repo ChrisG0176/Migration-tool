@@ -131,7 +131,7 @@ export class HyperVInventoryService {
 
   // ─── Hosts ────────────────────────────────────────────────────────────────
 
-  async registerHost(dto: RegisterHyperVHostDto, user: AuditJwtLike, correlationId?: string): Promise<HyperVHostView> {
+  async registerHost(dto: RegisterHyperVHostDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<HyperVHostView> {
     const actor = auditActorFromJwt(user);
     const address = dto.address.trim();
     const target = checkTargetAddress(address, { allowLoopback: process.env.PWT_MS_INVENTORY_ALLOW_LOOPBACK === 'true' });
@@ -142,12 +142,12 @@ export class HyperVInventoryService {
     });
 
     try {
-      await this.assertWinRmCredential(dto.credentialId);
+      await this.assertWinRmCredential(dto.credentialId, tenantId);
     } catch (err) {
       await auditFail('credential-invalid');
       throw err;
     }
-    if (await this.findHostByAddress(dto.migrationProjectId, address)) {
+    if (await this.findHostByAddress(dto.migrationProjectId, address, tenantId)) {
       await auditFail('duplicate-address');
       throw new ConflictException(`Host ${address} is already registered in this project`);
     }
@@ -155,6 +155,7 @@ export class HyperVInventoryService {
     const scheme = dto.winrmScheme ?? 'https';
     const entity = this.hostRepo.create({
       migrationProjectId: dto.migrationProjectId,
+      tenantId: tenantId ?? null,
       address,
       role: dto.role,
       credentialId: dto.credentialId,
@@ -186,21 +187,21 @@ export class HyperVInventoryService {
     return this.hostView(saved);
   }
 
-  async listHosts(migrationProjectId?: string): Promise<HyperVHostView[]> {
+  async listHosts(migrationProjectId?: string, tenantId?: string): Promise<HyperVHostView[]> {
     const rows = await this.hostRepo.find({
-      where: migrationProjectId ? { migrationProjectId } : {},
+      where: { ...(migrationProjectId ? { migrationProjectId } : {}), ...(tenantId ? { tenantId } : {}) },
       order: { address: 'ASC' },
     });
     return this.hostViews(rows);
   }
 
-  async getHost(id: string): Promise<HyperVHostView> {
-    return this.hostView(await this.getHostEntity(id));
+  async getHost(id: string, tenantId?: string): Promise<HyperVHostView> {
+    return this.hostView(await this.getHostEntity(id, tenantId));
   }
 
-  async updateHost(id: string, dto: UpdateHyperVHostDto, user: AuditJwtLike, correlationId?: string): Promise<HyperVHostView> {
+  async updateHost(id: string, dto: UpdateHyperVHostDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<HyperVHostView> {
     const actor = auditActorFromJwt(user);
-    const host = await this.getHostEntity(id);
+    const host = await this.getHostEntity(id, tenantId);
     const auditFail = (reason: string) => this.audit.record({
       actor, action: 'hyperv.host.update', target: { type: 'hyperv-host', id }, outcome: 'failure', correlationId, details: { reason },
     });
@@ -210,7 +211,7 @@ export class HyperVInventoryService {
       const address = dto.address.trim();
       const target = checkTargetAddress(address, { allowLoopback: process.env.PWT_MS_INVENTORY_ALLOW_LOOPBACK === 'true' });
       if (!target.ok) throw new BadRequestException(`address ${address} is not a permitted inventory target: ${target.reason}`);
-      const other = await this.findHostByAddress(host.migrationProjectId, address);
+      const other = await this.findHostByAddress(host.migrationProjectId, address, tenantId);
       if (other && other.id !== id) {
         await auditFail('duplicate-address');
         throw new ConflictException(`Host ${address} is already registered in this project`);
@@ -219,7 +220,7 @@ export class HyperVInventoryService {
     }
     if (dto.credentialId !== undefined && dto.credentialId !== host.credentialId) {
       try {
-        await this.assertWinRmCredential(dto.credentialId);
+        await this.assertWinRmCredential(dto.credentialId, tenantId);
       } catch (err) {
         await auditFail('credential-invalid');
         throw err;
@@ -253,13 +254,13 @@ export class HyperVInventoryService {
       actor, action: 'hyperv.host.update', target: { type: 'hyperv-host', id }, outcome: 'success', correlationId,
       details: { changed: Object.keys(patch).filter((k) => !['connectionStatus', 'lastErrorType', 'lastErrorMessage'].includes(k)) },
     });
-    return this.hostView(await this.getHostEntity(id));
+    return this.hostView(await this.getHostEntity(id, tenantId));
   }
 
   /** Removes the host's inventory records (VMs, disks, NICs, switches, runs cascade). Nothing on the host is touched. */
-  async deleteHost(id: string, user: AuditJwtLike, correlationId?: string): Promise<void> {
+  async deleteHost(id: string, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<void> {
     const actor = auditActorFromJwt(user);
-    const host = await this.hostRepo.findOne({ where: { id } });
+    const host = await this.hostRepo.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!host) {
       await this.audit.record({ actor, action: 'hyperv.host.delete', target: { type: 'hyperv-host', id }, outcome: 'failure', correlationId, details: { reason: 'not-found' } });
       throw new NotFoundException(`Hyper-V host ${id} not found`);
@@ -283,9 +284,9 @@ export class HyperVInventoryService {
 
   // ─── Test connection (synchronous) ──────────────────────────────────────
 
-  async testConnection(id: string, user: AuditJwtLike, correlationId?: string): Promise<TestConnectionResponse> {
+  async testConnection(id: string, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<TestConnectionResponse> {
     const actor = auditActorFromJwt(user);
-    const host = await this.getHostEntity(id);
+    const host = await this.getHostEntity(id, tenantId);
     const credentialId = this.requireCredential(host);
     const startedAt = new Date();
     const run = await this.runRepo.save(this.runRepo.create({
@@ -296,7 +297,7 @@ export class HyperVInventoryService {
     let outcome: { ok: true; hostname: string | null; hypervVersion: string | null } | { ok: false; errorType: DiscoveryErrorType; message: string };
     let resolved: ResolvedCredential | undefined;
     try {
-      resolved = await this.credentials.resolveSecret(credentialId, { actorId: 'system:migration-center', purpose: 'hyperv-test-connection', correlationId: run.id }, ['winrm']);
+      resolved = await this.credentials.resolveSecret(credentialId, { actorId: 'system:migration-center', purpose: 'hyperv-test-connection', correlationId: run.id, tenantId: host.tenantId ?? undefined }, ['winrm']);
       const creds = this.toAdapterCredentials(host, resolved);
       try {
         outcome = await this.withTimeout(
@@ -338,8 +339,8 @@ export class HyperVInventoryService {
   // ─── Discovery runs ─────────────────────────────────────────────────────
 
   /** Creates a queued run and enqueues `{runId, hostId}` (nothing else) on the discovery queue. */
-  async enqueueDiscovery(hostId: string, trigger: Exclude<DiscoveryRunTrigger, 'test-connection'>, requester: Requester, correlationId?: string): Promise<{ runId: string }> {
-    const host = await this.getHostEntity(hostId);
+  async enqueueDiscovery(hostId: string, trigger: Exclude<DiscoveryRunTrigger, 'test-connection'>, requester: Requester, correlationId?: string, tenantId?: string): Promise<{ runId: string }> {
+    const host = await this.getHostEntity(hostId, tenantId);
     const run = await this.createQueuedRun(host, trigger, requester, correlationId);
     const data: HyperVDiscoveryJobData = { runId: run.id, hostId: host.id };
     try {
@@ -387,7 +388,7 @@ export class HyperVInventoryService {
     let resolved: ResolvedCredential | undefined;
     try {
       // Secret resolved in-process right before connecting (audited as credential.resolve).
-      resolved = await this.credentials.resolveSecret(host.credentialId, { actorId: 'system:migration-center', purpose: 'hyperv-discovery', correlationId: run.id }, ['winrm']);
+      resolved = await this.credentials.resolveSecret(host.credentialId, { actorId: 'system:migration-center', purpose: 'hyperv-discovery', correlationId: run.id, tenantId: host.tenantId ?? undefined }, ['winrm']);
       const creds = this.toAdapterCredentials(host, resolved);
       try {
         result = await this.adapter.discover(host.address, creds);
@@ -429,15 +430,16 @@ export class HyperVInventoryService {
     }
   }
 
-  async listRuns(hostId: string, limit = 50): Promise<HyperVDiscoveryRunView[]> {
-    await this.getHostEntity(hostId);
+  async listRuns(hostId: string, limit = 50, tenantId?: string): Promise<HyperVDiscoveryRunView[]> {
+    await this.getHostEntity(hostId, tenantId);
     const rows = await this.runRepo.find({ where: { hostId }, order: { queuedAt: 'DESC' }, take: Math.min(Math.max(limit, 1), 200) });
     return rows.map(toRunView);
   }
 
-  async getRun(runId: string): Promise<HyperVDiscoveryRunView> {
+  async getRun(runId: string, tenantId?: string): Promise<HyperVDiscoveryRunView> {
     const run = await this.runRepo.findOne({ where: { id: runId } });
     if (!run) throw new NotFoundException(`Discovery run ${runId} not found`);
+    await this.getHostEntity(run.hostId, tenantId);
     return toRunView(run);
   }
 
@@ -467,14 +469,15 @@ export class HyperVInventoryService {
 
   // ─── Inventory reads ────────────────────────────────────────────────────
 
-  async listSwitches(hostId: string): Promise<HyperVSwitchView[]> {
-    await this.getHostEntity(hostId);
+  async listSwitches(hostId: string, tenantId?: string): Promise<HyperVSwitchView[]> {
+    await this.getHostEntity(hostId, tenantId);
     const rows = await this.switchRepo.find({ where: { hostId }, order: { name: 'ASC' } });
     return rows.map(toSwitchView);
   }
 
-  async listVms(q: ListHyperVVmsQueryDto): Promise<HyperVVmListItemView[]> {
+  async listVms(q: ListHyperVVmsQueryDto, tenantId?: string): Promise<HyperVVmListItemView[]> {
     if (!q.hostId && !q.migrationProjectId) throw new BadRequestException('hostId or migrationProjectId is required');
+    if (q.hostId) await this.getHostEntity(q.hostId, tenantId);
     const where: FindOptionsWhere<HyperVVMEntity> = {};
     if (q.hostId) where.hostId = q.hostId;
     if (q.migrationProjectId) where.migrationProjectId = q.migrationProjectId;
@@ -485,20 +488,22 @@ export class HyperVInventoryService {
     return rows.map((v) => ({ ...toVmView(v), ...diskAggregates(disks.filter((d) => d.vmId === v.id)) }));
   }
 
-  async getVm(id: string): Promise<HyperVVmDetailView> {
+  async getVm(id: string, tenantId?: string): Promise<HyperVVmDetailView> {
     const vm = await this.vmRepo.findOne({ where: { id } });
     if (!vm) throw new NotFoundException(`Hyper-V VM ${id} not found`);
+    await this.getHostEntity(vm.hostId, tenantId);
     const [detail] = await this.withChildren([vm]);
     return detail;
   }
 
-  async getClusters(migrationProjectId: string): Promise<HyperVClusterEntity[]> {
+  async getClusters(migrationProjectId: string, tenantId?: string): Promise<HyperVClusterEntity[]> {
+    if (tenantId && (await this.hostRepo.count({ where: { migrationProjectId, tenantId } })) === 0) return [];
     return this.clusterRepo.find({ where: { migrationProjectId }, order: { clusterName: 'ASC' } });
   }
 
   /** Internal snapshot for planners: host, switches and every VM (any presence) with disks/NICs. */
-  async getHostSnapshot(id: string): Promise<HostSnapshot> {
-    const host = await this.getHostEntity(id);
+  async getHostSnapshot(id: string, tenantId?: string): Promise<HostSnapshot> {
+    const host = await this.getHostEntity(id, tenantId);
     const [switches, vms] = await Promise.all([
       this.switchRepo.find({ where: { hostId: id }, order: { name: 'ASC' } }),
       this.vmRepo.find({ where: { hostId: id }, order: { vmName: 'ASC' } }),
@@ -506,25 +511,25 @@ export class HyperVInventoryService {
     return { capturedAt: new Date(), host: await this.hostView(host), switches: switches.map(toSwitchView), vms: await this.withChildren(vms) };
   }
 
-  async getVmSnapshot(id: string): Promise<VmSnapshot> {
+  async getVmSnapshot(id: string, tenantId?: string): Promise<VmSnapshot> {
     const vm = await this.getVm(id);
-    const host = await this.getHostEntity(vm.hostId);
+    const host = await this.getHostEntity(vm.hostId, tenantId);
     return { capturedAt: new Date(), host: await this.hostView(host), vm };
   }
 
   // ─── Legacy wrappers (deprecated, one release) ──────────────────────────
 
   /** @deprecated POST /discover: register (or update the connection settings of) the host, then queue discovery. */
-  async legacyDiscover(dto: DiscoverHyperVDto, user: AuditJwtLike, correlationId?: string): Promise<{ runId: string; hostId: string; jobId: string }> {
-    const host = await this.legacyRegister(dto, user, correlationId);
-    const { runId } = await this.enqueueDiscovery(host.id, 'manual', user, correlationId);
+  async legacyDiscover(dto: DiscoverHyperVDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<{ runId: string; hostId: string; jobId: string }> {
+    const host = await this.legacyRegister(dto, user, correlationId, tenantId);
+    const { runId } = await this.enqueueDiscovery(host.id, 'manual', user, correlationId, tenantId);
     return { runId, hostId: host.id, jobId: runId };
   }
 
   /** @deprecated POST /discover/sync: register if needed, then discover inline and return the finished run. */
-  async legacyDiscoverSync(dto: DiscoverHyperVDto, user: AuditJwtLike, correlationId?: string): Promise<{ hostId: string; run: HyperVDiscoveryRunView | null }> {
-    const host = await this.legacyRegister(dto, user, correlationId);
-    const run = await this.createQueuedRun(await this.getHostEntity(host.id), 'manual', user, correlationId);
+  async legacyDiscoverSync(dto: DiscoverHyperVDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<{ hostId: string; run: HyperVDiscoveryRunView | null }> {
+    const host = await this.legacyRegister(dto, user, correlationId, tenantId);
+    const run = await this.createQueuedRun(await this.getHostEntity(host.id, tenantId), 'manual', user, correlationId);
     return { hostId: host.id, run: await this.runDiscovery(run.id) };
   }
 
@@ -538,16 +543,16 @@ export class HyperVInventoryService {
 
   // ─── internals ──────────────────────────────────────────────────────────
 
-  private async legacyRegister(dto: DiscoverHyperVDto, user: AuditJwtLike, correlationId?: string): Promise<HyperVHostView> {
-    const existing = await this.findHostByAddress(dto.migrationProjectId, dto.host.trim());
+  private async legacyRegister(dto: DiscoverHyperVDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<HyperVHostView> {
+    const existing = await this.findHostByAddress(dto.migrationProjectId, dto.host.trim(), tenantId);
     const verifyCert = dto.ignoreSslErrors === undefined ? undefined : !dto.ignoreSslErrors;
     if (existing) {
-      return this.updateHost(existing.id, { credentialId: dto.credentialId, winrmScheme: dto.winrmScheme, winrmPort: dto.winrmPort, verifyCert }, user, correlationId);
+      return this.updateHost(existing.id, { credentialId: dto.credentialId, winrmScheme: dto.winrmScheme, winrmPort: dto.winrmPort, verifyCert }, user, correlationId, tenantId);
     }
     return this.registerHost({
       migrationProjectId: dto.migrationProjectId, address: dto.host, role: 'source', credentialId: dto.credentialId,
       winrmScheme: dto.winrmScheme, winrmPort: dto.winrmPort, verifyCert,
-    }, user, correlationId);
+    }, user, correlationId, tenantId);
   }
 
   private async createQueuedRun(host: HyperVHostEntity, trigger: Exclude<DiscoveryRunTrigger, 'test-connection'>, requester: Requester, correlationId?: string): Promise<HyperVDiscoveryRunEntity> {
@@ -658,8 +663,8 @@ export class HyperVInventoryService {
     });
   }
 
-  private async getHostEntity(id: string): Promise<HyperVHostEntity> {
-    const host = await this.hostRepo.findOne({ where: { id } });
+  private async getHostEntity(id: string, tenantId?: string): Promise<HyperVHostEntity> {
+    const host = await this.hostRepo.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!host) throw new NotFoundException(`Hyper-V host ${id} not found`);
     return host;
   }
@@ -670,8 +675,8 @@ export class HyperVInventoryService {
   }
 
   /** Metadata only (no decryption): must exist (404) and be of kind winrm (400). */
-  private async assertWinRmCredential(credentialId: string): Promise<void> {
-    const credential = await this.credentials.get(credentialId);
+  private async assertWinRmCredential(credentialId: string, tenantId?: string): Promise<void> {
+    const credential = await this.credentials.get(credentialId, tenantId);
     if (credential.kind !== 'winrm') {
       throw new BadRequestException(`Credential ${credentialId} has kind ${credential.kind}; Hyper-V hosts need kind winrm`);
     }
@@ -681,9 +686,9 @@ export class HyperVInventoryService {
    * Case-insensitive lookup matching the expression index UQ_hyperv_hosts_project_address
    * (migrationProjectId, lower(address)). Projects hold few hosts, so filtering in memory is fine.
    */
-  private async findHostByAddress(migrationProjectId: string, address: string): Promise<HyperVHostEntity | null> {
+  private async findHostByAddress(migrationProjectId: string, address: string, tenantId?: string): Promise<HyperVHostEntity | null> {
     const needle = address.trim().toLowerCase();
-    const rows = await this.hostRepo.find({ where: { migrationProjectId } });
+    const rows = await this.hostRepo.find({ where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) } });
     return rows.find((h) => h.address.toLowerCase() === needle) ?? null;
   }
 

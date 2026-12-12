@@ -3,7 +3,7 @@ import {
   Patch, Post, Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
+import { CurrentTenant, CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
 import { StandaloneInventoryService, type PhysicalTestConnectionResponse } from './standalone-inventory.service';
 import { UpsertStandaloneServerDto } from './dto/upsert-standalone-server.dto';
 import { ListPhysicalServersQueryDto, RegisterPhysicalServerDto, UpdatePhysicalServerDto } from './dto/server.dto';
@@ -31,20 +31,21 @@ export class StandaloneInventoryController {
     @Body() dto: RegisterPhysicalServerDto,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<PhysicalServerView> {
-    return this.service.registerServer(dto, user, requestId);
+    return tenantId ? this.service.registerServer(dto, user, requestId, tenantId) : this.service.registerServer(dto, user, requestId);
   }
 
   @Get('servers')
   @ApiOperation({ summary: 'List physical servers: summary columns, connectionStatus, blockerCount, finding counts' })
-  listServers(@Query() query: ListPhysicalServersQueryDto): Promise<PhysicalServerView[]> {
-    return this.service.listServers(query);
+  listServers(@Query() query: ListPhysicalServersQueryDto, @CurrentTenant() tenantId?: string): Promise<PhysicalServerView[]> {
+    return tenantId ? this.service.listServers(query, tenantId) : this.service.listServers(query);
   }
 
   @Get('servers/:id')
   @ApiOperation({ summary: 'One physical server with inventory, findings and lastRunId' })
-  getServerDetail(@Param('id', ParseUUIDPipe) id: string): Promise<PhysicalServerDetailView> {
-    return this.service.getServerDetail(id);
+  getServerDetail(@Param('id', ParseUUIDPipe) id: string, @CurrentTenant() tenantId?: string): Promise<PhysicalServerDetailView> {
+    return tenantId ? this.service.getServerDetail(id, tenantId) : this.service.getServerDetail(id);
   }
 
   @Patch('servers/:id')
@@ -55,8 +56,9 @@ export class StandaloneInventoryController {
     @Body() dto: UpdatePhysicalServerDto,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<PhysicalServerView> {
-    return this.service.updateServer(id, dto, user, requestId);
+    return tenantId ? this.service.updateServer(id, dto, user, requestId, tenantId) : this.service.updateServer(id, dto, user, requestId);
   }
 
   @Delete('servers/:id')
@@ -67,8 +69,9 @@ export class StandaloneInventoryController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<void> {
-    return this.service.removeServer(id, user, requestId);
+    return tenantId ? this.service.removeServer(id, user, requestId, tenantId) : this.service.removeServer(id, user, requestId);
   }
 
   @Post('servers/:id/test-connection')
@@ -79,8 +82,9 @@ export class StandaloneInventoryController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<PhysicalTestConnectionResponse> {
-    return this.service.testConnection(id, user, requestId);
+    return tenantId ? this.service.testConnection(id, user, requestId, tenantId) : this.service.testConnection(id, user, requestId);
   }
 
   @Post('servers/:id/discover')
@@ -91,8 +95,9 @@ export class StandaloneInventoryController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<{ runId: string }> {
-    return this.service.enqueueDiscovery(id, 'manual', user, requestId);
+    return tenantId ? this.service.enqueueDiscovery(id, 'manual', user, requestId, tenantId) : this.service.enqueueDiscovery(id, 'manual', user, requestId);
   }
 
   @Get('servers/:id/runs')
@@ -101,15 +106,16 @@ export class StandaloneInventoryController {
   listRuns(
     @Param('id', ParseUUIDPipe) id: string,
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
+    @CurrentTenant() tenantId?: string,
   ): Promise<PhysicalDiscoveryRunView[]> {
-    return this.service.listRuns(id, limit);
+    return tenantId ? this.service.listRuns(id, limit, tenantId) : this.service.listRuns(id, limit);
   }
 
   // ─── Runs ───────────────────────────────────────────────────────────────
   @Get('runs/:runId')
   @ApiOperation({ summary: 'One run with status, typed error, warnings, versions, counts and timings' })
-  getRun(@Param('runId', ParseUUIDPipe) runId: string): Promise<PhysicalDiscoveryRunView> {
-    return this.service.getRun(runId);
+  getRun(@Param('runId', ParseUUIDPipe) runId: string, @CurrentTenant() tenantId?: string): Promise<PhysicalDiscoveryRunView> {
+    return tenantId ? this.service.getRun(runId, tenantId) : this.service.getRun(runId);
   }
 
   // ─── Legacy (deprecated, kept for one release) ───────────────────────────
@@ -121,8 +127,9 @@ export class StandaloneInventoryController {
     @Query('migrationProjectId') migrationProjectId: string,
     @Body() data: UpsertStandaloneServerDto,
     @CurrentUser() user?: JwtPayload,
+    @CurrentTenant() tenantId?: string,
   ) {
-    return this.service.upsert(migrationProjectId, data, user);
+    return tenantId ? this.service.upsert(migrationProjectId, data, user, tenantId) : this.service.upsert(migrationProjectId, data, user);
   }
 
   /** @deprecated Use GET /servers. */
@@ -131,22 +138,23 @@ export class StandaloneInventoryController {
   getServers(
     @Query('migrationProjectId') migrationProjectId: string,
     @Query('osType') osType?: string,
+    @CurrentTenant() tenantId?: string,
   ) {
-    return this.service.getServers(migrationProjectId, osType);
+    return tenantId ? this.service.getServers(migrationProjectId, osType, tenantId) : this.service.getServers(migrationProjectId, osType);
   }
 
   /** @deprecated Use GET /servers. */
   @Get('summary')
   @ApiOperation({ summary: 'DEPRECATED: inventory summary', deprecated: true })
-  getSummary(@Query('migrationProjectId') migrationProjectId: string) {
-    return this.service.getInventorySummary(migrationProjectId);
+  getSummary(@Query('migrationProjectId') migrationProjectId: string, @CurrentTenant() tenantId?: string) {
+    return tenantId ? this.service.getInventorySummary(migrationProjectId, tenantId) : this.service.getInventorySummary(migrationProjectId);
   }
 
   /** @deprecated Use GET /servers/:id. */
   @Get(':id')
   @ApiOperation({ summary: 'DEPRECATED: get a server record by id', deprecated: true })
-  getServer(@Param('id') id: string) {
-    return this.service.getServer(id);
+  getServer(@Param('id') id: string, @CurrentTenant() tenantId?: string) {
+    return tenantId ? this.service.getServer(id, tenantId) : this.service.getServer(id);
   }
 
   /** @deprecated Use DELETE /servers/:id. */
@@ -157,7 +165,8 @@ export class StandaloneInventoryController {
     @Param('id') id: string,
     @CurrentUser() user?: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ) {
-    return this.service.deleteServer(id, user, requestId);
+    return tenantId ? this.service.deleteServer(id, user, requestId, tenantId) : this.service.deleteServer(id, user, requestId);
   }
 }

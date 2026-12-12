@@ -3,7 +3,7 @@ import {
   Patch, Post, Query, DefaultValuePipe,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
+import { CurrentTenant, CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
 import {
   HyperVInventoryService,
   type TestConnectionResponse,
@@ -33,21 +33,22 @@ export class HyperVInventoryController {
     @Body() dto: RegisterHyperVHostDto,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<HyperVHostView> {
-    return this.service.registerHost(dto, user, requestId);
+    return tenantId ? this.service.registerHost(dto, user, requestId, tenantId) : this.service.registerHost(dto, user, requestId);
   }
 
   @Get('hosts')
   @ApiOperation({ summary: 'List registered Hyper-V hosts' })
   @ApiQuery({ name: 'migrationProjectId', required: false })
-  listHosts(@Query('migrationProjectId', new ParseUUIDPipe({ optional: true })) migrationProjectId?: string): Promise<HyperVHostView[]> {
-    return this.service.listHosts(migrationProjectId);
+  listHosts(@Query('migrationProjectId', new ParseUUIDPipe({ optional: true })) migrationProjectId?: string, @CurrentTenant() tenantId?: string): Promise<HyperVHostView[]> {
+    return tenantId ? this.service.listHosts(migrationProjectId, tenantId) : this.service.listHosts(migrationProjectId);
   }
 
   @Get('hosts/:id')
   @ApiOperation({ summary: 'Get one Hyper-V host with status, capabilities and storage' })
-  getHost(@Param('id', ParseUUIDPipe) id: string): Promise<HyperVHostView> {
-    return this.service.getHost(id);
+  getHost(@Param('id', ParseUUIDPipe) id: string, @CurrentTenant() tenantId?: string): Promise<HyperVHostView> {
+    return tenantId ? this.service.getHost(id, tenantId) : this.service.getHost(id);
   }
 
   @Patch('hosts/:id')
@@ -58,8 +59,9 @@ export class HyperVInventoryController {
     @Body() dto: UpdateHyperVHostDto,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<HyperVHostView> {
-    return this.service.updateHost(id, dto, user, requestId);
+    return tenantId ? this.service.updateHost(id, dto, user, requestId, tenantId) : this.service.updateHost(id, dto, user, requestId);
   }
 
   @Delete('hosts/:id')
@@ -70,8 +72,9 @@ export class HyperVInventoryController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<void> {
-    return this.service.deleteHost(id, user, requestId);
+    return tenantId ? this.service.deleteHost(id, user, requestId, tenantId) : this.service.deleteHost(id, user, requestId);
   }
 
   @Post('hosts/:id/test-connection')
@@ -82,8 +85,9 @@ export class HyperVInventoryController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<TestConnectionResponse> {
-    return this.service.testConnection(id, user, requestId);
+    return tenantId ? this.service.testConnection(id, user, requestId, tenantId) : this.service.testConnection(id, user, requestId);
   }
 
   @Post('hosts/:id/discover')
@@ -94,8 +98,9 @@ export class HyperVInventoryController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<{ runId: string }> {
-    return this.service.enqueueDiscovery(id, 'manual', user, requestId);
+    return tenantId ? this.service.enqueueDiscovery(id, 'manual', user, requestId, tenantId) : this.service.enqueueDiscovery(id, 'manual', user, requestId);
   }
 
   @Get('hosts/:id/runs')
@@ -104,40 +109,41 @@ export class HyperVInventoryController {
   listRuns(
     @Param('id', ParseUUIDPipe) id: string,
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
+    @CurrentTenant() tenantId?: string,
   ): Promise<HyperVDiscoveryRunView[]> {
-    return this.service.listRuns(id, limit);
+    return tenantId ? this.service.listRuns(id, limit, tenantId) : this.service.listRuns(id, limit);
   }
 
   @Get('hosts/:id/switches')
   @ApiOperation({ summary: 'Virtual switches of a host' })
-  listSwitches(@Param('id', ParseUUIDPipe) id: string): Promise<HyperVSwitchView[]> {
-    return this.service.listSwitches(id);
+  listSwitches(@Param('id', ParseUUIDPipe) id: string, @CurrentTenant() tenantId?: string): Promise<HyperVSwitchView[]> {
+    return tenantId ? this.service.listSwitches(id, tenantId) : this.service.listSwitches(id);
   }
 
   // ─── Runs ───────────────────────────────────────────────────────────────
   @Get('runs/:runId')
   @ApiOperation({ summary: 'One run with status, error, warnings, versions and timings' })
-  getRun(@Param('runId', ParseUUIDPipe) runId: string): Promise<HyperVDiscoveryRunView> {
-    return this.service.getRun(runId);
+  getRun(@Param('runId', ParseUUIDPipe) runId: string, @CurrentTenant() tenantId?: string): Promise<HyperVDiscoveryRunView> {
+    return tenantId ? this.service.getRun(runId, tenantId) : this.service.getRun(runId);
   }
 
   // ─── VMs ────────────────────────────────────────────────────────────────
   @Get('vms')
   @ApiOperation({ summary: 'List VMs by hostId or migrationProjectId; presence=present (default) | missing | all. Items carry diskCount/totalDiskVirtualGb, not disks[]' })
-  listVms(@Query() query: ListHyperVVmsQueryDto): Promise<HyperVVmListItemView[]> {
-    return this.service.listVms(query);
+  listVms(@Query() query: ListHyperVVmsQueryDto, @CurrentTenant() tenantId?: string): Promise<HyperVVmListItemView[]> {
+    return tenantId ? this.service.listVms(query, tenantId) : this.service.listVms(query);
   }
 
   @Get('vms/:id')
   @ApiOperation({ summary: 'One VM with disks, NICs, firmware and lastRunId' })
-  getVm(@Param('id', ParseUUIDPipe) id: string): Promise<HyperVVmDetailView> {
-    return this.service.getVm(id);
+  getVm(@Param('id', ParseUUIDPipe) id: string, @CurrentTenant() tenantId?: string): Promise<HyperVVmDetailView> {
+    return tenantId ? this.service.getVm(id, tenantId) : this.service.getVm(id);
   }
 
   @Get('clusters')
   @ApiOperation({ summary: 'List Hyper-V clusters of a project' })
-  getClusters(@Query('migrationProjectId', ParseUUIDPipe) migrationProjectId: string) {
-    return this.service.getClusters(migrationProjectId);
+  getClusters(@Query('migrationProjectId', ParseUUIDPipe) migrationProjectId: string, @CurrentTenant() tenantId?: string) {
+    return tenantId ? this.service.getClusters(migrationProjectId, tenantId) : this.service.getClusters(migrationProjectId);
   }
 
   // ─── Legacy (deprecated, kept for one release) ───────────────────────────
@@ -149,8 +155,9 @@ export class HyperVInventoryController {
     @Body() dto: DiscoverHyperVDto,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ) {
-    return this.service.legacyDiscover(dto, user, requestId);
+    return tenantId ? this.service.legacyDiscover(dto, user, requestId, tenantId) : this.service.legacyDiscover(dto, user, requestId);
   }
 
   /** @deprecated Use POST /hosts + POST /hosts/:id/discover and poll GET /runs/:runId. */
@@ -161,7 +168,8 @@ export class HyperVInventoryController {
     @Body() dto: DiscoverHyperVDto,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ) {
-    return this.service.legacyDiscoverSync(dto, user, requestId);
+    return tenantId ? this.service.legacyDiscoverSync(dto, user, requestId, tenantId) : this.service.legacyDiscoverSync(dto, user, requestId);
   }
 }
