@@ -1,6 +1,6 @@
 # Woodpecker instance deployment report
 
-Date: 2026-12-01 (runtime re-audit)
+Date: 2026-12-12 (runtime re-audit)
 
 ## Result
 
@@ -23,10 +23,10 @@ Both server and agent are pinned to `v3.21.0`, the stable release identified fro
 
 - Docker Engine: `29.9.3`, Docker Desktop server available.
 - Docker Compose: `v5.7.0`.
-- Compose interpolation/configuration: valid with process-local validation placeholders; no credentials were written or displayed.
-- Pinned manifests: `woodpeckerci/woodpecker-server:v3.21.0` and `woodpeckerci/woodpecker-agent:v3.21.0` are available from the registry.
+- Compose interpolation/configuration: valid without credentials; `scripts/validate.ps1` passed. Startup remains fail-closed when `.env` is absent.
+- Pinned images pulled successfully: server digest `sha256:54000bd06b022dcac0b8fd987072c43766ed10b7643cf25ad9ff70af51196f08`; agent digest `sha256:9cf65859a977c20b44f27d4a1d69a5d1fcb2dfae21d2f6a08711f2b3cfac4e72`.
 - Runtime `.env`: absent, so no Woodpecker containers were started.
-- Existing application infrastructure observed separately: PostgreSQL 16, Redis 7, and Keycloak 24 containers are healthy; no Woodpecker objects were created or modified.
+- Docker runtime currently has no running containers; no Woodpecker objects were created or modified.
 - Git worktree: clean and synchronized with `origin/main`; no application Compose files or application volumes were modified.
 
 ## Not claimed

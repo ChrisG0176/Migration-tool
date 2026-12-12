@@ -27,7 +27,7 @@ The agent mounts the Docker socket because the Docker backend starts isolated st
 4. Set the client ID, client secret, administrator login, and `WOODPECKER_HOST` in `.env`.
 5. Run `scripts/validate.ps1`, then `scripts/start.ps1`.
 
-The initial deployment is deliberately not operational until OAuth credentials, a valid administrator, and a reachable host/callback are supplied. Do not substitute placeholder values.
+The initial deployment is deliberately not operational until OAuth credentials, a valid administrator, and a reachable host/callback are supplied. `scripts/validate.ps1` can render the Compose model without credentials; `scripts/start.ps1` remains fail-closed and refuses to start until real values are present. It generates only a missing agent secret locally, never OAuth credentials.
 
 ## Operations
 
