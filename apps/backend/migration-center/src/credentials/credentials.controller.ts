@@ -12,7 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
+import { CurrentTenant, CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
 import { CredentialsService } from './credentials.service';
 import { CreateCredentialDto } from './dto/create-credential.dto';
 import type { CredentialMetadata, CredentialRotationResult } from './credentials.types';
@@ -34,8 +34,9 @@ export class CredentialsController {
     @Body() dto: CreateCredentialDto,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<CredentialMetadata> {
-    return this.service.create(dto, user, requestId);
+    return tenantId ? this.service.create(dto, user, requestId, tenantId) : this.service.create(dto, user, requestId);
   }
 
   @Post('rotate-master-key')
@@ -53,15 +54,15 @@ export class CredentialsController {
   @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'List credentials (metadata only)' })
   @ApiQuery({ name: 'migrationProjectId', required: false })
-  list(@Query('migrationProjectId', new ParseUUIDPipe({ optional: true })) migrationProjectId?: string): Promise<CredentialMetadata[]> {
-    return this.service.list(migrationProjectId);
+  list(@Query('migrationProjectId', new ParseUUIDPipe({ optional: true })) migrationProjectId?: string, @CurrentTenant() tenantId?: string): Promise<CredentialMetadata[]> {
+    return tenantId ? this.service.list(migrationProjectId, tenantId) : this.service.list(migrationProjectId);
   }
 
   @Get(':id')
   @Roles('admin', 'engineer')
   @ApiOperation({ summary: 'Get one credential (metadata only)' })
-  get(@Param('id', ParseUUIDPipe) id: string): Promise<CredentialMetadata> {
-    return this.service.get(id);
+  get(@Param('id', ParseUUIDPipe) id: string, @CurrentTenant() tenantId?: string): Promise<CredentialMetadata> {
+    return tenantId ? this.service.get(id, tenantId) : this.service.get(id);
   }
 
   @Delete(':id')
@@ -72,7 +73,8 @@ export class CredentialsController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<void> {
-    return this.service.remove(id, user, requestId);
+    return tenantId ? this.service.remove(id, user, requestId, tenantId) : this.service.remove(id, user, requestId);
   }
 }

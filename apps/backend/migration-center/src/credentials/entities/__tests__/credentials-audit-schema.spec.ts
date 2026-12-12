@@ -9,6 +9,7 @@ import { DataSource, QueryRunner } from 'typeorm';
 import { ManagedCredentialEntity } from '../managed-credential.entity';
 import { AuditEventEntity } from '../../../audit/entities/audit-event.entity';
 import { AddManagedCredentialsAndAuditEvents1794441600000 } from '../../../migrations/1794441600000-AddManagedCredentialsAndAuditEvents';
+import { AddManagedCredentialTenant1794960000000 } from '../../../migrations/1794960000000-AddManagedCredentialTenant';
 
 function recordingRunner(): { runner: QueryRunner; sql: string[] } {
   const sql: string[] = [];
@@ -36,10 +37,13 @@ describe('managed_credentials / audit_events schema', () => {
     ds = new DataSource({ type: 'postgres', entities: [ManagedCredentialEntity, AuditEventEntity] });
     await (ds as unknown as { buildMetadatas(): Promise<void> }).buildMetadatas();
     const migration = new AddManagedCredentialsAndAuditEvents1794441600000();
+    const tenantMigration = new AddManagedCredentialTenant1794960000000();
     const up = recordingRunner();
     await migration.up(up.runner);
+    await tenantMigration.up(up.runner);
     upSql = up.sql;
     const down = recordingRunner();
+    await tenantMigration.down(down.runner);
     await migration.down(down.runner);
     downSql = down.sql;
   });
@@ -53,6 +57,9 @@ describe('managed_credentials / audit_events schema', () => {
     const meta = ds.getMetadata(entity as Function);
     expect(meta.tableName).toBe(table);
     const cols = columnsOf(createFor(table));
+    if (table === 'managed_credentials' && upSql.some((s) => s.includes('ADD "tenantId"'))) {
+      cols.set('tenantId', 'VARCHAR(128)');
+    }
     expect([...cols.keys()].sort()).toEqual(meta.columns.map((c) => c.databaseName).sort());
     for (const c of meta.columns) {
       const def = cols.get(c.databaseName)!;
@@ -79,7 +86,7 @@ describe('managed_credentials / audit_events schema', () => {
       expect(upSql).toContain(`CREATE INDEX "${idx.name}" ON "managed_credentials" (${cols})`);
     }
     expect(meta.indices.map((i) => i.name).sort()).toEqual([
-      'IDX_managed_credentials_keyVersion', 'IDX_managed_credentials_migrationProjectId',
+      'IDX_managed_credentials_keyVersion', 'IDX_managed_credentials_migrationProjectId', 'IDX_managed_credentials_tenantId',
     ]);
   });
 
@@ -104,6 +111,7 @@ describe('managed_credentials / audit_events schema', () => {
     const createdIndexes = upSql.map((s) => s.match(/^CREATE INDEX "(\w+)"/)?.[1]).filter(Boolean);
     for (const t of createdTables) expect(downSql).toContain(`DROP TABLE IF EXISTS "${t}"`);
     for (const i of createdIndexes) expect(downSql).toContain(`DROP INDEX IF EXISTS "${i}"`);
-    expect(downSql).toHaveLength(createdTables.length + createdIndexes.length);
+    expect(downSql).toContain('ALTER TABLE "managed_credentials" DROP COLUMN "tenantId"');
+    expect(downSql).toHaveLength(createdTables.length + createdIndexes.length + 1);
   });
 });

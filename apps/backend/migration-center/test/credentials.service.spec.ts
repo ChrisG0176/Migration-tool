@@ -105,6 +105,15 @@ describe('CredentialsService (M0-04)', () => {
   });
 
   describe('list() / get()', () => {
+    it('persists tenant ownership and hides another tenant from metadata reads', async () => {
+      const tenantA = await service.create({ ...winrm(), name: 'tenant-a' }, user, undefined, 'tenant-a');
+      await service.create({ ...winrm(), name: 'tenant-b' }, user, undefined, 'tenant-b');
+
+      expect(repo.rows.get(tenantA.id)?.tenantId).toBe('tenant-a');
+      expect((await service.list(undefined, 'tenant-a')).map((item) => item.id)).toEqual([tenantA.id]);
+      await expect(service.get(tenantA.id, 'tenant-b')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
     it('return metadata only and never select the ciphertext column', async () => {
       const a = await service.create(winrm(), user);
       const list = await service.list();

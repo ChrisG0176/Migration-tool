@@ -62,6 +62,8 @@ export interface ResolveContext {
   /** Free-form purpose label (no secrets), e.g. `hyperv-discovery`. */
   purpose?: string;
   correlationId?: string;
+  /** Tenant boundary supplied by a trusted caller when resolving a scoped credential. */
+  tenantId?: string;
 }
 
 /**

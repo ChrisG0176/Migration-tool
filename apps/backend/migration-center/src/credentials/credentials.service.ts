@@ -49,6 +49,7 @@ const METADATA_SELECT = {
   username: true,
   domain: true,
   migrationProjectId: true,
+  tenantId: true,
   keyVersion: true,
   createdBy: true,
   createdAt: true,
@@ -119,13 +120,13 @@ export class CredentialsService {
     @Optional() @Inject(CREDENTIAL_REFERENCE_CHECKERS) private readonly referenceCheckers: CredentialReferenceChecker[] = [],
   ) {}
 
-  async create(dto: CreateCredentialDto, user: AuditJwtLike, correlationId?: string): Promise<CredentialMetadata> {
+  async create(dto: CreateCredentialDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<CredentialMetadata> {
     const actor = auditActorFromJwt(user);
     if (dto.passphrase !== undefined && dto.kind !== 'ssh-key') {
       throw new BadRequestException('passphrase is only allowed for kind ssh-key');
     }
 
-    if (await this.repo.exist({ where: { name: dto.name } })) {
+    if (await this.repo.exist({ where: { name: dto.name, ...(tenantId ? { tenantId } : {}) } })) {
       await this.auditCreateFailure(actor, dto, 'name-conflict', correlationId);
       throw new ConflictException('A credential with this name already exists');
     }
@@ -156,6 +157,7 @@ export class CredentialsService {
     const entity = this.repo.create({
       id,
       migrationProjectId: dto.migrationProjectId ?? null,
+      tenantId: tenantId ?? null,
       name: dto.name,
       kind: dto.kind,
       username: dto.username,
@@ -194,19 +196,26 @@ export class CredentialsService {
     return toCredentialMetadata(saved);
   }
 
-  async list(migrationProjectId?: string): Promise<CredentialMetadata[]> {
+  async list(migrationProjectId?: string, tenantId?: string): Promise<CredentialMetadata[]> {
+    const projectScope = migrationProjectId
+      ? [{ migrationProjectId }, { migrationProjectId: IsNull() }]
+      : [{}];
     const rows = await this.repo.find({
       select: METADATA_SELECT,
       // A project's credentials plus global ones (migrationProjectId NULL), M1-07 decision.
-      where: migrationProjectId ? [{ migrationProjectId }, { migrationProjectId: IsNull() }] : {},
+      // Tenant scope is applied to every OR branch; legacy null-tenant rows are not
+      // visible to tenant-scoped requests.
+      where: tenantId
+        ? projectScope.map((scope) => ({ ...scope, tenantId }))
+        : (migrationProjectId ? projectScope : {}),
       order: { name: 'ASC' },
     });
     return rows.map(toCredentialMetadata);
   }
 
-  async get(id: string): Promise<CredentialMetadata> {
+  async get(id: string, tenantId?: string): Promise<CredentialMetadata> {
     assertCredentialId(id);
-    const row = await this.repo.findOne({ select: METADATA_SELECT, where: { id } });
+    const row = await this.repo.findOne({ select: METADATA_SELECT, where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!row) throw new NotFoundException(`Credential ${id} not found`);
     return toCredentialMetadata(row);
   }
@@ -246,11 +255,11 @@ export class CredentialsService {
     return result;
   }
 
-  async remove(id: string, user: AuditJwtLike, correlationId?: string): Promise<void> {
+  async remove(id: string, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<void> {
     assertCredentialId(id);
     const actor = auditActorFromJwt(user);
     const target = { type: 'credential', id };
-    const row = await this.repo.findOne({ select: METADATA_SELECT, where: { id } });
+    const row = await this.repo.findOne({ select: METADATA_SELECT, where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!row) {
       await this.audit.record({ actor, action: 'credential.delete', target, outcome: 'failure', correlationId, details: { reason: 'not-found' } });
       throw new NotFoundException(`Credential ${id} not found`);
@@ -308,7 +317,7 @@ export class CredentialsService {
     const base = { actor, action: 'credential.resolve', target, correlationId: ctx.correlationId } as const;
     const purpose = ctx.purpose ? { purpose: ctx.purpose } : {};
 
-    const row = await this.repo.findOne({ where: { id } });
+    const row = await this.repo.findOne({ where: { id, ...(ctx.tenantId ? { tenantId: ctx.tenantId } : {}) } });
     if (!row) {
       await this.audit.record({ ...base, outcome: 'failure', details: { ...purpose, reason: 'not-found' } });
       throw new NotFoundException(`Credential ${id} not found`);
@@ -337,7 +346,7 @@ export class CredentialsService {
     }
 
     try {
-      await this.repo.update({ id }, { lastUsedAt: new Date() });
+      await this.repo.update({ id, ...(ctx.tenantId ? { tenantId: ctx.tenantId } : {}) }, { lastUsedAt: new Date() });
     } catch (err) {
       // The audit row below is the authoritative usage record.
       this.logger.warn(`Credential ${id}: lastUsedAt could not be updated (${(err as Error)?.name ?? 'error'})`);

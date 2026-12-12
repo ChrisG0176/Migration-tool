@@ -23,10 +23,15 @@ export class ManagedCredentialEntity {
   @PrimaryColumn('uuid', { primaryKeyConstraintName: 'PK_managed_credentials' })
   id!: string;
 
-  /** Scope only (tenant scoping arrives in M8). NULL = not bound to a project. */
+  /** Scope only (NULL = not bound to a project). */
   @Index('IDX_managed_credentials_migrationProjectId')
   @Column({ type: 'uuid', nullable: true })
   migrationProjectId!: string | null;
+
+  /** Null is retained for legacy records pending tenant assignment. */
+  @Index('IDX_managed_credentials_tenantId')
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  tenantId!: string | null;
 
   @Column({ type: 'varchar', length: 200 })
   name!: string;
