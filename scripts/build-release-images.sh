@@ -30,6 +30,10 @@ mkdir -p artifacts/release
     image="$repo_prefix-$service:$IMAGE_TAG"
     id=$(docker image inspect "$image" --format '{{.Id}}')
     digest=$(docker image inspect "$image" --format '{{join .RepoDigests " "}}')
+    if [ "${PUSH_IMAGES:-false}" = 'true' ] && ! printf '%s' "$digest" | grep -Eq 'sha256:'; then
+      echo "Published image has no registry digest: $image" >&2
+      exit 1
+    fi
     echo "image=$image id=$id repoDigests=${digest:-unpublished}"
   done
 } > artifacts/release/image-manifest.txt
