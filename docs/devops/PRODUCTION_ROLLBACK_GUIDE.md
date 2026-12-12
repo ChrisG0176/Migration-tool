@@ -8,4 +8,4 @@ Use the protected deployment host after an authorised incident decision:
 .\scripts\production-rollback.ps1 -ReleaseReference <git-commit-sha> -ConfirmRollback
 ```
 
-The script validates the reference against the complete release digest manifest, checks registry availability and Compose configuration, writes a non-secret audit record, redeploys with `up -d --no-build`, and prints service status. If the manifest, target image, or validation is unavailable, it makes no deployment change.
+The script validates the reference against the complete release digest manifest, checks registry availability and Compose configuration, writes a non-secret audit record, redeploys with `up -d --no-build`, and requires every service to be running with any reported health check healthy. If the manifest, target image, validation, or post-rollback health is unavailable, it fails rather than reporting completion.

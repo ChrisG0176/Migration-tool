@@ -48,8 +48,15 @@ try {
     $audit | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $auditPath ("rollback-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))) -Encoding utf8
     & docker compose --project-name $ProjectName --env-file $tempEnv --file $composePath up -d --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Rollback deployment failed.' }
-    & docker compose --project-name $ProjectName --env-file $tempEnv --file $composePath ps
+    $statusJson = & docker compose --project-name $ProjectName --env-file $tempEnv --file $composePath ps --all --format json
     if ($LASTEXITCODE -ne 0) { throw 'Rollback health/status verification failed.' }
+    $statusRows = @($statusJson | ConvertFrom-Json)
+    if ($statusRows.Count -eq 0) { throw 'Rollback health/status verification returned no services.' }
+    $notRunning = @($statusRows | Where-Object { $_.State -notmatch '^running$' })
+    $notHealthy = @($statusRows | Where-Object { $_.Health -and $_.Health -notmatch '^healthy$' })
+    if ($notRunning.Count -gt 0) { throw "Rollback left non-running services: $($notRunning.Name -join ', ')" }
+    if ($notHealthy.Count -gt 0) { throw "Rollback left unhealthy services: $($notHealthy.Name -join ', ')" }
+    $statusRows | Format-Table Name, State, Health | Out-String | Write-Host
     Write-Host 'Rollback completed. Database schemas were not downgraded and persistent data was not removed.'
   }
 }
