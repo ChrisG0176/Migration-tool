@@ -252,6 +252,33 @@ describe('MigrationProjectService', () => {
     });
   });
 
+  describe('tenant isolation', () => {
+    it('writes the tenant boundary when creating a project', async () => {
+      projectRepo.create.mockReturnValue(SAVED_PROJECT);
+      projectRepo.save.mockResolvedValue(SAVED_PROJECT);
+
+      await service.create(BASE_DTO, 'tenant-a');
+
+      expect(projectRepo.create).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'tenant-a' }));
+    });
+
+    it('includes the tenant boundary in list queries', async () => {
+      await service.findAll(undefined, 'tenant-a');
+
+      expect(projectRepo.find).toHaveBeenCalledWith({
+        where: { tenantId: 'tenant-a' },
+        order: { createdAt: 'DESC' },
+      });
+    });
+
+    it('does not return a project through another tenant boundary', async () => {
+      projectRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.findOne('proj-uuid-1', 'tenant-b')).rejects.toThrow(NotFoundException);
+      expect(projectRepo.findOne).toHaveBeenCalledWith({ where: { id: 'proj-uuid-1', tenantId: 'tenant-b' } });
+    });
+  });
+
   // =========================================================================
   // updateStatus()
   // =========================================================================

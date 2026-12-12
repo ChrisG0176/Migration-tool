@@ -16,6 +16,10 @@ export interface JwtPayload {
   realm_access?: { roles: string[] };
   resource_access?: Record<string, { roles: string[] }>;
   scope?: string;
+  /** Preferred tenant claim issued by the identity provider. */
+  tenant_id?: string;
+  /** Optional Keycloak group claims; tenant groups use /tenants/<id>. */
+  groups?: string[];
 }
 
 export interface AuthenticatedRequest extends Request {
