@@ -77,6 +77,13 @@ Every decision below is grounded in the repository analysis of 2026-11-10 (see `
   - Support HTTPS on port 5986 with certificate verification by default.
   - Kerberos support is a later item. NTLM over HTTPS is the documented minimum for production.
 - The documented least privilege is membership in the **Hyper-V Administrators** group on source and target hosts, plus remote management rights. Domain Admin is not required.
+- **Correction (2026-12-14, lab findings L-4/L-5 in `TESTING_STATUS.md` §4.1):** Hyper-V Administrators plus Remote Management Users is **not** enough over WinRM.
+  - The default WinRM RootSDDL grants the remote shell only to Administrators.
+  - With a network logon token, Hyper-V and WMI/CIM deny a non-admin account.
+  - **Supported for now:** a **domain** account in the local Administrators group of each host. Domain accounts are not filtered by remote UAC.
+  - **Local accounts** additionally need `LocalAccountTokenFilterPolicy=1`, which weakens remote UAC. That is acceptable only in a lab.
+  - A real least-privilege recipe (RootSDDL Read+Execute, WMI "Remote Enable" on the namespaces used, and Hyper-V authorization) is open as backlog M1-11 and needs a lab proof.
+  - Domain Admin is still not required.
 - PowerShell output is always `ConvertTo-Json -Depth n`, parsed with schema validation, and covered by recorded fixtures in tests.
 - **NTLM needs MD4, which OpenSSL 3 no longer provides** (found in M0-08: `createHash('md4')` throws on Node 22/24, including the shipped `node:22-alpine` images). So NTLM WinRM fails today. The decision for M1-01 is a small, tested pure-JS MD4 used only for the NT hash in `ntlm.ts`. Enabling the OpenSSL legacy provider for the whole process is rejected, because it re-enables other weak algorithms everywhere. Kerberos stays the long-term option.
 

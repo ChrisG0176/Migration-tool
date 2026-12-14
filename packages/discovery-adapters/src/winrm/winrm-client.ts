@@ -20,6 +20,16 @@ import { request as httpRequest, Agent as HttpAgent, RequestOptions } from 'http
 import { request as httpsRequest, Agent as HttpsAgent, RequestOptions as HttpsRequestOptions } from 'https';
 import { randomUUID } from 'crypto';
 import { buildType1Message, parseType2Message, buildType3Message, splitNtlmUser } from './ntlm';
+
+/**
+ * Windows WinRM (default config: Negotiate=true) offers only the SPNEGO scheme `Negotiate`. It
+ * accepts raw NTLMSSP tokens inside it, but answers an `Authorization: NTLM ...` request with a
+ * bare `WWW-Authenticate: Negotiate` and no challenge. So NTLM tokens are sent as `Negotiate`.
+ * Found in the first local lab run (2026-12-14); the fake WinRM transport had accepted `NTLM`.
+ */
+function asNegotiate(ntlmHeader: string): string {
+  return 'Negotiate ' + ntlmHeader.replace(/^NTLM\s+/i, '');
+}
 import { DiscoveryAuthError, DiscoveryConnectionError, DiscoveryParseError, DiscoveryTimeoutError } from '../errors';
 
 export interface WinRmOptions {
@@ -211,8 +221,11 @@ export class WinRmClient implements WinRmExecutor {
         );
         res.on('error', (e: Error) => reject(new TransportError(this.sanitize(e.message), 'connection', undefined, true)));
       });
-      req.on('socket', (s: { on?: (ev: string, cb: () => void) => void } | undefined) => {
-        s?.on?.('connect', () => (connected = true));
+      // Keep-alive sockets are reused across requests: a reused socket is already connected, and a
+      // per-request 'on' listener would pile up (MaxListenersExceededWarning seen in the lab run).
+      req.on('socket', (s: { connecting?: boolean; once?: (ev: string, cb: () => void) => void } | undefined) => {
+        if (s && s.connecting === false) connected = true;
+        else s?.once?.('connect', () => (connected = true));
       });
       req.setTimeout(timeoutMs, () => {
         timedOut = true;
@@ -253,8 +266,21 @@ export class WinRmClient implements WinRmExecutor {
     );
   }
 
-  private httpFailure(res: HttpResponse): DiscoveryConnectionError {
+  private httpFailure(res: HttpResponse): DiscoveryConnectionError | DiscoveryAuthError {
     const reason = extractFaultReason(res.body);
+    // WSManFault Code 5 (ERROR_ACCESS_DENIED): the logon worked, but the account may not open a
+    // remote shell. Windows only grants the shell (WinRM RootSDDL) to Administrators by default;
+    // "Remote Management Users" covers PowerShell endpoints only. This is a permission problem,
+    // not a network one (lab finding 2026-12-14), so it is typed 'auth' and never retried.
+    if (/<(?:\w+:)?WSManFault\b[^>]*\bCode="5"/.test(res.body)) {
+      return new DiscoveryAuthError(
+        this.sanitize(
+          `WinRM access denied (HTTP ${res.statusCode}${reason ? `: ${reason}` : ''}): the account authenticated but may not open a ` +
+            'remote shell. Use an account in the local Administrators group, or grant it Read and Execute in the WinRM RootSDDL.',
+        ),
+        this.opts.host,
+      );
+    }
     return new DiscoveryConnectionError(
       this.sanitize(`WinRM request failed: HTTP ${res.statusCode}${reason ? `: ${reason}` : ''}`),
       this.opts.host,
@@ -268,7 +294,7 @@ export class WinRmClient implements WinRmExecutor {
 
     // Type 1 (Negotiate)
     const step1 = await this.doRequest(
-      { Authorization: buildType1Message(), 'Content-Type': contentType, 'Content-Length': contentLen },
+      { Authorization: asNegotiate(buildType1Message()), 'Content-Type': contentType, 'Content-Length': contentLen },
       soapBody,
       timeoutMs,
     );
@@ -276,7 +302,7 @@ export class WinRmClient implements WinRmExecutor {
 
     const challenge = (headerString(step1.headers['www-authenticate']) ?? '')
       .split(/,\s*/)
-      .find((h) => /^NTLM \S+/i.test(h));
+      .find((h) => /^(NTLM|Negotiate) \S+/i.test(h));
     if (!challenge) {
       throw new DiscoveryAuthError(
         'WinRM host did not offer an NTLM challenge (check that Negotiate/NTLM authentication is enabled on the WinRM service)',
@@ -286,7 +312,7 @@ export class WinRmClient implements WinRmExecutor {
 
     let type3: string;
     try {
-      type3 = buildType3Message(parseType2Message(challenge), user, this.opts.password, domain, '');
+      type3 = asNegotiate(buildType3Message(parseType2Message(challenge), user, this.opts.password, domain, ''));
     } catch (e) {
       throw new DiscoveryAuthError(`Invalid NTLM challenge from host: ${(e as Error).message}`, this.opts.host);
     }
@@ -355,7 +381,7 @@ export class WinRmClient implements WinRmExecutor {
     <w:Locale xml:lang="en-US" s:mustUnderstand="false"/>
     <p:DataLocale xml:lang="en-US" s:mustUnderstand="false"/>
     <w:OperationTimeout>PT${opTimeout}.000S</w:OperationTimeout>
-    <w:Action s:mustUnderstand="true">${action}</w:Action>${extra}
+    <a:Action s:mustUnderstand="true">${action}</a:Action>${extra}
   </s:Header>`;
   }
 

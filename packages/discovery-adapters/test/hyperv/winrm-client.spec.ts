@@ -82,9 +82,11 @@ describe('WinRmClient over the WS-Man fake (real client, fake transport)', () =>
     installFakeWsmanTransport([host]);
     await client('hv22').executePowerShell('Get-Date | ConvertTo-Json');
 
-    const type3 = (httpsModule.request as unknown as jest.Mock).mock.calls
-      .map(([opts]) => String(opts.headers.Authorization))
-      .map((h) => Buffer.from(h.slice(5), 'base64'))
+    const authHeaders = (httpsModule.request as unknown as jest.Mock).mock.calls.map(([opts]) => String(opts.headers.Authorization));
+    // Windows WinRM only offers 'Negotiate'; raw NTLMSSP tokens travel inside it (lab finding 2026-12-14).
+    expect(authHeaders.every((h) => h.startsWith('Negotiate '))).toBe(true);
+    const type3 = authHeaders
+      .map((h) => Buffer.from(h.replace(/^Negotiate /, ''), 'base64'))
       .filter((b) => b.readUInt32LE(8) === 3);
     expect(type3.length).toBe(4);
     const field = (m: Buffer, off: number) => m.subarray(m.readUInt32LE(off + 4), m.readUInt32LE(off + 4) + m.readUInt16LE(off));
@@ -201,5 +203,19 @@ describe('WinRmClient TLS failures (stubbed https.request)', () => {
     expect(err).toBeInstanceOf(DiscoveryConnectionError);
     expect(err.message).toMatch(/TLS certificate verification failed for hv32:5986 \(DEPTH_ZERO_SELF_SIGNED_CERT\)/);
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WinRmClient: shell access denied after a successful logon (lab finding 2026-12-14)', () => {
+  it('types WSManFault Code 5 as auth with an actionable message, after exactly one auth attempt', async () => {
+    const host = new FakeHyperVHost({ hostname: 'hv-rmu' });
+    host.shellAccessDenied = true;
+    installFakeWsmanTransport([host]);
+    const err = await client('hv-rmu').executePowerShell('Get-Date').catch((e) => e);
+    expect(err).toBeInstanceOf(DiscoveryAuthError);
+    expect(discoveryErrorTypeOf(err)).toBe('auth');
+    expect(err.message).toMatch(/may not open a remote shell/);
+    expect(err.message).not.toContain(PASSWORD);
+    expect(host.authAttempts).toBe(1);
   });
 });

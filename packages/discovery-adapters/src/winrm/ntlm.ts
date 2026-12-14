@@ -64,7 +64,8 @@ export interface Type2Challenge {
 }
 
 export function parseType2Message(header: string): Type2Challenge {
-  const buf = Buffer.from(header.replace(/^NTLM\s+/i, ''), 'base64');
+  // Windows WinRM answers in the SPNEGO scheme ('Negotiate <raw NTLMSSP>'); accept both prefixes.
+  const buf = Buffer.from(header.replace(/^(NTLM|Negotiate)\s+/i, ''), 'base64');
 
   if (buf.length < 32 || !buf.subarray(0, 8).equals(NTLM_SIG)) {
     throw new Error('Invalid NTLM Type 2 signature');

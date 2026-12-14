@@ -128,7 +128,31 @@ What every fake host provides:
 ## 4. Lab verification log
 | Date | Milestone | Environment | Scenario | Result | Evidence |
 |---|---|---|---|---|---|
-| – | – | – | – | – | – |
+| 2026-12-14 | M1-08 (partial), M2-07 (Windows, partial), M3-02 (partial) | Developer workstation: Windows 11 Pro 10.0.26300, client Hyper-V 10.0.26100, Intel Core Ultra 7, 64 GB, NVMe GPT/UEFI, Secure Boot, TPM 2.0, BitLocker on C:/D:. WinRM HTTPS on 127.0.0.1:5986 (self-signed cert, `--insecure`), NTLM, local account `pwt-lab`. 0 VMs on the host | `scripts/lab/local-hyperv-lab.cjs` (read-only): Hyper-V test-connection, discover ×2, VM ids stable, wrong password, physical (Windows) test-connection + discover, physical rules, V2V disk rules, P2V source→target rules | **Pass with an admin token:** all 10 steps OK. Hyper-V host, capabilities (config versions 8.0–12.0, default 12.0), 2 storage locations and 2 switches. Wrong password → `auth` after one attempt (8 ms). Physical: 1 NVMe GPT disk with stable `eui.` key, 7 partitions with ESP, 6 volumes (BitLocker C:/D: reported as protection `suspended`), 7 NICs, 325 services, 3 controllers. Client SKU → features `not-applicable`. P2V rules: memory blocker (source 63.4 GB > host free 38.2 GB, correct), network and storage `unknown` because no mapping or path was given. **Non-admin token (Hyper-V Administrators + Remote Management Users):** physical discovery degraded honestly (21 `insufficient-privileges` warnings, nulls, 5 `unknown` findings, no failure); Hyper-V denied (see findings L-4/L-5). **Not covered:** VMs (none on host), Server SKU, cluster, Linux, Kerberos | `.lab-evidence/local-hyperv-2026-12-14T20-39-50-147Z.json` SHA-256 `5fe7a602491b54951f8c8e03ba57a445c09e51a76c9c28c2bfa63875aefa090f` (admin run); `…20-31-11-588Z.json` SHA-256 `cd769c907b68a694e8c339b0b7403814e0bd2470d4aa821ca2781255fbc7112e` (non-admin run). Git-ignored; machine details |
+
+### 4.1 Real-host findings from the first lab run (2026-12-14)
+These are the first real-host defects. **The fakes had hidden all of them.**
+
+- **L-1 (fixed): the WinRM client sent NTLM in the wrong scheme.** It sent `Authorization: NTLM …`.
+  - A default Windows WinRM service (`Negotiate=true`) offers only `Negotiate`, and answers the `NTLM` scheme with no challenge. NTLM logon therefore failed on every default host, for both M1 Hyper-V and M2 Windows discovery.
+  - Fix: NTLMSSP tokens are now sent inside `Negotiate`, and challenges are accepted in both schemes.
+  - The fake now behaves like Windows: it rejects the `NTLM` scheme without a challenge.
+- **L-2 (fixed): the WinRM client used the wrong namespace for `Action`.** It sent `<w:Action>` (WS-Management namespace) with `mustUnderstand="true"`. Windows rejects that with HTTP 500.
+  - Fix: `<a:Action>` (WS-Addressing), as the WS-Management spec requires.
+  - The fake now rejects the old form with the same 500.
+- **L-3 (fixed): shell access denied was typed as a connection error.** When the logon works but the account may not open a remote shell, Windows answers with HTTP 500 and WSManFault Code 5. This was typed `connection`.
+  - Fix: it is now `auth`, with an actionable message, and it is never retried.
+  - A new fake mode, `shellAccessDenied`, covers it with a regression spec.
+- **L-4 (documentation, ADR-006 corrected): "Hyper-V Administrators" alone is not enough remotely.** On this host a non-admin local account with Hyper-V Administrators and Remote Management Users still failed:
+  - The WinRM shell is granted only to Administrators by the default RootSDDL.
+  - With a network logon token, Hyper-V answered "authorization policy" denied, and WMI/CIM in `root\cimv2` was denied too.
+  - The same account works locally (`runas`: `Get-VM` and CIM OK).
+- **L-5 (documentation): local administrator accounts are filtered by remote UAC.** A local, non-built-in administrator account gets a filtered token over WinRM, unless `LocalAccountTokenFilterPolicy=1`.
+  - Domain accounts in the local Administrators group are not filtered. That is the expected production setup.
+  - The lab used `LocalAccountTokenFilterPolicy=1` temporarily and reverted it.
+- **L-6 (fixed): keep-alive socket listeners leaked.** Reused keep-alive sockets got one more `connect` listener per request (`MaxListenersExceededWarning`). Fixed.
+- **L-7 (lab setup): IPv6 `::1` was reset.** `localhost` resolves to `::1` first, and an HTTPS listener bound to `IP:127.0.0.1` resets IPv6 connections. The lab script uses `127.0.0.1`.
+- **Open (verify): BitLocker protection status.** Both encrypted volumes came back as protection `suspended` (`ProtectionStatus Off`). This still has to be cross-checked against `Get-BitLockerVolume` / `manage-bde -status` on the host. `Off` while encryption is still in progress, or on Windows 11 device encryption before activation, also maps to `suspended`.
 
 ## 5. Required scenario coverage (filled in per milestone)
 - **M1:** valid credentials; wrong password (exactly one attempt, `auth` error shown); host unreachable; Hyper-V role missing; Gen1 VM; Gen2 VM with Secure Boot; VM with differencing disk; clustered host; re-sync keeps VM ids.

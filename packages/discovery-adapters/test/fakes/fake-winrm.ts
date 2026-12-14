@@ -41,6 +41,13 @@ const httpsModule = require('https') as typeof import('https');
 export class FakeWinRmHost extends FakeHostBase {
   protected readonly transportName: string = 'winrm';
 
+  /**
+   * When true, the account authenticates but may not open a remote shell: Shell Create answers like
+   * a Windows host whose WinRM RootSDDL does not grant the account (HTTP 500, WSManFault Code 5).
+   * This is the default for a non-administrator local account (lab finding 2026-12-14).
+   */
+  shellAccessDenied = false;
+
   constructor(options: FakeHostOptions) {
     super(options);
   }
@@ -271,11 +278,12 @@ function ntlmType2(): string {
   buf.writeUInt32LE(2, 8);
   buf.writeUInt32LE(0x60088215, 20);
   Buffer.from('0123456789abcdef', 'hex').copy(buf, 24);
-  return 'NTLM ' + buf.toString('base64');
+  // Real Windows WinRM answers in the scheme it offers: 'Negotiate <raw NTLMSSP>'.
+  return 'Negotiate ' + buf.toString('base64');
 }
 
 function ntlmMessage(header: string): { type: number; username?: string } {
-  const buf = Buffer.from(header.replace(/^NTLM\s+/i, ''), 'base64');
+  const buf = Buffer.from(header.replace(/^(NTLM|Negotiate)\s+/i, ''), 'base64');
   if (buf.length < 12) return { type: 0 };
   const type = buf.readUInt32LE(8);
   if (type !== 3 || buf.length < 44) return { type };
@@ -414,7 +422,13 @@ class FakeWsmanRequest extends EventEmitter {
   private process(): void {
     if (this.destroyed) return;
     const body = Buffer.concat(this.chunks).toString('utf-8');
-    const action = /<w:Action[^>]*>([^<]+)<\/w:Action>/.exec(body)?.[1] ?? 'unknown';
+    // WS-Addressing Action (a:Action). A real Windows WinRM rejects an unknown mustUnderstand header
+    // such as w:Action with HTTP 500 (lab finding 2026-12-14); the fake used to accept it.
+    const action = /<a:Action[^>]*>([^<]+)<\/a:Action>/.exec(body)?.[1] ?? 'unknown';
+    if (action === 'unknown' && /<w:Action[^>]*s:mustUnderstand="true"/.test(body)) {
+      this.host.transportRequests += 1;
+      return this.respond(500, soapFault('The WS-Management service cannot process a SOAP header in the request that is marked as mustUnderstand by the client.'));
+    }
     const authz = headerValue(this.opts.headers, 'authorization') ?? '';
     const host = this.host;
     host.transportRequests += 1;
@@ -430,6 +444,13 @@ class FakeWsmanRequest extends EventEmitter {
       username = decoded.slice(0, idx);
       password = decoded.slice(idx + 1);
     } else if (/^NTLM /i.test(authz)) {
+      // Like a default Windows WinRM service (Negotiate=true): the bare NTLM scheme is not offered,
+      // so the request gets a 401 with 'WWW-Authenticate: Negotiate' and no challenge. This is the
+      // real-host behaviour the first local lab run (2026-12-14) found; the fake used to accept it.
+      authScheme = 'ntlm-negotiate';
+      this.record(action, authScheme, 401);
+      return this.respond(401, '', { 'www-authenticate': 'Negotiate' });
+    } else if (/^Negotiate /i.test(authz)) {
       const msg = ntlmMessage(authz);
       if (msg.type === 1) {
         authScheme = 'ntlm-negotiate';
@@ -464,6 +485,17 @@ class FakeWsmanRequest extends EventEmitter {
 
     // --- WS-Man operations ----------------------------------------------------------------
     if (action === ACTION_CREATE) {
+      if (host.shellAccessDenied) {
+        this.record(action, authScheme, 500);
+        return this.respond(
+          500,
+          envelope(
+            '<s:Fault><s:Code><s:Value>s:Sender</s:Value></s:Code><s:Reason><s:Text xml:lang="en-US">Access is denied. </s:Text></s:Reason>' +
+              '<s:Detail><f:WSManFault xmlns:f="http://schemas.microsoft.com/wbem/wsman/1/wsmanfault" Code="5" Machine="fake">' +
+              '<f:Message>Access is denied. </f:Message></f:WSManFault></s:Detail></s:Fault>',
+          ),
+        );
+      }
       const shellId = `FAKE-SHELL-${++this.state.seq}`;
       this.record(action, authScheme, 200);
       return this.respond(200, envelope(`<rsp:Shell><rsp:ShellId>${shellId}</rsp:ShellId></rsp:Shell>`));
