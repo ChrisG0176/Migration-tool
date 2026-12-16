@@ -84,7 +84,8 @@ else {
   $manifest = Get-Content -Raw -LiteralPath $manifestPath
   if ($manifest -notmatch ('release=' + [regex]::Escape([string]$values.IMAGE_TAG))) { Fail 'Release digest manifest does not match IMAGE_TAG.' }
   foreach ($service in $services) {
-    if ($manifest -notmatch ("pwt-migration-$service.*repoDigests=.*sha256:")) { Fail "Release digest manifest has no immutable digest for: $service" }
+    $expectedImage = [regex]::Escape("$($values.IMAGE_REPOSITORY_PREFIX)-$service")
+    if ($manifest -notmatch ("$expectedImage.*repoDigests=.*sha256:")) { Fail "Release digest manifest has no immutable digest for: $service" }
   }
   if ($failures.Count -eq 0) { Pass 'Release digest manifest matches the requested immutable release.' }
 }
