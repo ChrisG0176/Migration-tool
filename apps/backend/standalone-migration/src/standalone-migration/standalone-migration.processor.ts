@@ -55,15 +55,11 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
         this.logger.log(`Ignoring duplicate standalone migration delivery for plan ${planId}, executionId=${executionId}`);
         return;
       }
-      const persistedStep = await this.stepRepo?.findOne({ where: { planId, ordinal: 1 } });
-      const persistedExecutionId = persistedStep?.evidence && typeof persistedStep.evidence === 'object'
-        ? (persistedStep.evidence as { executionId?: unknown }).executionId
-        : undefined;
-      if (persistedStep?.status === 'succeeded' && persistedExecutionId === executionId) {
+      const claim = await this.claimStep(planId, executionId);
+      if (claim === 'duplicate') {
         this.logger.log(`Ignoring duplicate standalone migration delivery for plan ${planId}, executionId=${executionId}`);
         return;
       }
-      await this.markStep(planId, 'running', 1, null, null);
       await this.publishProgress(plan, 'pre-validation', 'running', 0);
       await job.progress(0);
       await this.stepPreValidate(plan);
@@ -144,6 +140,31 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
     step.evidence = evidence ?? (status === 'succeeded' ? { completed: true } : null);
     step.error = error;
     await this.stepRepo.save(step);
+  }
+
+  /** Claims the durable step before validation or any migration operation. */
+  private async claimStep(planId: string, executionId: string): Promise<'duplicate' | null> {
+    if (!this.stepRepo) return null;
+    const existing = await this.stepRepo.findOne({ where: { planId, ordinal: 1 } });
+    const persistedExecutionId = existing?.evidence && typeof existing.evidence === 'object'
+      ? (existing.evidence as { executionId?: unknown }).executionId
+      : undefined;
+    if (existing?.status === 'succeeded' && persistedExecutionId === executionId) return 'duplicate';
+    if (existing?.status === 'running') {
+      if (persistedExecutionId === executionId) return 'duplicate';
+      throw new Error(`Standalone migration plan ${planId} is already claimed by another execution`);
+    }
+    if (existing) {
+      const result = await this.stepRepo.update(
+        { id: existing.id, status: existing.status },
+        { status: 'running', attempt: existing.attempt + 1, evidence: { executionId }, error: null },
+      );
+      if ((result?.affected ?? 0) !== 1) throw new Error(`Standalone migration plan ${planId} could not be claimed`);
+      return null;
+    }
+    const step = this.stepRepo.create({ planId, ordinal: 1, kind: 'execute-standalone', attempt: 1, checkpoint: null, evidence: { executionId }, error: null, status: 'running' });
+    await this.stepRepo.save(step);
+    return null;
   }
 
   private async recordEvent(planId: string, fromState: string | null, toState: string, eventType: string, details: Record<string, unknown>): Promise<void> {

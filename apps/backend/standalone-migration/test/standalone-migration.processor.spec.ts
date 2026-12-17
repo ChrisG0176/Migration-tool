@@ -172,6 +172,20 @@ describe('StandaloneMigrationProcessor', () => {
       expect(mockRepo.save).not.toHaveBeenCalled();
     });
 
+    it('does not re-enter an execution already claimed by the same worker identity', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockStepRepo.findOne.mockResolvedValueOnce({
+        planId: 'plan-1', ordinal: 1, status: 'running',
+        evidence: { executionId: 'execution-1' }, checkpoint: null,
+      });
+
+      await processor.handleExecute(makeJob({ planId: 'plan-1' }) as any);
+
+      expect(mockStepRepo.save).not.toHaveBeenCalled();
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
     it('throws without saving when plan is not found', async () => {
       mockRepo.findOne.mockResolvedValue(null);
       const job = makeJob({ planId: 'missing' });
