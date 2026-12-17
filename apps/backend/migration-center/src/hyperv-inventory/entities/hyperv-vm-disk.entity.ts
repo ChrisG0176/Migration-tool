@@ -18,6 +18,10 @@ export class HyperVVmDiskEntity {
   @Column({ type: 'uuid' })
   vmId!: string;
 
+  @Index('IDX_hyperv_vm_disks_tenantId')
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  tenantId!: string | null;
+
   @ManyToOne(() => HyperVVMEntity, (vm) => vm.disks, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'vmId', foreignKeyConstraintName: 'FK_hyperv_vm_disks_vm' })
   vm?: HyperVVMEntity;

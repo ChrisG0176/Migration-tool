@@ -1,5 +1,5 @@
 import {
-  Entity, PrimaryGeneratedColumn, Column, Unique, ManyToOne, JoinColumn,
+  Entity, PrimaryGeneratedColumn, Column, Unique, ManyToOne, JoinColumn, Index,
   CreateDateColumn, UpdateDateColumn,
 } from 'typeorm';
 import type { HyperVSwitchInventoryV1 } from '@pwt-ms/types';
@@ -19,6 +19,10 @@ export class HyperVSwitchEntity {
   /** Indexed via the leading column of UQ_hyperv_switches_host_name. */
   @Column({ type: 'uuid' })
   hostId!: string;
+
+  @Index('IDX_hyperv_switches_tenantId')
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  tenantId!: string | null;
 
   @ManyToOne(() => HyperVHostEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'hostId', foreignKeyConstraintName: 'FK_hyperv_switches_host' })

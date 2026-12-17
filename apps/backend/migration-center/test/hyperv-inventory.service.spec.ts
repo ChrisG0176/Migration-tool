@@ -199,6 +199,18 @@ describe('HyperVInventoryService — queued discovery', () => {
 });
 
 describe('HyperVInventoryService — sync semantics (ADR-012)', () => {
+  it('persists host tenant ownership on every Hyper-V inventory child row', async () => {
+    const h = makeHarness({ discover: jest.fn().mockResolvedValue(fixtureResult('standalone-2022-local')), testConnection: jest.fn() });
+    const host = await h.register('tenant-a-hv.lab');
+    h.db.tables.hosts.get(host.id)!.tenantId = 'tenant-a';
+
+    await h.discover(host.id);
+
+    for (const table of ['vms', 'switches', 'disks', 'nics'] as const) {
+      expect(h.db.rows(table).every((row) => row.tenantId === 'tenant-a')).toBe(true);
+    }
+  });
+
   it('first discovery persists host inventory, capabilities, storage, switches, VMs, disks, NICs; run partial (warnings)', async () => {
     const result = fixtureResult('standalone-2022-local');
     const h = makeHarness({ discover: jest.fn().mockResolvedValue(result), testConnection: jest.fn() });

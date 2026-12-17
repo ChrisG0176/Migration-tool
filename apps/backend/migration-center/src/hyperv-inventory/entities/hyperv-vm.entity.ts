@@ -32,6 +32,10 @@ export class HyperVVMEntity {
   @Column()
   migrationProjectId!: string;
 
+  @Index('IDX_hyperv_vms_tenantId')
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  tenantId!: string | null;
+
   @Index('IDX_hyperv_vms_hostId')
   @Column({ type: 'uuid' })
   hostId!: string;

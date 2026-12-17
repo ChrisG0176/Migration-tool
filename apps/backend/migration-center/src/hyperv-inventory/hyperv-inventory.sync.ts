@@ -37,6 +37,7 @@ export interface SyncOutcome {
 function vmColumns(v: HyperVVmInventoryV1, ctx: SyncContext): QueryDeepPartialEntity<HyperVVMEntity> {
   return {
     vmName: v.vmName,
+    tenantId: ctx.host.tenantId,
     generation: v.firmware.generation === 1 ? 'gen1' : 'gen2',
     // Always written explicitly: the DB defaults ('stopped' / 'not-replicating') would invent a value.
     state: v.state,
@@ -118,6 +119,7 @@ export async function applyDiscoveryResult(
     }
     seenSwitchNames.add(s.name);
     const cols = {
+      tenantId: host.tenantId,
       switchType: s.switchType,
       netAdapterDescription: s.netAdapterDescription,
       allowManagementOs: s.allowManagementOs,
@@ -152,12 +154,12 @@ export async function applyDiscoveryResult(
     let rowId: string;
     if (existing) {
       // vmId is rewritten lower-case (rows from before M1 may carry upper-case GUIDs).
-      await m.update(HyperVVMEntity, { id: existing.id }, { ...cols, vmId: guid, migrationProjectId: host.migrationProjectId });
+      await m.update(HyperVVMEntity, { id: existing.id }, { ...cols, vmId: guid, migrationProjectId: host.migrationProjectId, tenantId: host.tenantId });
       rowId = existing.id;
       vmsUpdated++;
     } else {
       const ins = await m.insert(HyperVVMEntity, {
-        ...cols, vmId: guid, hostId: host.id, migrationProjectId: host.migrationProjectId, discoveredAt: now,
+        ...cols, vmId: guid, hostId: host.id, migrationProjectId: host.migrationProjectId, tenantId: host.tenantId, discoveredAt: now,
       });
       rowId = String((ins.identifiers[0] as { id: string }).id);
       vmsInserted++;
@@ -171,8 +173,8 @@ export async function applyDiscoveryResult(
     await m.delete(HyperVVmDiskEntity, { vmId: In(touchedVmRowIds) });
     await m.delete(HyperVVmNicEntity, { vmId: In(touchedVmRowIds) });
   }
-  const disks = children.flatMap(({ rowId, vm }) => vm.disks.map((d) => ({ ...d, vmId: rowId })));
-  const nics = children.flatMap(({ rowId, vm }) => vm.nics.map((n) => ({ ...n, vmId: rowId, ipAddresses: n.ipAddresses })));
+  const disks = children.flatMap(({ rowId, vm }) => vm.disks.map((d) => ({ ...d, vmId: rowId, tenantId: host.tenantId })));
+  const nics = children.flatMap(({ rowId, vm }) => vm.nics.map((n) => ({ ...n, vmId: rowId, tenantId: host.tenantId, ipAddresses: n.ipAddresses })));
   if (disks.length) await m.insert(HyperVVmDiskEntity, disks);
   if (nics.length) await m.insert(HyperVVmNicEntity, nics);
 
