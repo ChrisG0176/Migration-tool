@@ -1,5 +1,5 @@
 import { OnQueueFailed, OnQueueStalled, Process, Processor } from '@nestjs/bull';
-import { Logger, Optional } from '@nestjs/common';
+import { Logger, Optional, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bull';
@@ -15,7 +15,7 @@ export interface ExecuteStandaloneJobData {
 }
 
 @Processor('standalone-migration')
-export class StandaloneMigrationProcessor {
+export class StandaloneMigrationProcessor implements OnModuleInit {
   private readonly logger = new Logger(StandaloneMigrationProcessor.name);
 
   constructor(
@@ -29,6 +29,15 @@ export class StandaloneMigrationProcessor {
     @Optional() @InjectRepository(PlanEventEntity)
     private readonly eventRepo?: Repository<PlanEventEntity>,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    try {
+      const recovered = await this.recoverStalePlans();
+      if (recovered > 0) this.logger.warn(`Recovered ${recovered} stale standalone migration plan(s) after worker startup`);
+    } catch (error) {
+      this.logger.error(`Could not recover stale standalone migration plans: ${(error as Error)?.name ?? 'error'}`);
+    }
+  }
 
   @Process('execute-standalone')
   async handleExecute(job: Job<ExecuteStandaloneJobData>): Promise<void> {
@@ -176,6 +185,28 @@ export class StandaloneMigrationProcessor {
     step.status = 'failed';
     step.error = 'Worker stalled or was lost; checkpoint is available for an explicit resume';
     await this.stepRepo.save(step);
+  }
+
+  private async recoverStalePlans(graceMs = 5 * 60 * 1000): Promise<number> {
+    if (!this.stepRepo) return 0;
+    const cutoff = Date.now() - Math.max(0, graceMs);
+    const plans = await this.planRepo.find({ where: { status: 'in-progress' } });
+    let recovered = 0;
+    for (const plan of plans) {
+      if (!(plan.updatedAt instanceof Date) || plan.updatedAt.getTime() > cutoff) continue;
+      const step = await this.stepRepo.findOne({ where: { planId: plan.id, ordinal: 1 } });
+      if (!step || step.status !== 'running') continue;
+      const result = await this.stepRepo.update(
+        { id: step.id, status: 'running' },
+        { status: 'failed', error: 'Worker crashed or was restarted; checkpoint is available for an explicit resume' },
+      );
+      if ((result.affected ?? 0) === 0) continue;
+      plan.status = 'failed';
+      if (plan.engineState) plan.engineState = 'failed';
+      await this.planRepo.save(plan);
+      recovered++;
+    }
+    return recovered;
   }
 
   protected async stepPreValidate(plan: StandaloneMigrationPlanEntity): Promise<void> {

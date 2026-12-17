@@ -32,11 +32,14 @@ const makeJob = (data: { planId: string; executionId?: string }) => ({
 });
 
 const mockRepo = {
+  find: jest.fn(),
   findOne: jest.fn(),
   save: jest.fn(),
 };
 const mockStepRepo = {
+  find: jest.fn(),
   findOne: jest.fn(),
+  update: jest.fn(),
   save: jest.fn(),
   create: jest.fn((value: unknown) => value),
 };
@@ -70,6 +73,22 @@ describe('StandaloneMigrationProcessor', () => {
   };
 
   it('should be defined', () => expect(processor).toBeDefined());
+
+  it('fails stale running plans during worker startup recovery', async () => {
+    const plan = makePlan({ updatedAt: new Date(Date.now() - 10 * 60 * 1000), engineState: 'executing' as never });
+    const step = { id: 'step-1', planId: plan.id, ordinal: 1, status: 'running' };
+    mockRepo.find.mockResolvedValue([plan]);
+    mockStepRepo.findOne.mockResolvedValue(step);
+    mockStepRepo.update.mockResolvedValue({ affected: 1 });
+    mockRepo.save.mockImplementation((value: unknown) => Promise.resolve(value));
+
+    await expect((processor as any).recoverStalePlans()).resolves.toBe(1);
+    expect(mockStepRepo.update).toHaveBeenCalledWith(
+      { id: 'step-1', status: 'running' },
+      expect.objectContaining({ status: 'failed' }),
+    );
+    expect(plan.status).toBe('failed');
+  });
 
   describe('handleExecute()', () => {
     it('never reports completed while snapshot/transfer are unimplemented — fails honestly after pre-validation', async () => {
