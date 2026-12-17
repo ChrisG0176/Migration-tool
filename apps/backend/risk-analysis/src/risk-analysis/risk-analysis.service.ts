@@ -27,7 +27,7 @@ export class RiskAnalysisService {
   ) {}
 
   /** Assess a real physical inventory against a real Hyper-V host snapshot. */
-  async assessFromInventory(migrationProjectId: string, input: InventoryAssessmentDto): Promise<RiskAssessmentEntity> {
+  async assessFromInventory(migrationProjectId: string, input: InventoryAssessmentDto, tenantId?: string): Promise<RiskAssessmentEntity> {
     if (!this.internalClient) throw new Error('Internal inventory client is not configured');
     const [sourceSnapshot, targetSnapshot] = await Promise.all([
       this.internalClient.get<{ server: { inventory: PhysicalDiscoveryResultV1 | null } }>(
@@ -93,6 +93,7 @@ export class RiskAnalysisService {
       0,
       'deterministic-inventory',
       findings,
+      tenantId,
     );
   }
 
@@ -107,10 +108,11 @@ export class RiskAnalysisService {
   async assessDeterministically(
     migrationProjectId: string,
     params: MigrationRiskAnalysisParams,
+    tenantId?: string,
   ): Promise<RiskAssessmentEntity> {
     const factors = this.buildDeterministicFactors(params);
     const score = Math.min(100, factors.reduce((total, factor) => total + factor.score, 0) * 5);
-    return this.saveAssessment(migrationProjectId, factors, score, params.estimatedDowntimeMinutes, 'deterministic-rules');
+    return this.saveAssessment(migrationProjectId, factors, score, params.estimatedDowntimeMinutes, 'deterministic-rules', undefined, tenantId);
   }
 
   private async saveAssessment(
@@ -120,11 +122,13 @@ export class RiskAnalysisService {
     estimatedDowntimeMinutes: number,
     generatedBy: string,
     findings?: AssessmentFindingV1[],
+    tenantId?: string,
   ): Promise<RiskAssessmentEntity> {
     const level = this.scoreToLevel(score);
     const blockers = factors.filter((factor) => factor.level === 'critical').map((factor) => factor.title);
     const entity = this.repo.create({
       migrationProjectId,
+      tenantId: tenantId ?? null,
       overallScore: score,
       overallLevel: level,
       factors,
@@ -158,6 +162,7 @@ export class RiskAnalysisService {
   async analyzeRisk(
     migrationProjectId: string,
     params: MigrationRiskAnalysisParams,
+    tenantId?: string,
   ): Promise<RiskAssessmentEntity> {
     this.logger.log(`Analyzing risk for migration project ${migrationProjectId}`);
 
@@ -176,6 +181,7 @@ export class RiskAnalysisService {
 
     const entity = this.repo.create({
       migrationProjectId,
+      tenantId: tenantId ?? null,
       overallScore: score,
       overallLevel: level,
       factors,
@@ -189,19 +195,19 @@ export class RiskAnalysisService {
     return this.repo.save(entity);
   }
 
-  async getLatest(migrationProjectId: string): Promise<RiskAssessmentEntity | null> {
+  async getLatest(migrationProjectId: string, tenantId?: string): Promise<RiskAssessmentEntity | null> {
     return this.repo.findOne({
-      where: { migrationProjectId },
+      where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) },
       order: { createdAt: 'DESC' },
     });
   }
 
-  async getAll(migrationProjectId: string): Promise<RiskAssessmentEntity[]> {
-    return this.repo.find({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
+  async getAll(migrationProjectId: string, tenantId?: string): Promise<RiskAssessmentEntity[]> {
+    return this.repo.find({ where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) }, order: { createdAt: 'DESC' } });
   }
 
-  async getLatestFindings(migrationProjectId: string): Promise<AssessmentFindingEntity[]> {
-    const assessment = await this.getLatest(migrationProjectId);
+  async getLatestFindings(migrationProjectId: string, tenantId?: string): Promise<AssessmentFindingEntity[]> {
+    const assessment = await this.getLatest(migrationProjectId, tenantId);
     if (!assessment) return [];
     return this.findingsRepo.find({ where: { assessmentId: assessment.id }, order: { severity: 'ASC', ruleId: 'ASC' } });
   }

@@ -214,6 +214,17 @@ describe('RiskAnalysisService', () => {
       const result = await service.getLatest('proj-1');
       expect(result).toBe(assessment);
     });
+
+    it('scopes latest assessment lookup to the authenticated tenant', async () => {
+      const assessment = { id: 'risk-tenant', migrationProjectId: 'proj-1', tenantId: 'tenant-a', overallScore: 65 };
+      (mockRepo.findOne as jest.Mock).mockResolvedValueOnce(assessment);
+
+      await expect(service.getLatest('proj-1', 'tenant-a')).resolves.toBe(assessment);
+      expect(mockRepo.findOne).toHaveBeenCalledWith({
+        where: { migrationProjectId: 'proj-1', tenantId: 'tenant-a' },
+        order: { createdAt: 'DESC' },
+      });
+    });
   });
 
   describe('assessDeterministically', () => {

@@ -13,6 +13,10 @@ export class RiskAssessmentEntity {
   @Column()
   migrationProjectId!: string;
 
+  @Index()
+  @Column({ nullable: true })
+  tenantId?: string | null;
+
   @Column({ type: 'decimal', precision: 5, scale: 2, default: 0 })
   overallScore!: number;
 

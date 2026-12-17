@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Param, Body } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Roles } from '@pwt-ms/auth-guard';
+import { CurrentTenant, Roles } from '@pwt-ms/auth-guard';
 import { RiskAnalysisService } from './risk-analysis.service';
 import { MigrationRiskAnalysisDto } from './dto/migration-risk-analysis.dto';
 import { InventoryAssessmentDto } from './dto/inventory-assessment.dto';
@@ -17,7 +17,8 @@ export class RiskAnalysisController {
   analyze(
     @Param('migrationProjectId') migrationProjectId: string,
     @Body() params: MigrationRiskAnalysisDto,
-  ) { return this.service.analyzeRisk(migrationProjectId, params); }
+    @CurrentTenant() tenantId?: string,
+  ) { return tenantId ? this.service.analyzeRisk(migrationProjectId, params, tenantId) : this.service.analyzeRisk(migrationProjectId, params); }
 
   @Post(':migrationProjectId/assess')
   @Roles('admin', 'engineer')
@@ -25,7 +26,8 @@ export class RiskAnalysisController {
   assess(
     @Param('migrationProjectId') migrationProjectId: string,
     @Body() params: MigrationRiskAnalysisDto,
-  ) { return this.service.assessDeterministically(migrationProjectId, params); }
+    @CurrentTenant() tenantId?: string,
+  ) { return tenantId ? this.service.assessDeterministically(migrationProjectId, params, tenantId) : this.service.assessDeterministically(migrationProjectId, params); }
 
   @Post(':migrationProjectId/assess/inventory')
   @Roles('admin', 'engineer')
@@ -33,20 +35,21 @@ export class RiskAnalysisController {
   assessInventory(
     @Param('migrationProjectId') migrationProjectId: string,
     @Body() input: InventoryAssessmentDto,
-  ) { return this.service.assessFromInventory(migrationProjectId, input); }
+    @CurrentTenant() tenantId?: string,
+  ) { return tenantId ? this.service.assessFromInventory(migrationProjectId, input, tenantId) : this.service.assessFromInventory(migrationProjectId, input); }
 
   @Get(':migrationProjectId/latest')
-  getLatest(@Param('migrationProjectId') migrationProjectId: string) {
-    return this.service.getLatest(migrationProjectId);
+  getLatest(@Param('migrationProjectId') migrationProjectId: string, @CurrentTenant() tenantId?: string) {
+    return tenantId ? this.service.getLatest(migrationProjectId, tenantId) : this.service.getLatest(migrationProjectId);
   }
 
   @Get(':migrationProjectId')
-  getAll(@Param('migrationProjectId') migrationProjectId: string) {
-    return this.service.getAll(migrationProjectId);
+  getAll(@Param('migrationProjectId') migrationProjectId: string, @CurrentTenant() tenantId?: string) {
+    return tenantId ? this.service.getAll(migrationProjectId, tenantId) : this.service.getAll(migrationProjectId);
   }
 
   @Get(':migrationProjectId/latest/findings')
-  getLatestFindings(@Param('migrationProjectId') migrationProjectId: string) {
-    return this.service.getLatestFindings(migrationProjectId);
+  getLatestFindings(@Param('migrationProjectId') migrationProjectId: string, @CurrentTenant() tenantId?: string) {
+    return tenantId ? this.service.getLatestFindings(migrationProjectId, tenantId) : this.service.getLatestFindings(migrationProjectId);
   }
 }
