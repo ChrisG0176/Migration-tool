@@ -18,9 +18,11 @@ $envPath = [IO.Path]::GetFullPath((Join-Path $root $EnvFile))
 $composePath = [IO.Path]::GetFullPath((Join-Path $root $ComposeFile))
 $manifestPath = [IO.Path]::GetFullPath((Join-Path $root $ReleaseManifest))
 $auditPath = [IO.Path]::GetFullPath((Join-Path $root $AuditDirectory))
+$preflightPath = [IO.Path]::GetFullPath((Join-Path $root 'scripts/production-preflight.ps1'))
 if (-not (Test-Path -LiteralPath $envPath -PathType Leaf)) { throw "Environment file not found: $EnvFile" }
 if (-not (Test-Path -LiteralPath $composePath -PathType Leaf)) { throw "Compose file not found: $ComposeFile" }
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Release digest manifest not found: $ReleaseManifest" }
+if (-not (Test-Path -LiteralPath $preflightPath -PathType Leaf)) { throw 'Production preflight script is missing.' }
 
 $manifest = Get-Content -Raw -LiteralPath $manifestPath
 $values = @{}
@@ -34,6 +36,12 @@ foreach ($service in $services) {
   $expectedImage = [regex]::Escape("$($values.IMAGE_REPOSITORY_PREFIX)-$service")
   if ($manifest -notmatch ("$expectedImage.*repoDigests=.*sha256:")) { throw "Release digest manifest has no immutable digest for: $service" }
 }
+
+# Reuse the centralized fail-closed gate before preparing any rollback state.
+# Run it in a child PowerShell process because the preflight script exits nonzero
+# on findings; no Compose mutation occurs until it passes.
+& pwsh -NoLogo -NoProfile -File $preflightPath -EnvFile $EnvFile -ComposeFile $ComposeFile -ProjectName $ProjectName -ReleaseManifest $ReleaseManifest -ImageTag $ReleaseReference -NonDestructive
+if ($LASTEXITCODE -ne 0) { throw 'Production preflight failed; rollback was not attempted.' }
 
 $lines = Get-Content -LiteralPath $envPath
 $updated = foreach ($line in $lines) {

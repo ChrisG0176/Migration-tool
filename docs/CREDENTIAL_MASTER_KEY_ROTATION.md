@@ -34,9 +34,10 @@ decryptable through `PWT_MS_CREDENTIAL_MASTER_KEYS` until re-encryption is compl
 8. After an independent backup and recovery check, remove the retired key from the ring
    and restart the service. Retain the audit evidence with the release record.
 
-The endpoint is admin-only and updates all rows in one database transaction. A failed
-decrypt or write rolls the transaction back. The endpoint does not expose ciphertext or
-plaintext. Database schema downgrade is not part of this procedure.
+The endpoint is admin-only and updates only rows belonging to the authenticated tenant in
+one database transaction. A failed decrypt or write rolls the transaction back. The
+endpoint does not expose ciphertext or plaintext. Database schema downgrade is not part
+of this procedure.
 
 ## Current status
 
