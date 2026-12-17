@@ -490,6 +490,10 @@ describe('HyperVInventoryService — scheduled re-sync, reads, legacy wrappers',
     expect(snap).toMatchObject({ host: { id: host.id, connectionStatus: 'ok' }, vm: { vmName: 'sql01', lastRunId: run!.id } });
     expect(snap.vm.disks).toHaveLength(2);
     expect(JSON.stringify(snap)).not.toContain(FAKE_SECRET);
+    const getVm = jest.spyOn(h.service, 'getVm');
+    await h.service.getVmSnapshot(vmRow.id, 'tenant-a').catch(() => undefined);
+    expect(getVm).toHaveBeenLastCalledWith(vmRow.id, 'tenant-a');
+    getVm.mockRestore();
     const hostSnap = await h.service.getHostSnapshot(host.id);
     expect(hostSnap.vms).toHaveLength(6);
     expect(hostSnap.vms.reduce((n, v) => n + v.disks.length, 0)).toBe(8);

@@ -526,7 +526,7 @@ export class HyperVInventoryService {
   }
 
   async getVmSnapshot(id: string, tenantId?: string): Promise<VmSnapshot> {
-    const vm = await this.getVm(id);
+    const vm = await this.getVm(id, tenantId);
     const host = await this.getHostEntity(vm.hostId, tenantId);
     return { capturedAt: new Date(), host: await this.hostView(host), vm };
   }
