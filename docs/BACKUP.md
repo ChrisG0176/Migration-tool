@@ -6,7 +6,7 @@ The production backup command is scoped to the named Compose project and perform
 .\scripts\backup-production.ps1 -Destination artifacts/production-backups
 ```
 
-It creates a PostgreSQL logical dump and read-only archives of the MinIO and Keycloak data volumes. The backup directory must be protected by the host’s access controls and copied to independent storage. The script does not print credentials.
+It first requires the PostgreSQL, MinIO, and Keycloak services to be running, then creates a non-empty PostgreSQL logical dump and read-only archives of the MinIO and Keycloak data volumes. The generated JSON metadata records SHA-256 hashes for every backup file so an operator can verify transfer integrity before a restore drill. The backup directory must be protected by the host’s access controls and copied to independent storage. The script does not print credentials.
 
 ## Restore drill
 

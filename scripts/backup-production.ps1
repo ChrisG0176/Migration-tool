@@ -21,11 +21,17 @@ function Invoke-Compose([string[]]$Arguments) {
   if ($LASTEXITCODE -ne 0) { throw "Docker Compose command failed: $($Arguments -join ' ')" }
 }
 
-Invoke-Compose @('ps', '--status', 'running')
+$requiredServices = @('postgres', 'minio', 'keycloak')
+$runningServices = @(& docker compose @compose ps --status running --services)
+if ($LASTEXITCODE -ne 0) { throw 'Could not inspect running production services.' }
+foreach ($service in $requiredServices) {
+  if ($runningServices -notcontains $service) { throw "Required service is not running: $service" }
+}
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $pgDump = Join-Path $destinationPath "postgres-$stamp.sql"
 & docker compose @compose exec -T postgres sh -c 'pg_dump --format=plain --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' | Set-Content -LiteralPath $pgDump -Encoding utf8
 if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL logical backup failed.' }
+if (-not (Test-Path -LiteralPath $pgDump -PathType Leaf) -or (Get-Item -LiteralPath $pgDump).Length -le 0) { throw 'PostgreSQL logical backup was empty.' }
 
 foreach ($spec in @(
   @{ Service = 'minio'; Destination = '/data'; Name = "minio-$stamp.tar.gz" },
@@ -37,12 +43,17 @@ foreach ($spec in @(
   if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($volume)) { throw "Could not resolve the data volume for $($spec.Service)." }
   & docker run --rm -v "${volume}:/source:ro" -v "${destinationPath}:/backup" alpine:3.20 tar -czf "/backup/$($spec.Name)" -C /source .
   if ($LASTEXITCODE -ne 0) { throw "Volume backup failed for $($spec.Service)." }
+  $archivePath = Join-Path $destinationPath $spec.Name
+  if (-not (Test-Path -LiteralPath $archivePath -PathType Leaf) -or (Get-Item -LiteralPath $archivePath).Length -le 0) { throw "Volume backup was empty for $($spec.Service)." }
 }
 
+$files = @(Get-ChildItem -LiteralPath $destinationPath -File | Where-Object { $_.Name -notlike 'backup-*.json' })
+$checksums = [ordered]@{}
+foreach ($file in $files) { $checksums[$file.Name] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
 $metadata = [ordered]@{
   timestamp = (Get-Date).ToUniversalTime().ToString('o')
   project = $ProjectName
-  files = @(Get-ChildItem -LiteralPath $destinationPath -File | Select-Object -ExpandProperty Name)
+  files = $checksums
   restore = 'Restore requires a separately approved drill against an isolated target; never overwrite production volumes from an unverified archive.'
 }
 $metadata | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $destinationPath "backup-$stamp.json") -Encoding utf8

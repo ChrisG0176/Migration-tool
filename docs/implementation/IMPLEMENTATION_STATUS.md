@@ -261,3 +261,6 @@ Hyper-V and physical discovery queue payloads now carry the non-secret tenant id
 ### Migration-center child ownership — 2026-12-17
 
 Migration phases, tasks, checkpoints, rollbacks, and activity rows now have additive nullable indexed `tenantId` columns (`AddTenantOwnershipToProjectChildren1797177600000`). Project creation, child creation, child reads, and activity logging propagate tenant ownership; tenant-scoped dashboard activity remains constrained to tenant-owned project IDs. Migration-center project tests: 70/70; build and TypeScript check pass; migration validation passes. Live PostgreSQL rollout and cross-tenant runtime verification remain open.
+### Backup artifact integrity hardening — 2026-12-17
+
+`scripts/backup-production.ps1` now fails closed unless PostgreSQL, MinIO, and Keycloak are running, rejects empty dumps/archives, and records SHA-256 checksums for backup artifacts in the metadata file. This is static/script-verified only; no production backup or restore drill was run because Docker and the recovery target are unavailable.
