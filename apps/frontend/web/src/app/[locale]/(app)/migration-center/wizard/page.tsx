@@ -32,12 +32,24 @@ interface StandaloneServer {
   ipAddresses: string[];
 }
 
+interface HyperVVm {
+  id: string;
+  hostId: string;
+  vmName: string;
+  presence: 'present' | 'missing';
+  state: string;
+  diskCount: number;
+  totalDiskVirtualGb: number | null;
+}
+
 interface WizardState {
   projectId: string;
   projectName: string;
   scenario: 'onprem-to-onprem';
   subScenario: 'hyperv-to-hyperv' | 'physical-to-hyperv';
   selectedSourceIds: string[];
+  targetHostId: string;
+  selectedVmIds: string[];
   planNotes: string;
 }
 
@@ -66,6 +78,8 @@ export default function MigrationWizardPage() {
     scenario: 'onprem-to-onprem',
     subScenario: 'hyperv-to-hyperv',
     selectedSourceIds: [],
+    targetHostId: '',
+    selectedVmIds: [],
     planNotes: '',
   });
 
@@ -84,6 +98,17 @@ export default function MigrationWizardPage() {
     queryKey: ['migration-center', 'standalone-servers'],
     queryFn: () => api.get('/migration-center/standalone-inventory/servers'),
     enabled: state.subScenario === 'physical-to-hyperv',
+  });
+
+  const targetHostsQuery = useQuery<HyperVHost[]>({
+    queryKey: ['migration-center', 'hyperv-target-hosts'],
+    queryFn: () => api.get('/migration-center/hyperv-inventory/hosts'),
+  });
+
+  const sourceVmsQuery = useQuery<HyperVVm[]>({
+    queryKey: ['migration-center', 'hyperv-source-vms', state.selectedSourceIds[0]],
+    queryFn: () => api.get(`/migration-center/hyperv-inventory/vms?hostId=${encodeURIComponent(state.selectedSourceIds[0])}&presence=present`),
+    enabled: state.subScenario === 'hyperv-to-hyperv' && state.selectedSourceIds.length === 1,
   });
 
   const createProjectMutation = useMutation({
@@ -112,9 +137,20 @@ export default function MigrationWizardPage() {
   const toggleSourceId = (id: string) => {
     setState((prev) => ({
       ...prev,
-      selectedSourceIds: prev.selectedSourceIds.includes(id)
-        ? prev.selectedSourceIds.filter((x) => x !== id)
-        : [...prev.selectedSourceIds, id],
+      // A concrete migration plan has one source host/server. Selecting a new
+      // source replaces the previous one instead of producing an ambiguous
+      // multi-source handoff.
+      selectedSourceIds: prev.selectedSourceIds.includes(id) ? [] : [id],
+      selectedVmIds: prev.selectedSourceIds.includes(id) ? [] : prev.selectedVmIds,
+    }));
+  };
+
+  const toggleVmId = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      selectedVmIds: prev.selectedVmIds.includes(id)
+        ? prev.selectedVmIds.filter((x) => x !== id)
+        : [...prev.selectedVmIds, id],
     }));
   };
 
@@ -218,6 +254,28 @@ export default function MigrationWizardPage() {
                 {!hyperVHostsQuery.data?.length && (
                   <p className="text-sm text-gray-400">No Hyper-V hosts discovered. Go to Discovery first.</p>
                 )}
+                {state.selectedSourceIds.length === 1 && (
+                  <div className="space-y-2 border-t border-gray-200 pt-4 dark:border-gray-700">
+                    <p className="text-sm font-medium text-gray-700 dark:text-gray-200">Select VMs to migrate</p>
+                    {sourceVmsQuery.data?.map((vm) => (
+                      <label key={vm.id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-4 py-3 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800">
+                        <input
+                          type="checkbox"
+                          checked={state.selectedVmIds.includes(vm.id)}
+                          onChange={() => toggleVmId(vm.id)}
+                          className="h-4 w-4 rounded border-gray-300"
+                        />
+                        <div>
+                          <p className="text-sm font-medium text-gray-900 dark:text-white">{vm.vmName}</p>
+                          <p className="text-xs text-gray-500">{vm.state} · {vm.diskCount} disk(s) · {vm.totalDiskVirtualGb ?? 'unknown'} GB</p>
+                        </div>
+                      </label>
+                    ))}
+                    {!sourceVmsQuery.data?.length && !sourceVmsQuery.isLoading && (
+                      <p className="text-sm text-gray-400">No present VMs discovered on this source host.</p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -249,13 +307,25 @@ export default function MigrationWizardPage() {
         {step === 2 && (
           <div className="space-y-4">
             <h2 className="text-base font-semibold text-gray-900 dark:text-white">Configure Target Environment</h2>
-            <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
-              <p className="text-sm text-gray-600 dark:text-gray-300">
-                Target type: <strong>Hyper-V (on-premises)</strong>
-              </p>
-              <p className="mt-1 text-xs text-gray-400">
-                Detailed target configuration (subscriptions, resource groups, VNets, etc.) will be handled by the respective migration service based on the selected resources.
-              </p>
+            <p className="text-sm text-gray-500">Select the registered Hyper-V target host. Target capability and storage checks remain mandatory preflight gates.</p>
+            <div className="space-y-2">
+              {targetHostsQuery.data?.map((h) => (
+                <button
+                  key={h.id}
+                  onClick={() => setState((s) => ({ ...s, targetHostId: h.id }))}
+                  className={`w-full rounded-lg border px-4 py-3 text-left transition-colors ${
+                    state.targetHostId === h.id
+                      ? 'border-brand-500 bg-brand-50 dark:border-brand-400 dark:bg-brand-900/20'
+                      : 'border-gray-200 hover:border-gray-300 dark:border-gray-700 dark:hover:border-gray-600'
+                  }`}
+                >
+                  <p className="text-sm font-medium text-gray-900 dark:text-white">{h.hostname ?? h.address}</p>
+                  <p className="text-xs text-gray-500">{h.address} · {h.vmCount} VMs</p>
+                </button>
+              ))}
+              {!targetHostsQuery.data?.length && !targetHostsQuery.isLoading && (
+                <p className="text-sm text-gray-400">No Hyper-V targets discovered. Register and discover a target first.</p>
+              )}
             </div>
           </div>
         )}
@@ -271,7 +341,7 @@ export default function MigrationWizardPage() {
               </div>
               <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
                 <p className="text-xs font-medium uppercase text-gray-400">Scenario</p>
-                <p className="mt-1 text-sm text-gray-900 dark:text-white">{state.subScenario}</p>
+                <p className="mt-1 text-sm text-gray-900 dark:text-white">{SCENARIOS.find((s) => s.value === state.subScenario)?.label}</p>
               </div>
               <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
                 <p className="text-xs font-medium uppercase text-gray-400">Route</p>
@@ -279,7 +349,11 @@ export default function MigrationWizardPage() {
               </div>
               <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
                 <p className="text-xs font-medium uppercase text-gray-400">Selected Resources</p>
-                <p className="mt-1 text-sm text-gray-900 dark:text-white">{state.selectedSourceIds.length} item(s)</p>
+                <p className="mt-1 text-sm text-gray-900 dark:text-white">{state.subScenario === 'hyperv-to-hyperv' ? `${state.selectedVmIds.length} VM(s)` : `${state.selectedSourceIds.length} server(s)`}</p>
+              </div>
+              <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+                <p className="text-xs font-medium uppercase text-gray-400">Target host</p>
+                <p className="mt-1 text-sm text-gray-900 dark:text-white">{targetHostsQuery.data?.find((h) => h.id === state.targetHostId)?.hostname ?? 'Not selected'}</p>
               </div>
               <textarea
                 value={state.planNotes}
@@ -320,11 +394,13 @@ export default function MigrationWizardPage() {
             onClick={() => {
               if (step === 0 && mode === 'create' && state.projectName) {
                 createProjectMutation.mutate();
-              } else {
+              } else if (step === 1 && state.selectedSourceIds.length === 1 && (state.subScenario !== 'hyperv-to-hyperv' || state.selectedVmIds.length > 0)) {
+                setStep((s) => s + 1);
+              } else if (step === 2 && state.targetHostId) {
                 setStep((s) => s + 1);
               }
             }}
-            disabled={createProjectMutation.isPending || (step === 0 && mode === 'select' && !state.projectId)}
+            disabled={createProjectMutation.isPending || (step === 0 && mode === 'select' && !state.projectId) || (step === 1 && (state.selectedSourceIds.length !== 1 || (state.subScenario === 'hyperv-to-hyperv' && state.selectedVmIds.length === 0))) || (step === 2 && !state.targetHostId)}
             className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
           >
             {createProjectMutation.isPending ? 'Creating...' : 'Next'}
