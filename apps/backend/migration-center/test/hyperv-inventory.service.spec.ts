@@ -517,6 +517,15 @@ describe('HyperVInventoryService — scheduled re-sync, reads, legacy wrappers',
     expect(h.db.tables.runs.get(run!.id)).toMatchObject({ status: 'failed', errorType: 'unknown' });
   });
 
+  it('checks tenant project ownership before reading clusters', async () => {
+    const h = makeHarness();
+    const projects = { findOne: jest.fn().mockResolvedValue({ id: PROJECT_ID, tenantId: 'tenant-a' }) };
+    (h.service as unknown as { projects: typeof projects }).projects = projects;
+
+    await expect(h.service.getClusters(PROJECT_ID, 'tenant-a')).resolves.toEqual([]);
+    expect(projects.findOne).toHaveBeenCalledWith(PROJECT_ID, 'tenant-a');
+  });
+
   it('legacy POST /discover registers once, then reuses the host (case-insensitive) and applies the given settings', async () => {
     const h = makeHarness();
     const r1 = await h.service.legacyDiscover({ migrationProjectId: PROJECT_ID, host: 'HV9.lab', credentialId: CRED_ID }, USER);
