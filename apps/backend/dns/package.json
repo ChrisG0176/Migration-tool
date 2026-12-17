@@ -29,7 +29,7 @@
     "rxjs": "^7.8.0",
     "reflect-metadata": "^0.2.0",
     "helmet": "^7.0.0",
-    "compression": "^1.7.4",
+    "compression": "^1.8.2",
     "@pwt-ms/auth-guard": "*",
     "@pwt-ms/health": "*",
     "@pwt-ms/logger": "*",
