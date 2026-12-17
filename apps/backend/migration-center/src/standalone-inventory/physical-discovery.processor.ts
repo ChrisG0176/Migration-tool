@@ -1,5 +1,5 @@
 import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
-import { Logger } from '@nestjs/common';
+import { Logger, type OnModuleInit } from '@nestjs/common';
 import type { Job } from 'bull';
 import { MetricsService } from '@pwt-ms/metrics';
 import { StandaloneInventoryService, type PhysicalResyncSummary } from './standalone-inventory.service';
@@ -14,13 +14,22 @@ import {
  * errors (DB down) fail the job.
  */
 @Processor(PHYSICAL_DISCOVERY_QUEUE)
-export class PhysicalDiscoveryProcessor {
+export class PhysicalDiscoveryProcessor implements OnModuleInit {
   private readonly logger = new Logger(PhysicalDiscoveryProcessor.name);
 
   constructor(
     private readonly inventoryService: StandaloneInventoryService,
     private readonly metrics: MetricsService,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    try {
+      const recovered = await this.inventoryService.recoverStaleRuns();
+      if (recovered > 0) this.logger.warn(`Recovered ${recovered} stale physical discovery run(s) after worker startup`);
+    } catch (error) {
+      this.logger.error(`Could not recover stale physical discovery runs: ${(error as Error)?.name ?? 'error'}`);
+    }
+  }
 
   @Process(PHYSICAL_JOB_DISCOVER_SERVER)
   async handleDiscover(job: Job<PhysicalDiscoveryJobData>): Promise<{ runId: string; status: string | null }> {

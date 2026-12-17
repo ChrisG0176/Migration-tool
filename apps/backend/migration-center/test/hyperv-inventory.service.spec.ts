@@ -505,6 +505,18 @@ describe('HyperVInventoryService — scheduled re-sync, reads, legacy wrappers',
     await expect(h.service.getClusters(PROJECT_ID, 'tenant-a')).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
+  it('fails stale running discovery runs during worker startup recovery', async () => {
+    const h = makeHarness();
+    const host = await h.register();
+    const run = await h.discover(host.id);
+    const row = h.db.tables.runs.get(run!.id)!;
+    row.status = 'running';
+    row.startedAt = new Date(Date.now() - 10 * 60 * 1000);
+
+    await expect(h.service.recoverStaleRuns()).resolves.toBe(1);
+    expect(h.db.tables.runs.get(run!.id)).toMatchObject({ status: 'failed', errorType: 'unknown' });
+  });
+
   it('legacy POST /discover registers once, then reuses the host (case-insensitive) and applies the given settings', async () => {
     const h = makeHarness();
     const r1 = await h.service.legacyDiscover({ migrationProjectId: PROJECT_ID, host: 'HV9.lab', credentialId: CRED_ID }, USER);

@@ -1,5 +1,5 @@
 import { Processor, Process, OnQueueFailed, OnQueueStalled } from '@nestjs/bull';
-import { Logger } from '@nestjs/common';
+import { Logger, type OnModuleInit } from '@nestjs/common';
 import type { Job } from 'bull';
 import { MetricsService } from '@pwt-ms/metrics';
 import { HyperVInventoryService, type ResyncSummary } from './hyperv-inventory.service';
@@ -14,13 +14,22 @@ import {
  * errors (DB down) fail the job.
  */
 @Processor(HYPERV_DISCOVERY_QUEUE)
-export class HyperVDiscoveryProcessor {
+export class HyperVDiscoveryProcessor implements OnModuleInit {
   private readonly logger = new Logger(HyperVDiscoveryProcessor.name);
 
   constructor(
     private readonly inventoryService: HyperVInventoryService,
     private readonly metrics: MetricsService,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    try {
+      const recovered = await this.inventoryService.recoverStaleRuns();
+      if (recovered > 0) this.logger.warn(`Recovered ${recovered} stale Hyper-V discovery run(s) after worker startup`);
+    } catch (error) {
+      this.logger.error(`Could not recover stale Hyper-V discovery runs: ${(error as Error)?.name ?? 'error'}`);
+    }
+  }
 
   @Process(HYPERV_JOB_DISCOVER_HOST)
   async handleDiscover(job: Job<HyperVDiscoveryJobData>): Promise<{ runId: string; status: string | null }> {

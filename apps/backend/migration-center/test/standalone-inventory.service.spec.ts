@@ -690,4 +690,16 @@ describe('StandaloneInventoryService — legacy routes (deprecated, one release)
     const other = (await h.service.getServers(PROJECT_ID))[0].id;
     await expect(h.service.deleteServer(other)).rejects.toThrow('disk full');
   });
+
+  it('fails stale running discovery runs during worker startup recovery', async () => {
+    const h = makeStandaloneHarness();
+    const server = await h.register('windows');
+    const run = await h.discover(server.id);
+    const row = h.db.tables.runs.get(run!.id)!;
+    row.status = 'running';
+    row.startedAt = new Date(Date.now() - 10 * 60 * 1000);
+
+    await expect(h.service.recoverStaleRuns()).resolves.toBe(1);
+    expect(h.db.tables.runs.get(run!.id)).toMatchObject({ status: 'failed', errorType: 'unknown' });
+  });
 });

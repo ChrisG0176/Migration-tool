@@ -555,6 +555,25 @@ export class HyperVInventoryService {
     );
   }
 
+  /**
+   * Recover runs left behind by a process crash before Bull emitted a terminal event.
+   * The conditional update keeps a concurrent worker from being overwritten.
+   */
+  async recoverStaleRuns(graceMs = 5 * 60 * 1000): Promise<number> {
+    const cutoff = Date.now() - Math.max(0, graceMs);
+    const candidates = await this.runRepo.find({ where: { status: 'running' } });
+    let recovered = 0;
+    for (const run of candidates) {
+      if (!run.startedAt || run.startedAt.getTime() > cutoff) continue;
+      const result = await this.runRepo.update(
+        { id: run.id, status: 'running' },
+        { status: 'failed', finishedAt: new Date(), errorType: 'unknown', errorMessage: 'Discovery worker crashed or was restarted before completion' },
+      );
+      recovered += result.affected ?? 0;
+    }
+    return recovered;
+  }
+
   // ─── internals ──────────────────────────────────────────────────────────
 
   private async legacyRegister(dto: DiscoverHyperVDto, user: AuditJwtLike, correlationId?: string, tenantId?: string): Promise<HyperVHostView> {
