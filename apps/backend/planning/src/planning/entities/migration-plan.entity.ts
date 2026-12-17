@@ -13,6 +13,10 @@ export class MigrationPlanEntity {
   @Column()
   migrationProjectId!: string;
 
+  @Index()
+  @Column({ type: 'varchar', nullable: true })
+  tenantId?: string | null;
+
   @Column()
   sourceServerId!: string;
 

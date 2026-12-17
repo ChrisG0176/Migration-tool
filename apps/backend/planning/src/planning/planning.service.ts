@@ -40,6 +40,7 @@ export class PlanningService {
     migrationProjectId: string,
     type: GenerationType,
     params: unknown,
+    tenantId?: string,
   ): Promise<AiRecommendationEntity> {
     this.logger.log(`Generating ${type} for project ${migrationProjectId}`);
     const adapter = this.getAdapter();
@@ -76,6 +77,7 @@ export class PlanningService {
 
     const entity = this.aiRepo.create({
       migrationProjectId,
+      tenantId: tenantId ?? null,
       type,
       title: output.title,
       contentMd: output.contentMd,
@@ -90,22 +92,26 @@ export class PlanningService {
     return this.aiRepo.save(entity);
   }
 
-  async getRecommendations(migrationProjectId: string, type?: string): Promise<AiRecommendationEntity[]> {
+  async getRecommendations(migrationProjectId: string, type?: string, tenantId?: string): Promise<AiRecommendationEntity[]> {
     const where: Record<string, string> = { migrationProjectId };
+    if (tenantId) where['tenantId'] = tenantId;
     if (type) where['type'] = type;
     return this.aiRepo.find({ where, order: { createdAt: 'DESC' } });
   }
 
-  async getLatestRecommendation(migrationProjectId: string, type: string): Promise<AiRecommendationEntity | null> {
-    return this.aiRepo.findOne({ where: { migrationProjectId, type }, order: { createdAt: 'DESC' } });
+  async getLatestRecommendation(migrationProjectId: string, type: string, tenantId?: string): Promise<AiRecommendationEntity | null> {
+    return this.aiRepo.findOne({ where: { migrationProjectId, type, ...(tenantId ? { tenantId } : {}) }, order: { createdAt: 'DESC' } });
   }
 
-  async createPlan(data: Partial<MigrationPlanEntity>): Promise<MigrationPlanEntity> {
-    const plan = this.planRepo.create({ ...data, status: 'pending' });
+  async createPlan(data: Partial<MigrationPlanEntity>, tenantId?: string): Promise<MigrationPlanEntity> {
+    const ownership = tenantId !== undefined || data.tenantId !== undefined
+      ? { tenantId: tenantId ?? data.tenantId }
+      : {};
+    const plan = this.planRepo.create({ ...data, ...ownership, status: 'pending' });
     return this.planRepo.save(plan);
   }
 
-  async getPlans(migrationProjectId: string): Promise<MigrationPlanEntity[]> {
-    return this.planRepo.find({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
+  async getPlans(migrationProjectId: string, tenantId?: string): Promise<MigrationPlanEntity[]> {
+    return this.planRepo.find({ where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) }, order: { createdAt: 'DESC' } });
   }
 }

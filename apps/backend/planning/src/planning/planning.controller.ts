@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Param, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Roles } from '@pwt-ms/auth-guard';
+import { CurrentTenant, Roles } from '@pwt-ms/auth-guard';
 import { PlanningService } from './planning.service';
 import { GenerateRecommendationDto } from './dto/generate-recommendation.dto';
 import { CreatePlanDto } from './dto/create-plan.dto';
@@ -17,29 +17,41 @@ export class PlanningController {
   generate(
     @Param('migrationProjectId') migrationProjectId: string,
     @Body() body: GenerateRecommendationDto,
-  ) { return this.service.generateRecommendation(migrationProjectId, body.type, body.params); }
+    @CurrentTenant() tenantId?: string,
+  ) { return tenantId
+    ? this.service.generateRecommendation(migrationProjectId, body.type, body.params, tenantId)
+    : this.service.generateRecommendation(migrationProjectId, body.type, body.params); }
 
   @Get(':migrationProjectId/recommendations')
   getRecommendations(
     @Param('migrationProjectId') migrationProjectId: string,
     @Query('type') type?: string,
-  ) { return this.service.getRecommendations(migrationProjectId, type); }
+    @CurrentTenant() tenantId?: string,
+  ) { return tenantId
+    ? this.service.getRecommendations(migrationProjectId, type, tenantId)
+    : this.service.getRecommendations(migrationProjectId, type); }
 
   @Get(':migrationProjectId/recommendations/:type/latest')
   getLatest(
     @Param('migrationProjectId') migrationProjectId: string,
     @Param('type') type: string,
-  ) { return this.service.getLatestRecommendation(migrationProjectId, type); }
+    @CurrentTenant() tenantId?: string,
+  ) { return tenantId
+    ? this.service.getLatestRecommendation(migrationProjectId, type, tenantId)
+    : this.service.getLatestRecommendation(migrationProjectId, type); }
 
   @Post(':migrationProjectId/plans')
   @Roles('admin', 'engineer')
   createPlan(
     @Param('migrationProjectId') migrationProjectId: string,
     @Body() data: CreatePlanDto,
-  ) { return this.service.createPlan({ ...data, migrationProjectId }); }
+    @CurrentTenant() tenantId?: string,
+  ) { return tenantId
+    ? this.service.createPlan({ ...data, migrationProjectId }, tenantId)
+    : this.service.createPlan({ ...data, migrationProjectId }); }
 
   @Get(':migrationProjectId/plans')
-  getPlans(@Param('migrationProjectId') migrationProjectId: string) {
-    return this.service.getPlans(migrationProjectId);
+  getPlans(@Param('migrationProjectId') migrationProjectId: string, @CurrentTenant() tenantId?: string) {
+    return tenantId ? this.service.getPlans(migrationProjectId, tenantId) : this.service.getPlans(migrationProjectId);
   }
 }

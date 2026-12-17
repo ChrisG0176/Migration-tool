@@ -24,6 +24,20 @@ describe('PlanningController', () => {
 
   it('should be defined', () => expect(controller).toBeDefined());
 
+  it('propagates the authenticated tenant across planning operations', async () => {
+    await controller.generate('proj-1', { type: 'migration-runbook', params: {} }, 'tenant-a');
+    await controller.getRecommendations('proj-1', 'migration-runbook', 'tenant-a');
+    await controller.getLatest('proj-1', 'migration-runbook', 'tenant-a');
+    await controller.createPlan('proj-1', { name: 'Wave 1' } as any, 'tenant-a');
+    await controller.getPlans('proj-1', 'tenant-a');
+
+    expect(mockService.generateRecommendation).toHaveBeenCalledWith('proj-1', 'migration-runbook', {}, 'tenant-a');
+    expect(mockService.getRecommendations).toHaveBeenCalledWith('proj-1', 'migration-runbook', 'tenant-a');
+    expect(mockService.getLatestRecommendation).toHaveBeenCalledWith('proj-1', 'migration-runbook', 'tenant-a');
+    expect(mockService.createPlan).toHaveBeenCalledWith({ name: 'Wave 1', migrationProjectId: 'proj-1' }, 'tenant-a');
+    expect(mockService.getPlans).toHaveBeenCalledWith('proj-1', 'tenant-a');
+  });
+
   describe('generate()', () => {
     it('should delegate to service.generateRecommendation', async () => {
       const rec = { id: 'rec-1', type: 'migration-runbook', contentMd: '## Steps' };

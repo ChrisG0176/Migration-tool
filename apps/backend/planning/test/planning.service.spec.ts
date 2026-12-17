@@ -313,6 +313,14 @@ describe('PlanningService', () => {
   // -------------------------------------------------------------------------
 
   describe('getRecommendations', () => {
+    it('scopes recommendation reads by tenant', async () => {
+      aiRepoMock.find.mockResolvedValue([]);
+      await service.getRecommendations('proj-1', undefined, 'tenant-a');
+      expect(aiRepoMock.find).toHaveBeenCalledWith({
+        where: { migrationProjectId: 'proj-1', tenantId: 'tenant-a' },
+        order: { createdAt: 'DESC' },
+      });
+    });
     it('returns all recommendations for a project when type is omitted', async () => {
       const recs = [
         makeSavedRecommendation({ id: 'rec-1', type: 'migration-summary' }),
@@ -406,6 +414,13 @@ describe('PlanningService', () => {
   // -------------------------------------------------------------------------
 
   describe('createPlan', () => {
+    it('persists tenant ownership on a plan', async () => {
+      const createdPlan = makeSavedPlan({ tenantId: 'tenant-a' });
+      planRepoMock.create.mockReturnValue(createdPlan);
+      planRepoMock.save.mockResolvedValue(createdPlan);
+      await service.createPlan({ migrationProjectId: 'proj-1', sourceServerId: 'server-1' }, 'tenant-a');
+      expect(planRepoMock.create).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'tenant-a', status: 'pending' }));
+    });
     it('creates a plan with status forced to "pending"', async () => {
       const input: Partial<MigrationPlanEntity> = {
         migrationProjectId: 'proj-1',

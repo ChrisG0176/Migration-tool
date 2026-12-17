@@ -14,6 +14,10 @@ export class AiRecommendationEntity {
   migrationProjectId!: string;
 
   @Index()
+  @Column({ type: 'varchar', nullable: true })
+  tenantId?: string | null;
+
+  @Index()
   @Column()
   type!: string;
 
