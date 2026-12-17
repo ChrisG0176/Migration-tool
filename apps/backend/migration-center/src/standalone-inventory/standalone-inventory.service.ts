@@ -352,7 +352,7 @@ export class StandaloneInventoryService {
     const { osFamily, credentialId } = this.requireDiscoverable(server);
     const startedAt = new Date();
     const run = await this.runRepo.save(this.runRepo.create({
-      migrationProjectId: server.migrationProjectId, serverId: server.id, trigger: 'test-connection', status: 'running',
+      migrationProjectId: server.migrationProjectId, tenantId: server.tenantId, serverId: server.id, trigger: 'test-connection', status: 'running',
       actorId: user.sub, queuedAt: startedAt, startedAt, warnings: [],
     }));
 
@@ -434,7 +434,7 @@ export class StandaloneInventoryService {
    * recorded on the run and the server's status columns. Returns the final run.
    */
   async runDiscovery(runId: string, tenantId?: string): Promise<PhysicalDiscoveryRunView | null> {
-    const run = await this.runRepo.findOne({ where: { id: runId } });
+    const run = await this.runRepo.findOne({ where: { id: runId, ...(tenantId ? { tenantId } : {}) } });
     if (!run) {
       this.logger.warn(`Discovery run ${runId} not found (server deleted?); job dropped`);
       return null;
@@ -444,7 +444,8 @@ export class StandaloneInventoryService {
       return toRunView(run);
     }
     const requester: Requester = run.actorId && run.actorId !== SCHEDULER_ACTOR_ID ? { sub: run.actorId } : SCHEDULER_ACTOR_ID;
-    const server = await this.serverRepo.findOne({ where: { id: run.serverId, ...(tenantId ? { tenantId } : {}) } });
+    const effectiveTenantId = tenantId ?? run.tenantId ?? undefined;
+    const server = await this.serverRepo.findOne({ where: { id: run.serverId, ...(effectiveTenantId ? { tenantId: effectiveTenantId } : {}) } });
     if (!server) return this.failRun(run, null, requester, 'unknown', 'Server no longer exists');
 
     const startedAt = new Date();
@@ -502,12 +503,12 @@ export class StandaloneInventoryService {
 
   async listRuns(serverId: string, limit = 50, tenantId?: string): Promise<PhysicalDiscoveryRunView[]> {
     await this.getEntity(serverId, tenantId);
-    const rows = await this.runRepo.find({ where: { serverId }, order: { queuedAt: 'DESC' }, take: Math.min(Math.max(limit, 1), 200) });
+    const rows = await this.runRepo.find({ where: { serverId, ...(tenantId ? { tenantId } : {}) }, order: { queuedAt: 'DESC' }, take: Math.min(Math.max(limit, 1), 200) });
     return rows.map(toRunView);
   }
 
   async getRun(runId: string, tenantId?: string): Promise<PhysicalDiscoveryRunView> {
-    const run = await this.runRepo.findOne({ where: { id: runId } });
+    const run = await this.runRepo.findOne({ where: { id: runId, ...(tenantId ? { tenantId } : {}) } });
     if (!run) throw new NotFoundException(`Discovery run ${runId} not found`);
     await this.getEntity(run.serverId, tenantId);
     return toRunView(run);
@@ -721,7 +722,7 @@ export class StandaloneInventoryService {
     this.requireDiscoverable(server);
     const actorId = requester === SCHEDULER_ACTOR_ID ? SCHEDULER_ACTOR_ID : requester.sub;
     const run = await this.runRepo.save(this.runRepo.create({
-      migrationProjectId: server.migrationProjectId, serverId: server.id, trigger, status: 'queued', actorId,
+      migrationProjectId: server.migrationProjectId, tenantId: server.tenantId, serverId: server.id, trigger, status: 'queued', actorId,
       queuedAt: new Date(), warnings: [],
     }));
     await this.audit.record({

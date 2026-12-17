@@ -248,6 +248,18 @@ describe('StandaloneInventoryService — discovery runs and sync (M2-05)', () =>
     expect(h.auditCalls('physical.discovery.start')[0]).toMatchObject({ actor: { id: ENGINEER.sub }, details: { runId, trigger: 'manual' } });
   });
 
+  it('scopes discovery-run reads and worker loads to the persisted tenant', async () => {
+    const h = makeStandaloneHarness();
+    const server = await h.register('windows', 'tenant-a-server.lab');
+    h.db.tables.servers.get(server.id)!.tenantId = 'tenant-a';
+    const { runId } = await h.service.enqueueDiscovery(server.id, 'manual', ENGINEER);
+    h.db.tables.runs.get(runId)!.tenantId = 'tenant-a';
+
+    expect(await h.service.getRun(runId, 'tenant-a')).toMatchObject({ id: runId });
+    await expect(h.service.getRun(runId, 'tenant-b')).rejects.toBeInstanceOf(NotFoundException);
+    expect(await h.service.runDiscovery(runId, 'tenant-b')).toBeNull();
+  });
+
   it('discover/test on a row with NULL osFamily or NULL credentialId → 409', async () => {
     const h = makeStandaloneHarness();
     const s = await h.register('windows');

@@ -27,6 +27,10 @@ export class StandaloneDiscoveryRunEntity {
   @Column({ type: 'varchar' })
   migrationProjectId!: string;
 
+  @Index('IDX_standalone_discovery_runs_tenantId')
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  tenantId!: string | null;
+
   @Column({ type: 'uuid' })
   serverId!: string;
 

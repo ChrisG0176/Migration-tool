@@ -25,6 +25,7 @@ import { MakeHyperVDiscoveryFieldsNullable1794614400000 } from '../../../migrati
 import { RemoveInventedHyperVVmDefaults1794700800000 } from '../../../migrations/1794700800000-RemoveInventedHyperVVmDefaults';
 import { AddPhysicalRegistrationAndInventory1794787200000 } from '../../../migrations/1794787200000-AddPhysicalRegistrationAndInventory';
 import { AddInventoryTenant1795046400000 } from '../../../migrations/1795046400000-AddInventoryTenant';
+import { AddStandaloneDiscoveryRunTenant1797350400000 } from '../../../migrations/1797350400000-AddStandaloneDiscoveryRunTenant';
 
 // ── Recording runner + schema model ─────────────────────────────────────────
 
@@ -199,6 +200,14 @@ describe('Physical server schema (M2-03)', () => {
     upSql = await record((r) => migration.up(r));
     for (const q of upSql) apply(schema, q);
     after = clone(schema);
+
+    const discoveryRunTenant = new AddStandaloneDiscoveryRunTenant1797350400000();
+    const discoveryRunTenantUpSql = await record((r) => discoveryRunTenant.up(r));
+    for (const q of discoveryRunTenantUpSql) apply(schema, q);
+    after = clone(schema);
+
+    const discoveryRunTenantDownSql = await record((r) => discoveryRunTenant.down(r));
+    for (const q of discoveryRunTenantDownSql) apply(schema, q);
 
     downSql = await record((r) => migration.down(r));
     for (const q of downSql) apply(schema, q);
