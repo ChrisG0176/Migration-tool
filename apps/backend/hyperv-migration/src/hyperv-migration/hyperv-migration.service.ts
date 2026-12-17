@@ -40,10 +40,11 @@ export class HyperVMigrationService {
     @Optional() private readonly validationClient?: InternalServiceClient,
   ) {}
 
-  async createPlan(dto: CreateHyperVPlanDto): Promise<HyperVMigrationPlanEntity> {
+  async createPlan(dto: CreateHyperVPlanDto, tenantId?: string): Promise<HyperVMigrationPlanEntity> {
     const inventorySnapshot = await this.validateInventoryReferences(dto);
     const plan = this.planRepo.create({
       migrationProjectId: dto.migrationProjectId,
+      tenantId: tenantId ?? null,
       sourceHostId: dto.sourceHostId,
       targetHostId: dto.targetHostId,
       vmIds: dto.vmIds,
@@ -110,8 +111,8 @@ export class HyperVMigrationService {
     }
   }
 
-  async executePlan(planId: string): Promise<{ jobId: string }> {
-    const plan = await this.findOne(planId);
+  async executePlan(planId: string, tenantId?: string): Promise<{ jobId: string }> {
+    const plan = await this.findOne(planId, tenantId);
     this.assertExecutableInventorySnapshot(plan);
     await this.requireCurrentApproval(plan);
     if (plan.engineState && plan.engineState !== 'approved') {
@@ -153,8 +154,8 @@ export class HyperVMigrationService {
     return { jobId: String(job.id) };
   }
 
-  async resumePlan(planId: string): Promise<{ jobId: string }> {
-    const plan = await this.findOne(planId);
+  async resumePlan(planId: string, tenantId?: string): Promise<{ jobId: string }> {
+    const plan = await this.findOne(planId, tenantId);
     this.assertExecutableInventorySnapshot(plan);
     await this.requireCurrentApproval(plan);
     const previousStatus = plan.status;
@@ -181,9 +182,9 @@ export class HyperVMigrationService {
     return { jobId: String(job.id) };
   }
 
-  async approvePlan(planId: string, approverId: string, role: string): Promise<PlanApprovalEntity> {
+  async approvePlan(planId: string, approverId: string, role: string, tenantId?: string): Promise<PlanApprovalEntity> {
     if (role !== 'admin') throw new ConflictException('Only an admin can approve a migration plan');
-    const plan = await this.findOne(planId);
+    const plan = await this.findOne(planId, tenantId);
     if (!this.approvalRepo) throw new Error('Plan approval repository is not configured');
     const planHash = this.planHash(plan);
     const approved = this.engine.approve(this.enginePlan(plan, planHash), approverId, role);
@@ -246,32 +247,32 @@ export class HyperVMigrationService {
     await this.eventRepo.save({ planId, fromState, toState, eventType, actorId: null, details: {} });
   }
 
-  async pausePlan(planId: string): Promise<HyperVMigrationPlanEntity> {
-    const plan = await this.findOne(planId);
+  async pausePlan(planId: string, tenantId?: string): Promise<HyperVMigrationPlanEntity> {
+    const plan = await this.findOne(planId, tenantId);
     plan.status = 'paused';
     return this.planRepo.save(plan);
   }
 
-  async rollbackPlan(planId: string): Promise<HyperVMigrationPlanEntity> {
-    await this.findOne(planId);
+  async rollbackPlan(planId: string, tenantId?: string): Promise<HyperVMigrationPlanEntity> {
+    await this.findOne(planId, tenantId);
     throw new ConflictException(
       `Rollback execution is not implemented for Hyper-V plan ${planId}; no VM or plan state was changed`,
     );
   }
 
-  async findAll(migrationProjectId: string): Promise<HyperVMigrationPlanEntity[]> {
-    return this.planRepo.find({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
+  async findAll(migrationProjectId: string, tenantId?: string): Promise<HyperVMigrationPlanEntity[]> {
+    return this.planRepo.find({ where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) }, order: { createdAt: 'DESC' } });
   }
 
-  async findOne(id: string): Promise<HyperVMigrationPlanEntity> {
-    const plan = await this.planRepo.findOne({ where: { id } });
+  async findOne(id: string, tenantId?: string): Promise<HyperVMigrationPlanEntity> {
+    const plan = await this.planRepo.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!plan) throw new NotFoundException(`Hyper-V migration plan ${id} not found`);
     return plan;
   }
 
   /** Read-only preflight over the latest inventory snapshots; it never executes a migration. */
-  async preflightPlan(planId: string) {
-    const plan = await this.findOne(planId);
+  async preflightPlan(planId: string, tenantId?: string) {
+    const plan = await this.findOne(planId, tenantId);
     const approvedSnapshot = this.snapshot(plan);
     if (!this.inventoryClient) return evaluateHyperVPreflight({ plan, vms: [], inventoryEvidence: { approvedSnapshot, fresh: isInventorySnapshotFresh(approvedSnapshot) } });
     try {

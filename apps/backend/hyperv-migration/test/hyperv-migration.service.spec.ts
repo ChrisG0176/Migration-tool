@@ -560,5 +560,21 @@ describe('HyperVMigrationService', () => {
         new NotFoundException('Hyper-V migration plan missing-id not found'),
       );
     });
+
+    it('scopes plan lookup to the authenticated tenant', async () => {
+      const plan = makePlan({ tenantId: 'tenant-a' });
+      mockRepo.findOne.mockResolvedValue(plan);
+
+      await expect(service.findOne('plan-1', 'tenant-a')).resolves.toBe(plan);
+      expect(mockRepo.findOne).toHaveBeenCalledWith({ where: { id: 'plan-1', tenantId: 'tenant-a' } });
+    });
+
+    it('does not disclose a plan owned by another tenant', async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.findOne('plan-1', 'tenant-b')).rejects.toThrow(
+        new NotFoundException('Hyper-V migration plan plan-1 not found'),
+      );
+    });
   });
 });

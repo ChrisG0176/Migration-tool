@@ -44,9 +44,10 @@ export class StandaloneMigrationService {
     @Optional() private readonly validationClient?: InternalServiceClient,
   ) {}
 
-  async createPlan(dto: CreateStandalonePlanDto): Promise<StandaloneMigrationPlanEntity> {
+  async createPlan(dto: CreateStandalonePlanDto, tenantId?: string): Promise<StandaloneMigrationPlanEntity> {
     const plan = this.planRepo.create({
       migrationProjectId: dto.migrationProjectId,
+      tenantId: tenantId ?? null,
       sourceServerId: dto.sourceServerId,
       targetType: dto.targetType,
       targetSpec: dto.targetSpec,
@@ -68,8 +69,8 @@ export class StandaloneMigrationService {
     return saved;
   }
 
-  async executePlan(planId: string): Promise<{ jobId: string }> {
-    const plan = await this.findOne(planId);
+  async executePlan(planId: string, tenantId?: string): Promise<{ jobId: string }> {
+    const plan = await this.findOne(planId, tenantId);
     await this.requireCurrentApproval(plan);
     if (plan.engineState && plan.engineState !== 'approved') {
       throw new ConflictException(`Plan ${planId} is not approved for execution (state=${plan.engineState})`);
@@ -95,8 +96,8 @@ export class StandaloneMigrationService {
     return { jobId: String(job.id) };
   }
 
-  async resumePlan(planId: string): Promise<{ jobId: string }> {
-    const plan = await this.findOne(planId);
+  async resumePlan(planId: string, tenantId?: string): Promise<{ jobId: string }> {
+    const plan = await this.findOne(planId, tenantId);
     await this.requireCurrentApproval(plan);
     const previousStatus = plan.status;
     if (plan.status !== 'failed' && plan.status !== 'paused') {
@@ -123,9 +124,9 @@ export class StandaloneMigrationService {
     await this.eventRepo.save({ planId, fromState, toState, eventType, actorId: null, details: {} });
   }
 
-  async approvePlan(planId: string, approverId: string, role: string): Promise<PlanApprovalEntity> {
+  async approvePlan(planId: string, approverId: string, role: string, tenantId?: string): Promise<PlanApprovalEntity> {
     if (role !== 'admin') throw new ConflictException('Only an admin can approve a migration plan');
-    const plan = await this.findOne(planId);
+    const plan = await this.findOne(planId, tenantId);
     if (!this.approvalRepo) throw new Error('Plan approval repository is not configured');
     const planHash = this.planHash(plan);
     const approved = this.engine.approve(this.enginePlan(plan, planHash), approverId, role);
@@ -172,18 +173,20 @@ export class StandaloneMigrationService {
     return { id: plan.id, state: (plan.engineState ?? 'awaiting-approval') as PlanState, planHash, approval: null, steps: [], validationEvidence: [] };
   }
 
-  async getJobStatus(jobId: string): Promise<JobStatusResult> {
+  async getJobStatus(jobId: string, tenantId?: string): Promise<JobStatusResult> {
     const job = await this.queue.getJob(jobId);
     if (!job) throw new NotFoundException(`Job ${jobId} not found`);
     const state = await job.getState();
     const progress = typeof job.progress() === 'number' ? (job.progress() as number) : 0;
-    return {
+    const result = {
       jobId,
       status: state,
       progress,
       planId: (job.data as { planId?: string }).planId,
       error: job.failedReason ?? undefined,
     };
+    if (tenantId && result.planId) await this.findOne(result.planId, tenantId);
+    return result;
   }
 
   async updateStatus(planId: string, status: MigrationPhaseStatus): Promise<StandaloneMigrationPlanEntity> {
@@ -192,12 +195,12 @@ export class StandaloneMigrationService {
     return this.planRepo.save(plan);
   }
 
-  async findAll(migrationProjectId: string): Promise<StandaloneMigrationPlanEntity[]> {
-    return this.planRepo.find({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
+  async findAll(migrationProjectId: string, tenantId?: string): Promise<StandaloneMigrationPlanEntity[]> {
+    return this.planRepo.find({ where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) }, order: { createdAt: 'DESC' } });
   }
 
-  async findOne(id: string): Promise<StandaloneMigrationPlanEntity> {
-    const plan = await this.planRepo.findOne({ where: { id } });
+  async findOne(id: string, tenantId?: string): Promise<StandaloneMigrationPlanEntity> {
+    const plan = await this.planRepo.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!plan) throw new NotFoundException(`Standalone migration plan ${id} not found`);
     return plan;
   }

@@ -14,6 +14,10 @@ export class StandaloneMigrationPlanEntity {
   @Column()
   migrationProjectId!: string;
 
+  @Index()
+  @Column({ nullable: true })
+  tenantId?: string | null;
+
   @Column()
   sourceServerId!: string;
 

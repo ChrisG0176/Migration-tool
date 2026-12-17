@@ -15,6 +15,10 @@ export class HyperVMigrationPlanEntity {
   @Column()
   migrationProjectId!: string;
 
+  @Index()
+  @Column({ nullable: true })
+  tenantId?: string | null;
+
   @Column()
   sourceHostId!: string;
 
