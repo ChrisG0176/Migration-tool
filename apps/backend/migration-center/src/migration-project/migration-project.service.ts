@@ -133,13 +133,15 @@ export class MigrationProjectService {
     return this.taskRepo.find({ where, order: { priority: 'DESC', createdAt: 'ASC' } });
   }
 
-  async createTask(migrationProjectId: string, data: Partial<MigrationTaskEntity>): Promise<MigrationTaskEntity> {
+  async createTask(migrationProjectId: string, data: Partial<MigrationTaskEntity>, tenantId?: string): Promise<MigrationTaskEntity> {
+    if (tenantId) await this.findOne(migrationProjectId, tenantId);
     const task = this.taskRepo.create({ ...data, migrationProjectId, status: 'pending', retryCount: 0, metadata: {} });
     return this.taskRepo.save(task);
   }
 
-  async updateTask(taskId: string, updates: Partial<MigrationTaskEntity>): Promise<MigrationTaskEntity> {
+  async updateTask(taskId: string, updates: Partial<MigrationTaskEntity>, tenantId?: string): Promise<MigrationTaskEntity> {
     const task = await this.taskRepo.findOneOrFail({ where: { id: taskId } });
+    if (tenantId) await this.findOne(task.migrationProjectId, tenantId);
 
     // Explicit field mapping — id/migrationProjectId/phaseId (ownership/FK)
     // and startedAt/completedAt/retryCount (derived below from the status

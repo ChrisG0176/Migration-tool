@@ -373,6 +373,16 @@ describe('MigrationProjectService', () => {
         }),
       );
     });
+
+    it('validates project ownership before a tenant-scoped task write', async () => {
+      projectRepo.findOne.mockResolvedValue(SAVED_PROJECT);
+      taskRepo.create.mockReturnValue({ migrationProjectId: 'proj-uuid-1' });
+      taskRepo.save.mockResolvedValue({ migrationProjectId: 'proj-uuid-1' });
+
+      await service.createTask('proj-uuid-1', { title: 'Tenant task' }, 'tenant-a');
+
+      expect(projectRepo.findOne).toHaveBeenCalledWith({ where: { id: 'proj-uuid-1', tenantId: 'tenant-a' } });
+    });
   });
 
   describe('getTasks', () => {
@@ -428,6 +438,17 @@ describe('MigrationProjectService', () => {
 
       const result = await service.updateTask('task-1', { status: 'retrying' as never });
       expect((result as typeof existingTask).retryCount).toBe(3);
+    });
+
+    it('validates the task parent before a tenant-scoped update', async () => {
+      const existingTask = { id: 'task-1', migrationProjectId: 'proj-uuid-1', status: 'pending', retryCount: 0 };
+      taskRepo.findOneOrFail.mockResolvedValue(existingTask);
+      taskRepo.save.mockImplementation((t: unknown) => Promise.resolve(t));
+      projectRepo.findOne.mockResolvedValue(SAVED_PROJECT);
+
+      await service.updateTask('task-1', { status: 'in-progress' as never }, 'tenant-a');
+
+      expect(projectRepo.findOne).toHaveBeenCalledWith({ where: { id: 'proj-uuid-1', tenantId: 'tenant-a' } });
     });
   });
 
