@@ -56,6 +56,7 @@ export class AuthService implements OnModuleInit {
 
   async validateToken(token: string): Promise<jwt.JwtPayload | string> {
     const issuer = this.configService.getOrThrow<string>('PWT_MS_KEYCLOAK_ISSUER');
+    const audience = this.configService.get<string>('PWT_MS_KEYCLOAK_AUDIENCE') ?? 'account';
 
     const getKey = (
       header: jwt.JwtHeader,
@@ -79,7 +80,7 @@ export class AuthService implements OnModuleInit {
       jwt.verify(
         token,
         getKey,
-        { issuer },
+        { algorithms: ['RS256'], issuer, audience, clockTolerance: 30 },
         (err, decoded) => {
           if (err) {
             this.logger.warn(`JWT verification failed: ${err.message}`);

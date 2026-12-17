@@ -41,6 +41,7 @@ const makeRepo = () => ({
 });
 
 const makeConfig = () => ({
+  get: jest.fn((key: string) => key === 'PWT_MS_KEYCLOAK_AUDIENCE' ? 'pwt-migration-api' : undefined),
   getOrThrow: jest.fn((key: string) => {
     const m: Record<string, string> = {
       PWT_MS_KEYCLOAK_JWKS_URI: 'http://keycloak:8080/realms/pwt-migration/protocol/openid-connect/certs',
@@ -74,6 +75,22 @@ describe('AuthService (extended)', () => {
   });
 
   describe('validateToken()', () => {
+    it('requires the configured audience and RS256 algorithm', async () => {
+      const payload = { sub: 'user-1' };
+      (jwt.verify as jest.Mock).mockImplementation(
+        (_t: string, _k: unknown, options: { algorithms: string[]; issuer: string; audience: string; clockTolerance: number }, cb: (e: null, d: typeof payload) => void) => {
+          expect(options).toEqual(expect.objectContaining({
+            algorithms: ['RS256'],
+            issuer: 'http://keycloak:8080/realms/pwt-migration',
+            audience: 'pwt-migration-api',
+            clockTolerance: 30,
+          }));
+          cb(null, payload);
+        },
+      );
+      await expect(service.validateToken('audience-checked.token')).resolves.toEqual(payload);
+    });
+
     it('resolves with decoded payload on success', async () => {
       const payload = { sub: 'user-1', iss: 'http://keycloak:8080/realms/pwt-migration' };
       (jwt.verify as jest.Mock).mockImplementation(
