@@ -57,7 +57,7 @@ The initial Compose project provisions only the general Linux Docker agent. Do n
 
 ## Backup and recovery
 
-Run `scripts/backup.ps1 -Destination <folder>`. The script archives the server data and configuration volumes without stopping the instance. The SQLite database in the server-data volume contains users and repository activation state and is the most important backup. Restore only into a stopped dedicated project and verify ownership/permissions before restart.
+Run `scripts/backup.ps1 -Destination <folder>`. The script archives the server data and configuration volumes without stopping the instance and writes a SHA-256 manifest. The SQLite database in the server-data volume contains users and repository activation state and is the most important backup. Restore only into a stopped dedicated project and verify ownership/permissions before restart.
 
 To restore the newest archive for each dedicated volume, stop the project first and require the explicit confirmation switch:
 
@@ -65,7 +65,7 @@ To restore the newest archive for each dedicated volume, stop the project first 
 .\scripts\restore.ps1 -Source <folder> -ConfirmRestore
 ```
 
-Restore is limited to the three named `prowintech-woodpecker-*` volumes and never removes unrelated containers or volumes.
+Restore first verifies the newest manifest, requires every listed archive, and rejects checksum mismatches before stopping the project. It is limited to the three named `prowintech-woodpecker-*` volumes and never removes unrelated containers or volumes.
 
 ## TLS and remote access
 
