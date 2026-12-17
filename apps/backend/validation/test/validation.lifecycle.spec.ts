@@ -60,8 +60,13 @@ describe('validation execution lifecycle', () => {
     ['unknown validation', 'skip', 'unknown', 'validation'],
     ['probe infrastructure failure', 'throw', 'unknown', 'infrastructure'],
   ])('distinguishes %s', async (_label, probe, status, failureKind) => {
-    const { service } = makeService([validation()], probe as 'fail' | 'skip' | 'throw');
-    await expect(service.runPlanSuite('project-1', 'plan-1', 'post', 'execution-2')).resolves.toMatchObject({ status, failureKind });
+    const { service, evidenceRepo } = makeService([validation()], probe as 'fail' | 'skip' | 'throw');
+    const result = await service.runPlanSuite('project-1', 'plan-1', 'post', 'execution-2');
+    expect(result).toMatchObject({ status, failureKind });
+    if (probe === 'throw') {
+      expect(result.checks[0]).toMatchObject({ result: 'Validation probe infrastructure failed; result is unknown', evidence: { reason: 'probe-infrastructure-error', errorType: 'Error' } });
+      expect(JSON.stringify(evidenceRepo.save.mock.calls[0][0])).not.toContain('WinRM unavailable');
+    }
   });
 
   it('passes a post-migration suite and records its phase', async () => {

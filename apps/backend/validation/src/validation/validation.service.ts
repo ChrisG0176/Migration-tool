@@ -112,10 +112,11 @@ export class ValidationService {
         probeResult = await (this.probes?.run(validation) ?? new ValidationProbeRegistry().run(validation));
       } catch (error: unknown) {
         failureKind = 'infrastructure';
+        const errorType = error instanceof Error ? error.name : 'unknown';
         probeResult = {
           status: 'skipped',
-          result: error instanceof Error ? error.message : String(error),
-          evidence: { reason: 'probe-infrastructure-error' },
+          result: 'Validation probe infrastructure failed; result is unknown',
+          evidence: { reason: 'probe-infrastructure-error', errorType },
         };
       }
       const status = probeResult.status === 'passed' && Object.keys(probeResult.evidence).length === 0 ? 'failed' : probeResult.status;
