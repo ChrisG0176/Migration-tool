@@ -185,6 +185,21 @@ describe('HyperVMigrationProcessor', () => {
         .rejects.toThrow('source and target hosts are required');
       expect(plan.status).toBe('failed');
     });
+
+    it('does not persist raw execution failure details in the failed step', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      jest.spyOn(processor as any, 'stepExecuteMigration').mockRejectedValue(new Error('WinRM password=super-secret at hv01.example.test'));
+
+      await expect(processor.handleExecute(makeJob({ planId: 'plan-1' }) as any)).rejects.toThrow('super-secret');
+
+      const failedStep = mockStepRepo.save.mock.calls.map((call: unknown[]) => call[0] as Record<string, unknown>)
+        .find((value) => value.status === 'failed');
+      expect(failedStep?.error).toBe('Migration execution failed; errorType=Error');
+      expect(JSON.stringify(failedStep)).not.toContain('super-secret');
+      expect(JSON.stringify(failedStep)).not.toContain('hv01.example.test');
+    });
   });
 
   it('ignores a duplicate delivery after the same execution completed', async () => {

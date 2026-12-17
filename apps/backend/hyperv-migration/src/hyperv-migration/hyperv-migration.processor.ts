@@ -116,26 +116,29 @@ export class HyperVMigrationProcessor implements OnModuleInit {
       this.metrics.observeQueueJob('hyperv-migration', 'completed', (Date.now() - startedAt) / 1000);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Hyper-V migration plan ${planId} failed: ${message}`);
+      const errorType = err instanceof Error ? err.name : 'unknown';
+      const validationError = err instanceof HyperVValidationGateError ? err : null;
+      const safeFailureMessage = validationError ? message : `Migration execution failed; errorType=${errorType}`;
+      this.logger.error(`Hyper-V migration plan ${planId} failed: ${errorType}`);
       plan.status = 'failed';
       if (plan.engineState) plan.engineState = 'failed';
       await this.planRepo.save(plan);
       const checkpointOnFailure = err && typeof err === 'object' && 'checkpoint' in err ? (err as { checkpoint?: ExportImportCheckpoint | null }).checkpoint ?? null : null;
-      const validationError = err instanceof HyperVValidationGateError ? err : null;
       const isValidationFailure = validationError !== null || message.toLowerCase().includes('validation');
       const failureEvidence = {
         executionId,
+        errorType,
         failureCategory: isValidationFailure ? 'validation' : 'migration',
         ...(isValidationFailure ? { validationPhase: validationError?.validationPhase ?? (message.toLowerCase().includes('post-migration') ? 'post' : 'pre') } : {}),
         ...(validationError ? { failureKind: validationError.failureKind } : {}),
         inventorySnapshotFingerprint: (plan.inventorySnapshot as HyperVInventorySnapshot | null)?.fingerprint ?? null,
       };
-      await this.markStep(planId, 'failed', 1, checkpointOnFailure as Record<string, unknown> | null, message, {
+      await this.markStep(planId, 'failed', 1, checkpointOnFailure as Record<string, unknown> | null, safeFailureMessage, {
         ...failureEvidence,
       });
       if (isValidationFailure) await this.recordEvent(planId, 'in-progress', 'failed', 'validation-failed', failureEvidence);
-      await this.publishProgress(plan, 'migration', 'failed', 0, message);
-      this.metrics.observeQueueJob('hyperv-migration', 'failed', (Date.now() - startedAt) / 1000, validationError ? 'validation_failed' : err instanceof Error ? err.name : 'unknown');
+      await this.publishProgress(plan, 'migration', 'failed', 0, safeFailureMessage);
+      this.metrics.observeQueueJob('hyperv-migration', 'failed', (Date.now() - startedAt) / 1000, validationError ? 'validation_failed' : errorType);
       throw err;
     }
   }

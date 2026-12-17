@@ -100,22 +100,25 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
       this.metrics.observeQueueJob('standalone-migration', 'completed', (Date.now() - startedAt) / 1000);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Migration plan ${planId} failed: ${message}`);
+      const errorType = err instanceof Error ? err.name : 'unknown';
+      const validationError = err instanceof StandaloneValidationGateError ? err : null;
+      const safeFailureMessage = validationError ? message : `Migration execution failed; errorType=${errorType}`;
+      this.logger.error(`Migration plan ${planId} failed: ${errorType}`);
       plan.status = 'failed';
       if (plan.engineState) plan.engineState = 'failed';
       await this.planRepo.save(plan);
-      const validationError = err instanceof StandaloneValidationGateError ? err : null;
       const isValidationFailure = validationError !== null || message.toLowerCase().includes('validation');
       const failureEvidence = {
         executionId,
+        errorType,
         failureCategory: isValidationFailure ? 'validation' : 'migration',
         ...(isValidationFailure ? { validationPhase: validationError?.validationPhase ?? (message.toLowerCase().includes('post-migration') ? 'post' : 'pre') } : {}),
         ...(validationError ? { failureKind: validationError.failureKind } : {}),
       };
-      await this.markStep(planId, 'failed', 1, null, message, failureEvidence);
+      await this.markStep(planId, 'failed', 1, null, safeFailureMessage, failureEvidence);
       if (isValidationFailure) await this.recordEvent(planId, 'in-progress', 'failed', 'validation-failed', failureEvidence);
-      await this.publishProgress(plan, 'migration', 'failed', 0, message);
-      this.metrics.observeQueueJob('standalone-migration', 'failed', (Date.now() - startedAt) / 1000, validationError ? 'validation_failed' : err instanceof Error ? err.name : 'unknown');
+      await this.publishProgress(plan, 'migration', 'failed', 0, safeFailureMessage);
+      this.metrics.observeQueueJob('standalone-migration', 'failed', (Date.now() - startedAt) / 1000, validationError ? 'validation_failed' : errorType);
       throw err;
     }
   }
