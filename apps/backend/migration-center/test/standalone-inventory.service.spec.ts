@@ -676,6 +676,7 @@ describe('StandaloneInventoryService — legacy routes (deprecated, one release)
     await h.service.upsert(PROJECT_ID, { hostname: 'l1', osType: 'linux', cpuCores: 2, totalRamGb: 8, windowsRoles: [] });
     await h.register('windows', '10.7.7.7'); // registered only: every numeric NULL
     expect(await h.service.getServers(PROJECT_ID, 'linux')).toHaveLength(1);
+    await expect(h.service.getServers(PROJECT_ID, undefined, 'tenant-a')).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(await h.service.getInventorySummary(PROJECT_ID)).toEqual({
       total: 3, windows: 2, linux: 1, domainJoined: 1, topRoles: ['IIS', 'DNS'], totalCpuCores: 6, totalRamGb: 24, totalDiskGb: 500,
     });

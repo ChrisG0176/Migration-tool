@@ -615,6 +615,7 @@ export class StandaloneInventoryService {
 
   /** @deprecated GET /standalone-inventory?migrationProjectId=&osType= */
   async getServers(migrationProjectId: string, osType?: string, tenantId?: string): Promise<StandaloneServerEntity[]> {
+    await this.assertTenantProject(migrationProjectId, tenantId);
     const where: Record<string, string> = { migrationProjectId };
     if (osType) where['osType'] = osType;
     if (tenantId) where['tenantId'] = tenantId;
@@ -829,7 +830,12 @@ export class StandaloneInventoryService {
   }
 
   private async assertTenantProject(projectId: string, tenantId?: string): Promise<void> {
-    if (tenantId && this.projects) await this.projects.findOne(projectId, tenantId);
+    if (!tenantId) return;
+    // Tenant-scoped physical inventory must fail closed if the ownership
+    // boundary was not wired. The dependency is optional only for legacy unit
+    // harnesses; production composition supplies MigrationProjectService.
+    if (!this.projects) throw new ServiceUnavailableException('Tenant ownership validation is unavailable');
+    await this.projects.findOne(projectId, tenantId);
   }
 
   /**
