@@ -19,6 +19,7 @@ export class DependencyService {
     nodes: DependencyNode[],
     edges: DependencyEdge[],
     connections: DependencyConnectionObservation[] = [],
+    tenantId?: string,
   ): Promise<DependencyGraphEntity> {
     const graphEdges = this.mergeObservedConnections(edges, connections);
     const circular = this.detectCircularDependencies(nodes, graphEdges);
@@ -26,6 +27,7 @@ export class DependencyService {
 
     const entity = this.repo.create({
       migrationProjectId,
+      tenantId: tenantId ?? null,
       nodes,
       edges: graphEdges,
       circularDependencies: circular,
@@ -57,12 +59,12 @@ export class DependencyService {
     return merged;
   }
 
-  async getLatest(migrationProjectId: string): Promise<DependencyGraphEntity | null> {
-    return this.repo.findOne({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
+  async getLatest(migrationProjectId: string, tenantId?: string): Promise<DependencyGraphEntity | null> {
+    return this.repo.findOne({ where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) }, order: { createdAt: 'DESC' } });
   }
 
-  async getMigrationOrder(migrationProjectId: string): Promise<string[][]> {
-    const graph = await this.getLatest(migrationProjectId);
+  async getMigrationOrder(migrationProjectId: string, tenantId?: string): Promise<string[][]> {
+    const graph = await this.getLatest(migrationProjectId, tenantId);
     if (!graph) return [];
     return this.topologicalSort(graph.nodes, graph.edges);
   }

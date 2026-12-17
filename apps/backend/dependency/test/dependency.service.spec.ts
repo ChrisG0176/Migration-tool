@@ -109,6 +109,15 @@ describe('DependencyService', () => {
   });
 
   describe('getMigrationOrder', () => {
+    it('scopes latest graph lookup by tenant', async () => {
+      mockRepo.findOne.mockResolvedValueOnce(null);
+      await service.getLatest('project-a', 'tenant-a');
+      expect(mockRepo.findOne).toHaveBeenCalledWith({
+        where: { migrationProjectId: 'project-a', tenantId: 'tenant-a' },
+        order: { createdAt: 'DESC' },
+      });
+    });
+
     it('returns empty array when no graph exists for the project', async () => {
       mockRepo.findOne.mockResolvedValueOnce(null);
       const result = await service.getMigrationOrder('no-such-project');

@@ -13,6 +13,11 @@ export class DependencyGraphEntity {
   @Column()
   migrationProjectId!: string;
 
+  /** Tenant boundary for graphs created through the authenticated API. */
+  @Index()
+  @Column({ type: 'varchar', nullable: true })
+  tenantId?: string | null;
+
   @Column({ type: 'jsonb', default: '[]' })
   nodes!: DependencyNode[];
 

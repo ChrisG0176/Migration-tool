@@ -246,3 +246,6 @@ Docker Desktop was not running at the gate. The migration itself was drilled up/
 - 2026-11-12 — M0 implemented by A1, A8, A9 and A10 in two phases; gate conditionally passed.
 - 2026-11-19 — M1 implemented by A1, A2, A7, A8 and A10 in two phases plus a gate clean-up; gate conditionally passed (fake-verified). Not committed.
 - 2026-11-30 — M2 implemented by A1, A3 (three instances), A7, A8 and A10 in two phases. Phase A committed as `ed7b20a`. Gate conditionally passed (fake-verified); phase B not committed.
+### Dependency graph tenant boundary — 2026-12-17
+
+`dependency_graphs` now has an additive nullable, indexed `tenantId` column (`AddTenantOwnership1797004800000`). The dependency controller propagates the authenticated `CurrentTenant` value for graph creation, latest-graph reads, and migration-order reads; the service applies the tenant predicate and persists the ownership value while retaining unscoped direct-call compatibility for existing internal callers. Regression coverage verifies controller propagation and tenant-scoped repository lookup. Dependency tests: 25/25; build and TypeScript check pass; migration validation passes. This is unit-verified only; the migration and cross-tenant behavior still require a live PostgreSQL rollout check.
