@@ -185,6 +185,14 @@ describe('MigrationProjectService', () => {
       }
     });
 
+    it('persists tenant ownership on generated phases and creation activity', async () => {
+      await service.create(BASE_DTO, 'tenant-a');
+
+      const [phaseArray] = phaseRepo.save.mock.calls[0] as [Array<{ tenantId?: string }>];
+      expect(phaseArray.every((phase) => phase.tenantId === 'tenant-a')).toBe(true);
+      expect(activityRepo.save).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'tenant-a' }));
+    });
+
     it('logs activity with details containing the project name', async () => {
       await service.create(BASE_DTO);
 

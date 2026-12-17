@@ -9,6 +9,10 @@ export class ActivityLogEntity {
   @Column({ nullable: true })
   migrationProjectId?: string;
 
+  @Index()
+  @Column({ nullable: true })
+  tenantId?: string | null;
+
   @Column({ nullable: true })
   projectName?: string;
 

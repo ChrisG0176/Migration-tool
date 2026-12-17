@@ -14,6 +14,10 @@ export class MigrationTaskEntity {
   @Column()
   migrationProjectId!: string;
 
+  @Index()
+  @Column({ nullable: true })
+  tenantId?: string | null;
+
   @ManyToOne(() => MigrationProjectEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'migrationProjectId' })
   migrationProject!: MigrationProjectEntity;

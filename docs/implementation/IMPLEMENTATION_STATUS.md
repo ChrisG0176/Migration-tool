@@ -258,3 +258,6 @@ Tenant-scoped migration-center dashboard requests now restrict recent activity t
 ### Discovery worker tenant propagation — 2026-12-17
 
 Hyper-V and physical discovery queue payloads now carry the non-secret tenant identifier when the parent host/server is tenant-owned. Worker execution and worker-loss failure handling verify the parent host/server with that scope before changing a run; legacy unscoped jobs retain compatibility. Focused migration-center discovery tests: 121/121; build and TypeScript check pass; migration validation passes. This remains fake/unit-verified; live queue and database isolation checks require Docker/PostgreSQL.
+### Migration-center child ownership — 2026-12-17
+
+Migration phases, tasks, checkpoints, rollbacks, and activity rows now have additive nullable indexed `tenantId` columns (`AddTenantOwnershipToProjectChildren1797177600000`). Project creation, child creation, child reads, and activity logging propagate tenant ownership; tenant-scoped dashboard activity remains constrained to tenant-owned project IDs. Migration-center project tests: 70/70; build and TypeScript check pass; migration validation passes. Live PostgreSQL rollout and cross-tenant runtime verification remain open.

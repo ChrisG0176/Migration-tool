@@ -67,6 +67,7 @@ export class MigrationProjectService {
       const phases = WORKFLOW_PHASES.map((phase) =>
         manager.create(MigrationPhaseEntity, {
           migrationProjectId: saved.id,
+          ...(tenantId ? { tenantId } : {}),
           phase,
           status: 'pending',
           completionPercent: 0,
@@ -74,7 +75,7 @@ export class MigrationProjectService {
       );
       await manager.save(MigrationPhaseEntity, phases);
 
-      await this.logActivity(saved.id, saved.name, 'PROJECT_CREATED', 'system', `Migration project "${saved.name}" created`, manager);
+      await this.logActivity(saved.id, saved.name, 'PROJECT_CREATED', 'system', `Migration project "${saved.name}" created`, manager, tenantId);
       return saved;
     });
   }
@@ -102,14 +103,14 @@ export class MigrationProjectService {
   async getPhases(migrationProjectId: string, tenantId?: string): Promise<MigrationPhaseEntity[]> {
     if (tenantId) await this.findOne(migrationProjectId, tenantId);
     return this.phaseRepo.find({
-      where: { migrationProjectId },
+      where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) },
       order: { createdAt: 'ASC' },
     });
   }
 
   async advancePhase(id: string, phase: MigrationWorkflowPhase, userId: string, tenantId?: string): Promise<MigrationPhaseEntity> {
     if (tenantId) await this.findOne(id, tenantId);
-    const phaseEntity = await this.phaseRepo.findOne({ where: { migrationProjectId: id, phase } });
+    const phaseEntity = await this.phaseRepo.findOne({ where: { migrationProjectId: id, phase, ...(tenantId ? { tenantId } : {}) } });
     if (!phaseEntity) throw new NotFoundException(`Phase ${phase} not found for project ${id}`);
 
     if (phaseEntity.status === 'pending') {
@@ -120,7 +121,7 @@ export class MigrationProjectService {
       phaseEntity.completedAt = new Date();
       phaseEntity.completionPercent = 100;
       const project = await this.findOne(id, tenantId);
-      await this.logActivity(id, project.name, 'PHASE_COMPLETED', userId, `Phase ${phase} completed`);
+      await this.logActivity(id, project.name, 'PHASE_COMPLETED', userId, `Phase ${phase} completed`, undefined, tenantId);
     }
 
     return this.phaseRepo.save(phaseEntity);
@@ -135,7 +136,7 @@ export class MigrationProjectService {
 
   async createTask(migrationProjectId: string, data: Partial<MigrationTaskEntity>, tenantId?: string): Promise<MigrationTaskEntity> {
     if (tenantId) await this.findOne(migrationProjectId, tenantId);
-    const task = this.taskRepo.create({ ...data, migrationProjectId, status: 'pending', retryCount: 0, metadata: {} });
+    const task = this.taskRepo.create({ ...data, migrationProjectId, ...(tenantId ? { tenantId } : {}), status: 'pending', retryCount: 0, metadata: {} });
     return this.taskRepo.save(task);
   }
 
@@ -168,19 +169,20 @@ export class MigrationProjectService {
     const project = await this.findOne(migrationProjectId, tenantId);
     const checkpoint = this.checkpointRepo.create({
       migrationProjectId,
+      ...(tenantId ? { tenantId } : {}),
       phase: dto.phase,
       label: dto.label,
       stateSnapshot: dto.stateSnapshot ?? {},
       createdBy,
     });
     const saved = await this.checkpointRepo.save(checkpoint);
-    await this.logActivity(migrationProjectId, project.name, 'CHECKPOINT_CREATED', createdBy, `Checkpoint "${dto.label}" saved at phase ${dto.phase}`);
+    await this.logActivity(migrationProjectId, project.name, 'CHECKPOINT_CREATED', createdBy, `Checkpoint "${dto.label}" saved at phase ${dto.phase}`, undefined, tenantId);
     return saved;
   }
 
   async getCheckpoints(migrationProjectId: string, tenantId?: string): Promise<MigrationCheckpointEntity[]> {
     if (tenantId) await this.findOne(migrationProjectId, tenantId);
-    return this.checkpointRepo.find({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
+    return this.checkpointRepo.find({ where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) }, order: { createdAt: 'DESC' } });
   }
 
   async triggerRollback(migrationProjectId: string, dto: TriggerRollbackDto, triggeredBy: string, tenantId?: string): Promise<MigrationRollbackEntity> {
@@ -193,6 +195,7 @@ export class MigrationProjectService {
     return this.projectRepo.manager.transaction(async (manager) => {
       const rollback = manager.create(MigrationRollbackEntity, {
         migrationProjectId,
+        ...(tenantId ? { tenantId } : {}),
         triggeredBy,
         reason: dto.reason,
         checkpointId: dto.checkpointId,
@@ -204,14 +207,14 @@ export class MigrationProjectService {
       project.status = 'rolled-back';
       await manager.save(MigrationProjectEntity, project);
 
-      await this.logActivity(migrationProjectId, project.name, 'ROLLBACK_TRIGGERED', triggeredBy, dto.reason, manager);
+      await this.logActivity(migrationProjectId, project.name, 'ROLLBACK_TRIGGERED', triggeredBy, dto.reason, manager, tenantId);
       return saved;
     });
   }
 
   async getRollbacks(migrationProjectId: string, tenantId?: string): Promise<MigrationRollbackEntity[]> {
     if (tenantId) await this.findOne(migrationProjectId, tenantId);
-    return this.rollbackRepo.find({ where: { migrationProjectId }, order: { createdAt: 'DESC' } });
+    return this.rollbackRepo.find({ where: { migrationProjectId, ...(tenantId ? { tenantId } : {}) }, order: { createdAt: 'DESC' } });
   }
 
   async getDashboardSummary(projectId?: string, tenantId?: string): Promise<MigrationDashboardSummary> {
@@ -283,8 +286,9 @@ export class MigrationProjectService {
     performedBy: string,
     details?: string,
     manager?: EntityManager,
+    tenantId?: string,
   ): Promise<void> {
-    const entry = { migrationProjectId, projectName, action, performedBy, details };
+    const entry = { migrationProjectId, projectName, action, performedBy, details, ...(tenantId ? { tenantId } : {}) };
     if (manager) {
       await manager.save(ActivityLogEntity, manager.create(ActivityLogEntity, entry));
     } else {
