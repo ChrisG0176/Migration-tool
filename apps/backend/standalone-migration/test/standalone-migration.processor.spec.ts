@@ -318,6 +318,13 @@ describe('StandaloneMigrationProcessor', () => {
       expect(mockRepo.findOne).not.toHaveBeenCalled();
       expect(mockRepo.save).not.toHaveBeenCalled();
     });
+
+    it('does not log the raw queue failure message', async () => {
+      const logError = jest.spyOn((processor as any).logger, 'error');
+      await processor.onFailed(makeJob({ planId: undefined as unknown as string }) as any, new Error('password=super-secret'));
+      expect(logError).toHaveBeenCalledWith('Standalone migration job undefined failed: Error');
+      expect(logError.mock.calls.flat().join(' ')).not.toContain('super-secret');
+    });
   });
 
   describe('onStalled()', () => {

@@ -200,7 +200,7 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
   @OnQueueFailed()
   async onFailed(job: Job<ExecuteStandaloneJobData>, error: Error): Promise<void> {
     const planId = job.data?.planId;
-    this.logger.error(`Standalone migration job ${job.id} failed: ${error.message}`);
+    this.logger.error(`Standalone migration job ${job.id} failed: ${error?.name || 'unknown'}`);
     if (!planId) return;
 
     const plan = await this.planRepo.findOne({ where: { id: planId, ...(job.data.tenantId ? { tenantId: job.data.tenantId } : {}) } });

@@ -277,6 +277,13 @@ describe('HyperVMigrationProcessor', () => {
 
       expect(mockRepo.findOne).not.toHaveBeenCalled();
     });
+
+    it('does not log the raw queue failure message', async () => {
+      const logError = jest.spyOn((processor as any).logger, 'error');
+      await processor.onFailed(makeJob({ planId: undefined as unknown as string }) as any, new Error('password=super-secret'));
+      expect(logError).toHaveBeenCalledWith('Hyper-V migration job job-1 failed: Error');
+      expect(logError.mock.calls.flat().join(' ')).not.toContain('super-secret');
+    });
   });
 
   describe('onStalled()', () => {
