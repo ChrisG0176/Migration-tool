@@ -56,8 +56,8 @@ export class WinRmHyperVCapabilityProbe implements HyperVCapabilityProbe {
     let sourceClient: WinRmExecutor | undefined;
     let targetClient: WinRmExecutor | undefined;
     try {
-      sourceClient = await this.clientFor(source);
-      targetClient = await this.clientFor(target);
+      sourceClient = await this.clientFor(source, plan.tenantId ?? undefined);
+      targetClient = await this.clientFor(target, plan.tenantId ?? undefined);
       const [sourceResult, targetResult] = await Promise.all([
         sourceClient.executePowerShell(buildCapabilityProbeScript([])),
         targetClient.executePowerShell(buildCapabilityProbeScript(vmNames as string[])),
@@ -83,9 +83,9 @@ export class WinRmHyperVCapabilityProbe implements HyperVCapabilityProbe {
     return { result: 'unknown', summary, evidence: { probeImplemented: true, evidenceAvailable: false } };
   }
 
-  private async clientFor(snapshot: HostConnectionSnapshot): Promise<WinRmExecutor> {
+  private async clientFor(snapshot: HostConnectionSnapshot, tenantId?: string): Promise<WinRmExecutor> {
     if (!this.inventoryClient || !snapshot.host.address || !snapshot.host.credentialId) throw new Error('Hyper-V capability probe requires host address and managed credential');
-    const credential = await this.inventoryClient.get<ResolvedCredential>('migration-center', `/migration-center/internal/credentials/${encodeURIComponent(snapshot.host.credentialId)}/secret`, { query: { purpose: 'hyperv-capability-probe' } });
+    const credential = await this.inventoryClient.get<ResolvedCredential>('migration-center', `/migration-center/internal/credentials/${encodeURIComponent(snapshot.host.credentialId)}/secret`, { query: { purpose: 'hyperv-capability-probe', ...(tenantId ? { tenantId } : {}) } });
     if (!credential.username || !credential.secret) throw new Error('Hyper-V capability probe requires a complete managed credential');
     return WinRmClient.fromCredentials({ hostAddress: snapshot.host.address, username: credential.username, password: credential.secret, domain: credential.domain ?? undefined, port: snapshot.host.winrmPort, scheme: snapshot.host.winrmScheme, verifyCert: snapshot.host.verifyCert ?? true });
   }

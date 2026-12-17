@@ -60,6 +60,14 @@ describe('InternalCredentialsController (M0-04)', () => {
     expect(details['purpose']).toBeUndefined();
   });
 
+  it('forwards the trusted tenant scope to credential resolution', async () => {
+    const scopedId = (await service.create({ name: 'tenant-hv', kind: 'winrm', username: 'admin', domain: 'CORP', secret: SECRET }, user, undefined, 'tenant-a')).id;
+    const req = await verifiedRequest(auth, 'hyperv-migration', path(scopedId));
+    const spy = jest.spyOn(service, 'resolveSecret');
+    await controller.resolve(scopedId, req, 'hyperv-capability-probe', 'tenant-a');
+    expect(spy).toHaveBeenCalledWith(scopedId, expect.objectContaining({ tenantId: 'tenant-a' }));
+  });
+
   it('denies (401, audited "denied") a request that was not HMAC-verified', async () => {
     await expect(controller.resolve(id, { headers: {} }, undefined)).rejects.toBeInstanceOf(UnauthorizedException);
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'credential.resolve', outcome: 'denied' }));

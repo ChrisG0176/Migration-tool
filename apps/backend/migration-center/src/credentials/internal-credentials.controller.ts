@@ -54,6 +54,7 @@ export class InternalCredentialsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: InternalRequest,
     @Query('purpose') purpose?: string,
+    @Query('tenantId') tenantId?: string,
   ): Promise<ResolvedCredential> {
     const correlationId = headerValue(req, 'x-request-id');
     const caller = InternalAuthService.getCaller(req);
@@ -72,7 +73,7 @@ export class InternalCredentialsController {
 
     const safePurpose = purpose && PURPOSE_PATTERN.test(purpose) ? purpose : undefined;
     try {
-      return await this.service.resolveSecret(id, { actorId: `system:${caller}`, purpose: safePurpose, correlationId });
+      return await this.service.resolveSecret(id, { actorId: `system:${caller}`, purpose: safePurpose, correlationId, tenantId });
     } catch (err) {
       if (err instanceof HttpException) throw err;
       if (!(err instanceof CredentialResolutionError)) {

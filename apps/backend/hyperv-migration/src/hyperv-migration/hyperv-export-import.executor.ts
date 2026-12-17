@@ -37,8 +37,8 @@ export class HyperVExportImportExecutor extends HyperVExportImportAdapter {
 
   async execute(plan: HyperVMigrationPlan, checkpoint: ExportImportCheckpoint | null): Promise<ExportImportExecutionResult> {
     const { vms, source, target } = await this.resolve(plan);
-    const sourceClient = await this.clientFor(source);
-    const targetClient = await this.clientFor(target);
+    const sourceClient = await this.clientFor(source, plan.tenantId ?? undefined);
+    const targetClient = await this.clientFor(target, plan.tenantId ?? undefined);
     const vmInputs: ExportImportVm[] = vms.map((snapshot) => {
       const name = snapshot.vm.vmName;
       if (!name) throw new HyperVExportImportError(`VM ${snapshot.vm.id} has no stable Hyper-V name`, checkpoint);
@@ -83,9 +83,9 @@ export class HyperVExportImportExecutor extends HyperVExportImportAdapter {
     return { source, target, vms };
   }
 
-  private async clientFor(snapshot: HostSnapshot): Promise<WinRmExecutor> {
+  private async clientFor(snapshot: HostSnapshot, tenantId?: string): Promise<WinRmExecutor> {
     if (!this.inventoryClient || !snapshot.host.address || !snapshot.host.credentialId) throw new Error('Hyper-V execution refused: host address or managed credential is unavailable');
-    const credential = await this.inventoryClient.get<ResolvedCredential>('migration-center', `/migration-center/internal/credentials/${encodeURIComponent(snapshot.host.credentialId)}/secret`, { query: { purpose: 'hyperv-export-import' } });
+    const credential = await this.inventoryClient.get<ResolvedCredential>('migration-center', `/migration-center/internal/credentials/${encodeURIComponent(snapshot.host.credentialId)}/secret`, { query: { purpose: 'hyperv-export-import', ...(tenantId ? { tenantId } : {}) } });
     if (!credential.username || !credential.secret) throw new Error('Hyper-V execution refused: managed credential is incomplete');
     return WinRmClient.fromCredentials({ hostAddress: snapshot.host.address, username: credential.username, password: credential.secret, domain: credential.domain ?? undefined, port: snapshot.host.winrmPort, scheme: snapshot.host.winrmScheme, verifyCert: snapshot.host.verifyCert ?? true });
   }
