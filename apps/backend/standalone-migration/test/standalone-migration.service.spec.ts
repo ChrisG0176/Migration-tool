@@ -339,6 +339,21 @@ describe('StandaloneMigrationService', () => {
       expect(result).toEqual({ jobId: '99' });
     });
 
+    it('carries tenant ownership into the queued execution', async () => {
+      const plan = makePlan({ status: 'pending', tenantId: 'tenant-a' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      mockQueue.add.mockResolvedValue({ id: 'job-tenant' });
+
+      await service.executePlan('plan-1', 'tenant-a');
+
+      expect(mockQueue.add).toHaveBeenCalledWith(
+        'execute-standalone',
+        expect.objectContaining({ planId: 'plan-1', tenantId: 'tenant-a' }),
+        expect.any(Object),
+      );
+    });
+
     it('throws NotFoundException when the plan does not exist', async () => {
       mockRepo.findOne.mockResolvedValue(null);
 

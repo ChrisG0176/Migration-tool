@@ -25,7 +25,7 @@ const makePlan = (overrides: Partial<StandaloneMigrationPlanEntity> = {}): Stand
     ...overrides,
   } as StandaloneMigrationPlanEntity);
 
-const makeJob = (data: { planId: string; executionId?: string }) => ({
+const makeJob = (data: { planId: string; executionId?: string; tenantId?: string }) => ({
   data: { executionId: 'execution-1', ...data },
   progress: jest.fn().mockResolvedValue(undefined),
   failedReason: null,
@@ -132,6 +132,17 @@ describe('StandaloneMigrationProcessor', () => {
       expect(plan.status).toBe('completed');
       expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
       expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('standalone-migration', 'completed', expect.any(Number));
+    });
+
+    it('uses the tenant carried by the queue job when loading the plan', async () => {
+      const plan = makePlan({ tenantId: 'tenant-a' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      mockAllStepsSucceed();
+
+      await processor.handleExecute(makeJob({ planId: 'plan-1', tenantId: 'tenant-a' }) as any);
+
+      expect(mockRepo.findOne).toHaveBeenCalledWith({ where: { id: 'plan-1', tenantId: 'tenant-a' } });
     });
 
     it('throws without saving when plan is not found', async () => {

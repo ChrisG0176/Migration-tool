@@ -358,6 +358,21 @@ describe('HyperVMigrationService', () => {
       expect(result.jobId).toBe('99');
     });
 
+    it('carries tenant ownership into the queued execution', async () => {
+      const plan = makePlan({ status: 'pending' as any, tenantId: 'tenant-a' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      mockQueue.add.mockResolvedValue({ id: 'job-tenant' });
+
+      await service.executePlan('plan-1', 'tenant-a');
+
+      expect(mockQueue.add).toHaveBeenCalledWith(
+        'execute-plan',
+        expect.objectContaining({ planId: 'plan-1', tenantId: 'tenant-a' }),
+        expect.any(Object),
+      );
+    });
+
     it('throws NotFoundException when plan does not exist', async () => {
       mockRepo.findOne.mockResolvedValue(null);
       await expect(service.executePlan('no-such-plan')).rejects.toThrow(NotFoundException);

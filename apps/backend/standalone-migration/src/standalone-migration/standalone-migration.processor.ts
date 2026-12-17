@@ -12,6 +12,7 @@ import { PlanEventEntity } from './entities/plan-event.entity';
 export interface ExecuteStandaloneJobData {
   planId: string;
   executionId: string;
+  tenantId?: string;
 }
 
 @Processor('standalone-migration')
@@ -46,7 +47,7 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
     if (!executionId) throw new Error('Migration execution is missing its validation execution id');
     this.logger.log(`Starting migration execution for plan ${planId}`);
 
-    const plan = await this.planRepo.findOne({ where: { id: planId } });
+    const plan = await this.planRepo.findOne({ where: { id: planId, ...(job.data.tenantId ? { tenantId: job.data.tenantId } : {}) } });
     if (!plan) throw new Error(`Plan ${planId} not found`);
 
     try {
@@ -151,7 +152,7 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
     this.logger.error(`Standalone migration job ${job.id} failed: ${error.message}`);
     if (!planId) return;
 
-    const plan = await this.planRepo.findOne({ where: { id: planId } });
+    const plan = await this.planRepo.findOne({ where: { id: planId, ...(job.data.tenantId ? { tenantId: job.data.tenantId } : {}) } });
     if (!plan || plan.status !== 'in-progress') return;
 
     plan.status = 'failed';
@@ -170,12 +171,12 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
   @OnQueueStalled()
   async onStalled(job: Job<ExecuteStandaloneJobData>): Promise<void> {
     this.logger.warn(`Standalone migration job ${job.id} (planId=${job.data?.planId}) stalled and will be retried by Bull`);
-    await this.recoverStalledJob(job.data?.planId);
+    await this.recoverStalledJob(job.data?.planId, job.data?.tenantId);
   }
 
-  private async recoverStalledJob(planId?: string): Promise<void> {
+  private async recoverStalledJob(planId?: string, tenantId?: string): Promise<void> {
     if (!planId) return;
-    const plan = await this.planRepo.findOne({ where: { id: planId } });
+    const plan = await this.planRepo.findOne({ where: { id: planId, ...(tenantId ? { tenantId } : {}) } });
     if (!plan || plan.status !== 'in-progress') return;
     plan.status = 'failed';
     await this.planRepo.save(plan);

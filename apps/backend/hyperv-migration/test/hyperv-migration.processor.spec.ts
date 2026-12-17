@@ -32,7 +32,7 @@ const makePlan = (overrides: Partial<HyperVMigrationPlanEntity> = {}): HyperVMig
     ...overrides,
   } as HyperVMigrationPlanEntity);
 
-const makeJob = (data: { planId: string; executionId?: string }) => ({
+const makeJob = (data: { planId: string; executionId?: string; tenantId?: string }) => ({
   id: 'job-1',
   data: { executionId: 'execution-1', ...data },
   progress: jest.fn().mockResolvedValue(undefined),
@@ -128,6 +128,18 @@ describe('HyperVMigrationProcessor', () => {
       expect(plan.status).toBe('completed');
       expect(mockStepRepo.save).toHaveBeenCalledWith(expect.objectContaining({ evidence: expect.objectContaining({ importedVmIds: ['vm-1'], inventorySnapshotFingerprint: TEST_SNAPSHOT.fingerprint }) }));
       expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('hyperv-migration', 'completed', expect.any(Number));
+    });
+
+    it('uses the tenant carried by the queue job when loading the plan', async () => {
+      const plan = makePlan({ tenantId: 'tenant-a' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockRepo.save.mockImplementation((v: unknown) => Promise.resolve(v));
+      jest.spyOn(processor as any, 'stepExecuteMigration').mockResolvedValue({ evidence: { importedVmIds: ['vm-1'] } });
+      jest.spyOn(processor as any, 'stepPostValidate').mockResolvedValue({ status: 'passed' });
+
+      await processor.handleExecute(makeJob({ planId: 'plan-1', tenantId: 'tenant-a' }) as any);
+
+      expect(mockRepo.findOne).toHaveBeenCalledWith({ where: { id: 'plan-1', tenantId: 'tenant-a' } });
     });
 
     it('advances the shared engine through validating before completing', async () => {

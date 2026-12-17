@@ -133,7 +133,7 @@ export class HyperVMigrationService {
     // the queue contract and the worker still fails closed at its backend
     // boundary.
     if (this.inventoryClient) {
-      const preflight = await this.preflightPlan(planId);
+      const preflight = await this.preflightPlan(planId, tenantId);
       if (!preflight.strategy.eligible) {
         throw new ConflictException(
           `Plan ${planId} is blocked by Hyper-V preflight: ${preflight.strategy.blockingCheckIds.join(', ') || 'unknown evidence'}`,
@@ -145,7 +145,7 @@ export class HyperVMigrationService {
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, 'pending', 'in-progress', 'execution-requested');
     await this.audit?.record({ actor: { id: 'system:hyperv-migration' }, action: 'hyperv.plan.execution-requested', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { migrationProjectId: plan.migrationProjectId } });
-    const job = await this.migrationQueue.add('execute-plan', { planId, executionId }, {
+    const job = await this.migrationQueue.add('execute-plan', { planId, executionId, ...(tenantId ? { tenantId } : {}) }, {
       attempts: 3,
       backoff: { type: 'exponential', delay: 5000 },
       ...JOB_RETENTION,
@@ -174,7 +174,7 @@ export class HyperVMigrationService {
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, previousStatus, 'in-progress', 'execution-resumed');
     await this.audit?.record({ actor: { id: 'system:hyperv-migration' }, action: 'hyperv.plan.execution-resumed', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { previousStatus, migrationProjectId: plan.migrationProjectId } });
-    const job = await this.migrationQueue.add('execute-plan', { planId, executionId }, {
+    const job = await this.migrationQueue.add('execute-plan', { planId, executionId, ...(tenantId ? { tenantId } : {}) }, {
       attempts: 1,
       backoff: { type: 'exponential', delay: 5000 },
       ...JOB_RETENTION,

@@ -92,7 +92,7 @@ export class StandaloneMigrationService {
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, 'pending', 'in-progress', 'execution-requested');
     await this.audit?.record({ actor: { id: 'system:standalone-migration' }, action: 'standalone.plan.execution-requested', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { migrationProjectId: plan.migrationProjectId } });
-    const job = await this.queue.add('execute-standalone', { planId, executionId }, { attempts: 1, ...JOB_RETENTION });
+    const job = await this.queue.add('execute-standalone', { planId, executionId, ...(tenantId ? { tenantId } : {}) }, { attempts: 1, ...JOB_RETENTION });
     return { jobId: String(job.id) };
   }
 
@@ -115,7 +115,7 @@ export class StandaloneMigrationService {
     await this.planRepo.save(plan);
     await this.recordEvent(plan.id, previousStatus, 'in-progress', 'execution-resumed');
     await this.audit?.record({ actor: { id: 'system:standalone-migration' }, action: 'standalone.plan.execution-resumed', outcome: 'success', target: { type: 'migration-plan', id: plan.id }, details: { previousStatus, migrationProjectId: plan.migrationProjectId } });
-    const job = await this.queue.add('execute-standalone', { planId, executionId }, { attempts: 1, ...JOB_RETENTION });
+    const job = await this.queue.add('execute-standalone', { planId, executionId, ...(tenantId ? { tenantId } : {}) }, { attempts: 1, ...JOB_RETENTION });
     return { jobId: String(job.id) };
   }
 
