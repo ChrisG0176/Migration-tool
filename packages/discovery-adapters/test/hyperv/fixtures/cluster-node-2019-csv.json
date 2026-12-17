@@ -133,7 +133,8 @@
         "supportedVmConfigVersions": ["5.0", "6.2", "7.0", "7.1", "8.0", "8.1", "8.2", "8.3", "9.0"],
         "defaultVmConfigVersion": "9.0",
         "defaultVirtualMachinePath": "C:\\ClusterStorage\\Volume1\\Hyper-V",
-        "defaultVirtualHardDiskPath": "C:\\ClusterStorage\\Volume1\\Hyper-V\\Virtual Hard Disks"
+        "defaultVirtualHardDiskPath": "C:\\ClusterStorage\\Volume1\\Hyper-V\\Virtual Hard Disks",
+        "supportedGuestOs": [{ "family": "windows" }, { "family": "linux", "distributionIds": ["rhel", "centos", "debian", "sles", "sles_sap", "ol", "ubuntu"] }]
       },
       "storage": [
         { "name": "OS", "path": "C:\\", "type": "Local", "totalGb": 200, "freeGb": 100 },

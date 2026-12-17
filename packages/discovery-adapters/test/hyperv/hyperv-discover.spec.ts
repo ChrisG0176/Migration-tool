@@ -75,6 +75,15 @@ describe('HyperVAdapter.discover() — fixtures (synthetic)', () => {
     expect(r.warnings.map((w) => w.scope)).toEqual(['host', 'host']);
   });
 
+  it('does not infer guest support for an unrecognised host OS caption', async () => {
+    const fx = loadFixture('standalone-2022-local');
+    const outputs = JSON.parse(JSON.stringify(fx.outputs)) as typeof fx.outputs;
+    (outputs[HYPERV_SCRIPTS.host.id] as { OperatingSystem: { Caption: string } }).OperatingSystem.Caption = 'Microsoft Windows Server 2008 R2';
+    const patched = { ...fx, outputs };
+    const result = await new HyperVAdapter(factoryFor(fixtureHost(patched)).factory).discover('10.0.0.11', CREDS);
+    expect(result.host.capabilities.supportedGuestOs).toBeNull();
+  });
+
   it('per-VM problems become warnings (run is partial), not failures', async () => {
     const fx = loadFixture('standalone-2022-local');
     const r = await new HyperVAdapter(factoryFor(fixtureHost(fx)).factory).discover('10.0.0.11', CREDS);

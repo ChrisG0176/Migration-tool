@@ -69,7 +69,8 @@
         "supportedVmConfigVersions": [],
         "defaultVmConfigVersion": null,
         "defaultVirtualMachinePath": "\\\\fs01\\hyperv$\\VMs",
-        "defaultVirtualHardDiskPath": "\\\\fs01\\hyperv$\\VHDs"
+        "defaultVirtualHardDiskPath": "\\\\fs01\\hyperv$\\VHDs",
+        "supportedGuestOs": [{ "family": "windows" }, { "family": "linux", "distributionIds": ["rhel", "centos", "debian", "sles", "sles_sap", "ol", "ubuntu"] }]
       },
       "storage": [
         { "name": "C:\\", "path": "C:\\", "type": "Local", "totalGb": 100, "freeGb": 50 },

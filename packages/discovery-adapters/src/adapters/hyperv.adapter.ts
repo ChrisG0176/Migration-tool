@@ -12,6 +12,7 @@
 import { createHash } from 'crypto';
 import type {
   HyperVDiscoveryResultV1, HyperVHostInventoryV1, HyperVHostCapabilities, HyperVHostStorageLocation,
+  HyperVGuestCapabilityV1,
   HyperVSwitchInventoryV1, HyperVVmInventoryV1, HyperVVmDiskInventoryV1, HyperVVmNicInventoryV1,
   HyperVVmFirmwareV1, HyperVVMState, HyperVReplicationState, DiscoveryErrorType,
 } from '@pwt-ms/types';
@@ -38,6 +39,28 @@ export interface HyperVDiscoverOptions {
   resolver?: TargetResolver;
   /** Development-only loopback exception, shared with the physical providers. */
   allowLoopback?: boolean;
+}
+
+/**
+ * Versioned policy derived from Microsoft's supported Hyper-V guest matrix.
+ * The host OS caption is the only fact used here; an unrecognised caption
+ * returns null so downstream assessment remains fail-closed.
+ *
+ * https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/supported-windows-guest-operating-systems-for-hyper-v-on-windows
+ * https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/supported-linux-and-freebsd-virtual-machines-for-hyper-v-on-windows
+ */
+export const HYPERV_GUEST_CAPABILITY_POLICY_VERSION = 1;
+
+function guestCapabilitiesForHost(osCaption: string | null): HyperVGuestCapabilityV1[] | null {
+  if (!osCaption) return null;
+  const caption = osCaption.toLowerCase();
+  const supportedHost = /windows (server )?(2012|2012 r2|2016|2019|2022|2025)\b/.test(caption)
+    || /windows (10|11)\b/.test(caption);
+  if (!supportedHost) return null;
+  return [
+    { family: 'windows' },
+    { family: 'linux', distributionIds: ['rhel', 'centos', 'debian', 'sles', 'sles_sap', 'ol', 'ubuntu'] },
+  ];
 }
 
 export type HyperVDiscoveryWarning = HyperVDiscoveryResultV1['warnings'][number];
@@ -516,6 +539,7 @@ export class HyperVAdapter {
     }
     const cs = v.obj(o.ComputerSystem, 'ComputerSystem');
     const os = v.obj(o.OperatingSystem, 'OperatingSystem');
+    const osCaption = v.optStr(os.Caption, 'OperatingSystem.Caption');
     const vmh = v.obj(o.VMHost, 'VMHost');
     const procs = v.arr(o.Processors, 'Processors').map((p, i) => v.obj(p, `Processors[${i}]`));
 
@@ -553,12 +577,13 @@ export class HyperVAdapter {
       })(),
       defaultVirtualMachinePath: v.optStr(vmh.VirtualMachinePath, 'VMHost.VirtualMachinePath'),
       defaultVirtualHardDiskPath: v.optStr(vmh.VirtualHardDiskPath, 'VMHost.VirtualHardDiskPath'),
+      supportedGuestOs: guestCapabilitiesForHost(osCaption),
     };
 
     return {
       hostname: hostname as string,
       fqdn: partOfDomain === true && dnsHost && domain ? `${dnsHost}.${domain}` : null,
-      osCaption: v.optStr(os.Caption, 'OperatingSystem.Caption'),
+      osCaption,
       osBuild: v.optStr(os.BuildNumber, 'OperatingSystem.BuildNumber'),
       cpuModel: procs.length ? v.optStr(procs[0].Name, 'Processors[0].Name')?.trim() ?? null : null,
       cpuSockets: procs.length ? procs.length : null,
