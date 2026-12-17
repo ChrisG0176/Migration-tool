@@ -44,4 +44,18 @@ describe('InternalHyperVInventoryController (M1-06)', () => {
     expect(vmSnap.vm).toMatchObject({ id: hostSnap.vms[0].id, firmware: expect.any(Object), disks: expect.any(Array), nics: expect.any(Array) });
     expect(JSON.stringify([hostSnap, vmSnap])).not.toContain(FAKE_SECRET);
   });
+
+  it('forwards an internal tenant scope to both snapshot lookups', async () => {
+    const service = {
+      getHostSnapshot: jest.fn().mockResolvedValue({ host: { id: 'host-1' }, vms: [], switches: [] }),
+      getVmSnapshot: jest.fn().mockResolvedValue({ vm: { id: 'vm-1' }, host: { id: 'host-1' } }),
+    };
+    const controller = new InternalHyperVInventoryController(service as never);
+
+    await controller.getHost('host-1', 'tenant-a');
+    await controller.getVm('vm-1', 'tenant-a');
+
+    expect(service.getHostSnapshot).toHaveBeenCalledWith('host-1', 'tenant-a');
+    expect(service.getVmSnapshot).toHaveBeenCalledWith('vm-1', 'tenant-a');
+  });
 });

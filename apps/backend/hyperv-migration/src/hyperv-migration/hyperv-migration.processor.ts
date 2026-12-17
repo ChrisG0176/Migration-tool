@@ -262,9 +262,9 @@ export class HyperVMigrationProcessor implements OnModuleInit {
     if (!this.progressClient) return;
     try {
       const [sourceHost, targetHost, ...vms] = await Promise.all([
-        this.progressClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.sourceHostId)}`),
-        this.progressClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.targetHostId)}`),
-        ...plan.vmIds.map((id) => this.progressClient!.get<InventoryVmSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(id)}`)),
+        this.progressClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.sourceHostId)}`, plan.tenantId ? { query: { tenantId: plan.tenantId } } : {}),
+        this.progressClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.targetHostId)}`, plan.tenantId ? { query: { tenantId: plan.tenantId } } : {}),
+        ...plan.vmIds.map((id) => this.progressClient!.get<InventoryVmSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(id)}`, plan.tenantId ? { query: { tenantId: plan.tenantId } } : {})),
       ]);
       const capabilityProbe = this.capabilityProbe
         ? await this.capabilityProbe.probe(plan, sourceHost, targetHost, vms)
@@ -311,6 +311,7 @@ export class HyperVMigrationProcessor implements OnModuleInit {
         migrationProjectId: plan.migrationProjectId,
         executionId,
         validationPhase: 'post',
+        tenantId: plan.tenantId ?? undefined,
       });
     } catch {
       throw new Error('post-migration validation infrastructure error');

@@ -42,4 +42,13 @@ describe('InternalStandaloneInventoryController (M2-05)', () => {
     expect(snap.server.inventory!.disks).toHaveLength(2);
     expect(JSON.stringify(snap)).not.toContain(FAKE_SECRET);
   });
+
+  it('forwards an internal tenant scope to the snapshot lookup', async () => {
+    const service = { getServerSnapshot: jest.fn().mockResolvedValue({ server: { id: 'server-1' } }) };
+    const controller = new InternalStandaloneInventoryController(service as never);
+
+    await controller.getServer('server-1', 'tenant-a');
+
+    expect(service.getServerSnapshot).toHaveBeenCalledWith('server-1', 'tenant-a');
+  });
 });

@@ -1103,6 +1103,7 @@ export type HyperVMigrationMethod =
 export interface HyperVMigrationPlan {
   id: string;
   migrationProjectId: string;
+  tenantId?: string | null;
   sourceHostId: string;
   targetHostId: string;
   vmIds: string[];

@@ -41,7 +41,7 @@ export class HyperVMigrationService {
   ) {}
 
   async createPlan(dto: CreateHyperVPlanDto, tenantId?: string): Promise<HyperVMigrationPlanEntity> {
-    const inventorySnapshot = await this.validateInventoryReferences(dto);
+    const inventorySnapshot = await this.validateInventoryReferences(dto, tenantId);
     const plan = this.planRepo.create({
       migrationProjectId: dto.migrationProjectId,
       tenantId: tenantId ?? null,
@@ -67,7 +67,7 @@ export class HyperVMigrationService {
   }
 
   /** Resolve all inventory references before a plan is persisted. */
-  private async validateInventoryReferences(dto: CreateHyperVPlanDto): Promise<HyperVInventorySnapshot | null> {
+  private async validateInventoryReferences(dto: CreateHyperVPlanDto, tenantId?: string): Promise<HyperVInventorySnapshot | null> {
     if (dto.method === 'export-import' && !dto.transferPath?.trim()) {
       throw new BadRequestException('Export/import plans require an operator-provisioned transfer path');
     }
@@ -79,9 +79,9 @@ export class HyperVMigrationService {
       if (dto.vmIds.length === 0) throw new BadRequestException('A migration plan must select at least one VM');
 
       const [sourceHost, targetHost, ...vmSnapshots] = await Promise.all([
-        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(dto.sourceHostId)}`),
-        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(dto.targetHostId)}`),
-        ...dto.vmIds.map((vmId) => this.inventoryClient!.get('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(vmId)}`)),
+        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(dto.sourceHostId)}`, tenantId ? { query: { tenantId } } : {}),
+        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(dto.targetHostId)}`, tenantId ? { query: { tenantId } } : {}),
+        ...dto.vmIds.map((vmId) => this.inventoryClient!.get('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(vmId)}`, tenantId ? { query: { tenantId } } : {})),
       ]);
 
       if (sourceHost.host.id !== dto.sourceHostId || targetHost.host.id !== dto.targetHostId) {
@@ -278,9 +278,9 @@ export class HyperVMigrationService {
     if (!this.inventoryClient) return evaluateHyperVPreflight({ plan, vms: [], inventoryEvidence: { approvedSnapshot, fresh: isInventorySnapshotFresh(approvedSnapshot) } });
     try {
       const [sourceHost, targetHost, ...vms] = await Promise.all([
-        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.sourceHostId)}`),
-        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.targetHostId)}`),
-        ...plan.vmIds.map((vmId) => this.inventoryClient!.get<InventoryVmSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(vmId)}`)),
+        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.sourceHostId)}`, plan.tenantId ? { query: { tenantId: plan.tenantId } } : {}),
+        this.inventoryClient.get<InventoryHostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.targetHostId)}`, plan.tenantId ? { query: { tenantId: plan.tenantId } } : {}),
+        ...plan.vmIds.map((vmId) => this.inventoryClient!.get<InventoryVmSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(vmId)}`, plan.tenantId ? { query: { tenantId: plan.tenantId } } : {})),
       ]);
       const capabilityProbe = this.capabilityProbe
         ? await this.capabilityProbe.probe(plan, sourceHost, targetHost, vms)

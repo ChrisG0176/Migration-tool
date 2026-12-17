@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Header, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { InternalRoute } from '@pwt-ms/internal-auth';
 import { StandaloneInventoryService, type PhysicalServerSnapshot } from './standalone-inventory.service';
@@ -16,7 +16,7 @@ export class InternalStandaloneInventoryController {
 
   @Get('servers/:id')
   @Header('Cache-Control', 'no-store')
-  getServer(@Param('id', ParseUUIDPipe) id: string): Promise<PhysicalServerSnapshot> {
-    return this.service.getServerSnapshot(id);
+  getServer(@Param('id', ParseUUIDPipe) id: string, @Query('tenantId') tenantId?: string): Promise<PhysicalServerSnapshot> {
+    return tenantId ? this.service.getServerSnapshot(id, tenantId) : this.service.getServerSnapshot(id);
   }
 }

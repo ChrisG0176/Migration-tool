@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Header, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { InternalRoute } from '@pwt-ms/internal-auth';
 import { HyperVInventoryService, type HostSnapshot, type VmSnapshot } from './hyperv-inventory.service';
@@ -16,13 +16,13 @@ export class InternalHyperVInventoryController {
 
   @Get('hosts/:id')
   @Header('Cache-Control', 'no-store')
-  getHost(@Param('id', ParseUUIDPipe) id: string): Promise<HostSnapshot> {
-    return this.service.getHostSnapshot(id);
+  getHost(@Param('id', ParseUUIDPipe) id: string, @Query('tenantId') tenantId?: string): Promise<HostSnapshot> {
+    return tenantId ? this.service.getHostSnapshot(id, tenantId) : this.service.getHostSnapshot(id);
   }
 
   @Get('vms/:id')
   @Header('Cache-Control', 'no-store')
-  getVm(@Param('id', ParseUUIDPipe) id: string): Promise<VmSnapshot> {
-    return this.service.getVmSnapshot(id);
+  getVm(@Param('id', ParseUUIDPipe) id: string, @Query('tenantId') tenantId?: string): Promise<VmSnapshot> {
+    return tenantId ? this.service.getVmSnapshot(id, tenantId) : this.service.getVmSnapshot(id);
   }
 }

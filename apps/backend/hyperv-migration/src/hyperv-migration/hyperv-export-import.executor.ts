@@ -73,9 +73,9 @@ export class HyperVExportImportExecutor extends HyperVExportImportAdapter {
     if (plan.method !== 'export-import') throw new Error(`No executor is registered for Hyper-V method '${plan.method}'`);
     if (!plan.transferPath) throw new Error('Export/import execution requires a transfer path');
     const [source, target, ...vms] = await Promise.all([
-      this.inventoryClient.get<HostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.sourceHostId)}`),
-      this.inventoryClient.get<HostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.targetHostId)}`),
-      ...plan.vmIds.map((id) => this.inventoryClient!.get<VmSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(id)}`)),
+      this.inventoryClient.get<HostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.sourceHostId)}`, plan.tenantId ? { query: { tenantId: plan.tenantId } } : {}),
+      this.inventoryClient.get<HostSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/hosts/${encodeURIComponent(plan.targetHostId)}`, plan.tenantId ? { query: { tenantId: plan.tenantId } } : {}),
+      ...plan.vmIds.map((id) => this.inventoryClient!.get<VmSnapshot>('migration-center', `/migration-center/internal/inventory/hyperv/vms/${encodeURIComponent(id)}`, plan.tenantId ? { query: { tenantId: plan.tenantId } } : {})),
     ]);
     if (source.host.id !== plan.sourceHostId || target.host.id !== plan.targetHostId || vms.length !== plan.vmIds.length || vms.some((v) => v.vm.hostId !== plan.sourceHostId)) {
       throw new Error('Hyper-V execution refused: inventory capability evidence does not match the plan');
