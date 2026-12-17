@@ -43,6 +43,8 @@ export const PHYSICAL_DISCOVERY_JOB_OPTIONS = {
 export interface PhysicalDiscoveryJobData {
   runId: string;
   serverId: string;
+  /** Ownership scope copied from the server at enqueue time; never a secret. */
+  tenantId?: string;
 }
 
 /** Managed credential kinds accepted per OS family (§4b). */

@@ -408,11 +408,15 @@ export class StandaloneInventoryService {
 
   // ─── Discovery runs ─────────────────────────────────────────────────────
 
-  /** Creates a queued run and enqueues `{runId, serverId}` (nothing else) on the discovery queue. */
+  /** Creates a queued run and enqueues IDs plus optional tenant scope, never credentials. */
   async enqueueDiscovery(serverId: string, trigger: Exclude<DiscoveryRunTrigger, 'test-connection'>, requester: Requester, correlationId?: string, tenantId?: string): Promise<{ runId: string }> {
     const server = await this.getEntity(serverId, tenantId);
     const run = await this.createQueuedRun(server, trigger, requester, correlationId);
-    const data: PhysicalDiscoveryJobData = { runId: run.id, serverId: server.id };
+    const data: PhysicalDiscoveryJobData = {
+      runId: run.id,
+      serverId: server.id,
+      ...(server.tenantId ? { tenantId: server.tenantId } : {}),
+    };
     try {
       await this.discoveryQueue.add(PHYSICAL_JOB_DISCOVER_SERVER, data, { ...PHYSICAL_DISCOVERY_JOB_OPTIONS, jobId: run.id });
     } catch (err) {
@@ -429,7 +433,7 @@ export class StandaloneInventoryService {
    * Worker entry point: runs one queued discovery. Never throws for discovery failures; they are
    * recorded on the run and the server's status columns. Returns the final run.
    */
-  async runDiscovery(runId: string): Promise<PhysicalDiscoveryRunView | null> {
+  async runDiscovery(runId: string, tenantId?: string): Promise<PhysicalDiscoveryRunView | null> {
     const run = await this.runRepo.findOne({ where: { id: runId } });
     if (!run) {
       this.logger.warn(`Discovery run ${runId} not found (server deleted?); job dropped`);
@@ -440,7 +444,7 @@ export class StandaloneInventoryService {
       return toRunView(run);
     }
     const requester: Requester = run.actorId && run.actorId !== SCHEDULER_ACTOR_ID ? { sub: run.actorId } : SCHEDULER_ACTOR_ID;
-    const server = await this.serverRepo.findOne({ where: { id: run.serverId } });
+    const server = await this.serverRepo.findOne({ where: { id: run.serverId, ...(tenantId ? { tenantId } : {}) } });
     if (!server) return this.failRun(run, null, requester, 'unknown', 'Server no longer exists');
 
     const startedAt = new Date();
@@ -728,7 +732,11 @@ export class StandaloneInventoryService {
   }
 
   /** Fail only a still-running run when Bull reports that its worker was lost. */
-  async markRunFailedAfterWorkerLoss(runId: string): Promise<void> {
+  async markRunFailedAfterWorkerLoss(runId: string, tenantId?: string): Promise<void> {
+    if (tenantId) {
+      const run = await this.runRepo.findOne({ where: { id: runId } });
+      if (!run || !(await this.serverRepo.findOne({ where: { id: run.serverId, tenantId } }))) return;
+    }
     await this.runRepo.update(
       { id: runId, status: 'running' },
       { status: 'failed', finishedAt: new Date(), errorType: 'unknown', errorMessage: 'Discovery worker stalled or was lost before completion' },

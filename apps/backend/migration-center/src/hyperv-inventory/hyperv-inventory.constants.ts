@@ -31,6 +31,8 @@ export const HYPERV_DISCOVERY_JOB_OPTIONS = {
 export interface HyperVDiscoveryJobData {
   runId: string;
   hostId: string;
+  /** Ownership scope copied from the host at enqueue time; never a secret. */
+  tenantId?: string;
 }
 
 /** errorType → host.connectionStatus (IMPLEMENTATION_PLAN §4a). */

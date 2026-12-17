@@ -8,8 +8,8 @@ import {
 } from './hyperv-inventory.constants';
 
 /**
- * Discovery worker. Job data is `{runId, hostId}` only; the service loads the host and its
- * credentialId from the DB and resolves the secret in-process right before connecting.
+ * Discovery worker. Job data contains run/host IDs and an optional tenant scope; the service loads
+ * the host and its credentialId from the DB and resolves the secret in-process.
  * Discovery failures are recorded on the run (the job still completes); only infrastructure
  * errors (DB down) fail the job.
  */
@@ -34,10 +34,12 @@ export class HyperVDiscoveryProcessor implements OnModuleInit {
   @Process(HYPERV_JOB_DISCOVER_HOST)
   async handleDiscover(job: Job<HyperVDiscoveryJobData>): Promise<{ runId: string; status: string | null }> {
     const startedAt = Date.now();
-    const { runId } = job.data ?? ({} as HyperVDiscoveryJobData);
+    const { runId, tenantId } = job.data ?? ({} as HyperVDiscoveryJobData);
     this.logger.log(`Processing Hyper-V discovery job ${job.id} run=${runId}`);
     await job.progress(10);
-    const run = await this.inventoryService.runDiscovery(runId);
+    const run = tenantId
+      ? await this.inventoryService.runDiscovery(runId, tenantId)
+      : await this.inventoryService.runDiscovery(runId);
     await job.progress(100);
     this.metrics.observeQueueJob(HYPERV_DISCOVERY_QUEUE, run?.status === 'failed' ? 'failed' : 'completed', (Date.now() - startedAt) / 1000, run?.errorType ?? undefined);
     return { runId, status: run?.status ?? null };
@@ -52,7 +54,8 @@ export class HyperVDiscoveryProcessor implements OnModuleInit {
   async onFailed(job: Job<Partial<HyperVDiscoveryJobData>>, error: Error): Promise<void> {
     this.logger.error(`Hyper-V job ${job.id} (${job.name}) failed run=${job.data?.runId ?? '-'}: ${error.name}`);
     if (job.data?.runId && typeof (this.inventoryService as { markRunFailedAfterWorkerLoss?: unknown }).markRunFailedAfterWorkerLoss === 'function') {
-      await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
+      if (job.data.tenantId) await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId, job.data.tenantId);
+      else await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
     }
     this.metrics.observeQueueJob(HYPERV_DISCOVERY_QUEUE, 'failed', 0, error.name || 'unknown');
   }
@@ -61,7 +64,8 @@ export class HyperVDiscoveryProcessor implements OnModuleInit {
   async onStalled(job: Job<Partial<HyperVDiscoveryJobData>>): Promise<void> {
     this.logger.warn(`Hyper-V job ${job.id} (${job.name}) run=${job.data?.runId ?? '-'} stalled and will be retried by Bull`);
     if (job.data?.runId && typeof (this.inventoryService as { markRunFailedAfterWorkerLoss?: unknown }).markRunFailedAfterWorkerLoss === 'function') {
-      await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
+      if (job.data.tenantId) await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId, job.data.tenantId);
+      else await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
     }
   }
 }

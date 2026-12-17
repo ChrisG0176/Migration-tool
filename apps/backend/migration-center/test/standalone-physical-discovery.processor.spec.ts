@@ -53,6 +53,13 @@ describe('PhysicalDiscoveryProcessor (M2-05)', () => {
     await expect(processor.handleDiscover(makeJob(undefined) as never)).resolves.toMatchObject({ runId: undefined });
   });
 
+  it('passes tenant scope from a scoped job to the worker service', async () => {
+    const service = { runDiscovery: jest.fn().mockResolvedValue({ status: 'partial' }), enqueueScheduledResync: jest.fn() };
+    const processor = new PhysicalDiscoveryProcessor(service as never, { observeQueueJob: jest.fn() } as never);
+    await processor.handleDiscover(makeJob({ runId: 'r-scoped', serverId: 's1', tenantId: 'tenant-a' }) as never);
+    expect(service.runDiscovery).toHaveBeenCalledWith('r-scoped', 'tenant-a');
+  });
+
   it('resync-all delegates to enqueueScheduledResync; stalled hooks fail the running run', async () => {
     const summary = { enqueued: ['r'], skippedAuthFailed: 0, skippedHostKeyMismatch: 0, skippedNotDiscoverable: 0, skippedBusy: 0, failed: 0 };
     const service = { runDiscovery: jest.fn(), enqueueScheduledResync: jest.fn().mockResolvedValue(summary), markRunFailedAfterWorkerLoss: jest.fn().mockResolvedValue(undefined) };

@@ -8,8 +8,8 @@ import {
 } from './standalone-inventory.constants';
 
 /**
- * Physical discovery worker. Job data is `{runId, serverId}` only; the service loads the server and
- * its credentialId from the DB and resolves the secret in-process right before connecting.
+ * Physical discovery worker. Job data contains run/server IDs and an optional tenant scope; the
+ * service loads the server and its credentialId from the DB and resolves the secret in-process.
  * Discovery failures are recorded on the run (the job still completes); only infrastructure
  * errors (DB down) fail the job.
  */
@@ -34,10 +34,12 @@ export class PhysicalDiscoveryProcessor implements OnModuleInit {
   @Process(PHYSICAL_JOB_DISCOVER_SERVER)
   async handleDiscover(job: Job<PhysicalDiscoveryJobData>): Promise<{ runId: string; status: string | null }> {
     const startedAt = Date.now();
-    const { runId } = job.data ?? ({} as PhysicalDiscoveryJobData);
+    const { runId, tenantId } = job.data ?? ({} as PhysicalDiscoveryJobData);
     this.logger.log(`Processing physical discovery job ${job.id} run=${runId}`);
     await job.progress(10);
-    const run = await this.inventoryService.runDiscovery(runId);
+    const run = tenantId
+      ? await this.inventoryService.runDiscovery(runId, tenantId)
+      : await this.inventoryService.runDiscovery(runId);
     await job.progress(100);
     this.metrics.observeQueueJob(PHYSICAL_DISCOVERY_QUEUE, run?.status === 'failed' ? 'failed' : 'completed', (Date.now() - startedAt) / 1000, run?.errorType ?? undefined);
     return { runId, status: run?.status ?? null };
@@ -52,7 +54,8 @@ export class PhysicalDiscoveryProcessor implements OnModuleInit {
   async onFailed(job: Job<Partial<PhysicalDiscoveryJobData>>, error: Error): Promise<void> {
     this.logger.error(`Physical job ${job.id} (${job.name}) failed run=${job.data?.runId ?? '-'}: ${error.name}`);
     if (job.data?.runId && typeof (this.inventoryService as { markRunFailedAfterWorkerLoss?: unknown }).markRunFailedAfterWorkerLoss === 'function') {
-      await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
+      if (job.data.tenantId) await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId, job.data.tenantId);
+      else await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
     }
     this.metrics.observeQueueJob(PHYSICAL_DISCOVERY_QUEUE, 'failed', 0, error.name || 'unknown');
   }
@@ -61,7 +64,8 @@ export class PhysicalDiscoveryProcessor implements OnModuleInit {
   async onStalled(job: Job<Partial<PhysicalDiscoveryJobData>>): Promise<void> {
     this.logger.warn(`Physical job ${job.id} (${job.name}) run=${job.data?.runId ?? '-'} stalled and will be retried by Bull`);
     if (job.data?.runId && typeof (this.inventoryService as { markRunFailedAfterWorkerLoss?: unknown }).markRunFailedAfterWorkerLoss === 'function') {
-      await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
+      if (job.data.tenantId) await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId, job.data.tenantId);
+      else await this.inventoryService.markRunFailedAfterWorkerLoss(job.data.runId);
     }
   }
 }

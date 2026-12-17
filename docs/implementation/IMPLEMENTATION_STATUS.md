@@ -255,3 +255,6 @@ Docker Desktop was not running at the gate. The migration itself was drilled up/
 ### Tenant-scoped dashboard activity — 2026-12-17
 
 Tenant-scoped migration-center dashboard requests now restrict recent activity to the resolved tenant-owned project IDs even when no individual project filter is supplied. The unscoped administrative dashboard behavior remains unchanged. Regression coverage added to `migration-project.service.spec.ts`; migration-center verification passed in this increment.
+### Discovery worker tenant propagation — 2026-12-17
+
+Hyper-V and physical discovery queue payloads now carry the non-secret tenant identifier when the parent host/server is tenant-owned. Worker execution and worker-loss failure handling verify the parent host/server with that scope before changing a run; legacy unscoped jobs retain compatibility. Focused migration-center discovery tests: 121/121; build and TypeScript check pass; migration validation passes. This remains fake/unit-verified; live queue and database isolation checks require Docker/PostgreSQL.

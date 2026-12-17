@@ -342,11 +342,15 @@ export class HyperVInventoryService {
 
   // ─── Discovery runs ─────────────────────────────────────────────────────
 
-  /** Creates a queued run and enqueues `{runId, hostId}` (nothing else) on the discovery queue. */
+  /** Creates a queued run and enqueues IDs plus optional tenant scope, never credentials. */
   async enqueueDiscovery(hostId: string, trigger: Exclude<DiscoveryRunTrigger, 'test-connection'>, requester: Requester, correlationId?: string, tenantId?: string): Promise<{ runId: string }> {
     const host = await this.getHostEntity(hostId, tenantId);
     const run = await this.createQueuedRun(host, trigger, requester, correlationId);
-    const data: HyperVDiscoveryJobData = { runId: run.id, hostId: host.id };
+    const data: HyperVDiscoveryJobData = {
+      runId: run.id,
+      hostId: host.id,
+      ...(host.tenantId ? { tenantId: host.tenantId } : {}),
+    };
     try {
       await this.discoveryQueue.add(HYPERV_JOB_DISCOVER_HOST, data, { ...HYPERV_DISCOVERY_JOB_OPTIONS, jobId: run.id });
     } catch (err) {
@@ -363,7 +367,7 @@ export class HyperVInventoryService {
    * Worker entry point: runs one queued discovery. Never throws for discovery failures; they are
    * recorded on the run and the host. Returns the final run.
    */
-  async runDiscovery(runId: string): Promise<HyperVDiscoveryRunView | null> {
+  async runDiscovery(runId: string, tenantId?: string): Promise<HyperVDiscoveryRunView | null> {
     const run = await this.runRepo.findOne({ where: { id: runId } });
     if (!run) {
       this.logger.warn(`Discovery run ${runId} not found (host deleted?); job dropped`);
@@ -374,7 +378,7 @@ export class HyperVInventoryService {
       return toRunView(run);
     }
     const requester: Requester = run.actorId && run.actorId !== SCHEDULER_ACTOR_ID ? { sub: run.actorId } : SCHEDULER_ACTOR_ID;
-    const host = await this.hostRepo.findOne({ where: { id: run.hostId } });
+    const host = await this.hostRepo.findOne({ where: { id: run.hostId, ...(tenantId ? { tenantId } : {}) } });
     if (!host) {
       return this.failRun(run, null, requester, 'unknown', 'Host no longer exists');
     }
@@ -548,7 +552,11 @@ export class HyperVInventoryService {
   }
 
   /** Fail only a still-running run when Bull reports that its worker was lost. */
-  async markRunFailedAfterWorkerLoss(runId: string): Promise<void> {
+  async markRunFailedAfterWorkerLoss(runId: string, tenantId?: string): Promise<void> {
+    if (tenantId) {
+      const run = await this.runRepo.findOne({ where: { id: runId } });
+      if (!run || !(await this.hostRepo.findOne({ where: { id: run.hostId, tenantId } }))) return;
+    }
     await this.runRepo.update(
       { id: runId, status: 'running' },
       { status: 'failed', finishedAt: new Date(), errorType: 'unknown', errorMessage: 'Discovery worker stalled or was lost before completion' },
