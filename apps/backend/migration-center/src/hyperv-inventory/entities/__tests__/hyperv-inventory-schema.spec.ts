@@ -28,6 +28,7 @@ import { AddHyperVRegistrationAndStableInventory1794528000000 } from '../../../m
 import { MakeHyperVDiscoveryFieldsNullable1794614400000 } from '../../../migrations/1794614400000-MakeHyperVDiscoveryFieldsNullable';
 import { RemoveInventedHyperVVmDefaults1794700800000 } from '../../../migrations/1794700800000-RemoveInventedHyperVVmDefaults';
 import { AddInventoryTenant1795046400000 } from '../../../migrations/1795046400000-AddInventoryTenant';
+import { AddHyperVDiscoveryRunTenant1797264000000 } from '../../../migrations/1797264000000-AddHyperVDiscoveryRunTenant';
 
 // ── Recording runner + schema model ─────────────────────────────────────────
 
@@ -220,7 +221,12 @@ describe('Hyper-V inventory schema (M1-03/04/05)', () => {
     for (const q of defaultsUpAgain) apply(schema, q);
     const tenantUpSql = await record((r) => tenant.up(r));
     for (const q of tenantUpSql) apply(schema, q);
+    const discoveryRunTenant = new AddHyperVDiscoveryRunTenant1797264000000();
+    const discoveryRunTenantUpSql = await record((r) => discoveryRunTenant.up(r));
+    for (const q of discoveryRunTenantUpSql) apply(schema, q);
     final = clone(schema);
+    const discoveryRunTenantDownSql = await record((r) => discoveryRunTenant.down(r));
+    for (const q of discoveryRunTenantDownSql) apply(schema, q);
     tenantDownSql = await record((r) => tenant.down(r));
     for (const q of tenantDownSql) apply(schema, q);
     for (const q of defaultsDownSql) apply(schema, q);

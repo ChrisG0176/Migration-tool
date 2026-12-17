@@ -155,6 +155,18 @@ describe('HyperVInventoryService — queued discovery', () => {
     expect(h.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'hyperv.discovery.start', actor: expect.objectContaining({ id: USER.sub }), details: expect.objectContaining({ runId, trigger: 'manual' }) }));
   });
 
+  it('scopes discovery-run reads and worker loads to the persisted tenant', async () => {
+    const h = makeHarness();
+    const host = await h.register('tenant-a-hv.lab');
+    h.db.tables.hosts.get(host.id)!.tenantId = 'tenant-a';
+    const { runId } = await h.service.enqueueDiscovery(host.id, 'manual', USER);
+    h.db.tables.runs.get(runId)!.tenantId = 'tenant-a';
+
+    expect(await h.service.getRun(runId, 'tenant-a')).toMatchObject({ id: runId });
+    await expect(h.service.getRun(runId, 'tenant-b')).rejects.toBeInstanceOf(NotFoundException);
+    expect(await h.service.runDiscovery(runId, 'tenant-b')).toBeNull();
+  });
+
   it('host without credential → 400, no run; unknown host → 404', async () => {
     const h = makeHarness();
     const host = await h.register();

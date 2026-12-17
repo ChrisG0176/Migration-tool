@@ -27,6 +27,10 @@ export class HyperVDiscoveryRunEntity {
   @Column({ type: 'uuid' })
   migrationProjectId!: string;
 
+  @Index('IDX_hyperv_discovery_runs_tenantId')
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  tenantId!: string | null;
+
   @Column({ type: 'uuid' })
   hostId!: string;
 

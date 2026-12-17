@@ -294,7 +294,7 @@ export class HyperVInventoryService {
     const credentialId = this.requireCredential(host);
     const startedAt = new Date();
     const run = await this.runRepo.save(this.runRepo.create({
-      migrationProjectId: host.migrationProjectId, hostId: host.id, trigger: 'test-connection', status: 'running',
+      migrationProjectId: host.migrationProjectId, tenantId: host.tenantId, hostId: host.id, trigger: 'test-connection', status: 'running',
       actorId: user.sub, queuedAt: startedAt, startedAt, warnings: [],
     }));
 
@@ -368,7 +368,7 @@ export class HyperVInventoryService {
    * recorded on the run and the host. Returns the final run.
    */
   async runDiscovery(runId: string, tenantId?: string): Promise<HyperVDiscoveryRunView | null> {
-    const run = await this.runRepo.findOne({ where: { id: runId } });
+    const run = await this.runRepo.findOne({ where: { id: runId, ...(tenantId ? { tenantId } : {}) } });
     if (!run) {
       this.logger.warn(`Discovery run ${runId} not found (host deleted?); job dropped`);
       return null;
@@ -378,7 +378,8 @@ export class HyperVInventoryService {
       return toRunView(run);
     }
     const requester: Requester = run.actorId && run.actorId !== SCHEDULER_ACTOR_ID ? { sub: run.actorId } : SCHEDULER_ACTOR_ID;
-    const host = await this.hostRepo.findOne({ where: { id: run.hostId, ...(tenantId ? { tenantId } : {}) } });
+    const effectiveTenantId = tenantId ?? run.tenantId ?? undefined;
+    const host = await this.hostRepo.findOne({ where: { id: run.hostId, ...(effectiveTenantId ? { tenantId: effectiveTenantId } : {}) } });
     if (!host) {
       return this.failRun(run, null, requester, 'unknown', 'Host no longer exists');
     }
@@ -440,12 +441,12 @@ export class HyperVInventoryService {
 
   async listRuns(hostId: string, limit = 50, tenantId?: string): Promise<HyperVDiscoveryRunView[]> {
     await this.getHostEntity(hostId, tenantId);
-    const rows = await this.runRepo.find({ where: { hostId }, order: { queuedAt: 'DESC' }, take: Math.min(Math.max(limit, 1), 200) });
+    const rows = await this.runRepo.find({ where: { hostId, ...(tenantId ? { tenantId } : {}) }, order: { queuedAt: 'DESC' }, take: Math.min(Math.max(limit, 1), 200) });
     return rows.map(toRunView);
   }
 
   async getRun(runId: string, tenantId?: string): Promise<HyperVDiscoveryRunView> {
-    const run = await this.runRepo.findOne({ where: { id: runId } });
+    const run = await this.runRepo.findOne({ where: { id: runId, ...(tenantId ? { tenantId } : {}) } });
     if (!run) throw new NotFoundException(`Discovery run ${runId} not found`);
     await this.getHostEntity(run.hostId, tenantId);
     return toRunView(run);
@@ -600,7 +601,7 @@ export class HyperVInventoryService {
     this.requireCredential(host);
     const actorId = requester === SCHEDULER_ACTOR_ID ? SCHEDULER_ACTOR_ID : requester.sub;
     const run = await this.runRepo.save(this.runRepo.create({
-      migrationProjectId: host.migrationProjectId, hostId: host.id, trigger, status: 'queued', actorId,
+      migrationProjectId: host.migrationProjectId, tenantId: host.tenantId, hostId: host.id, trigger, status: 'queued', actorId,
       queuedAt: new Date(), warnings: [],
     }));
     await this.audit.record({
