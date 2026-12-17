@@ -9,6 +9,12 @@ describe('MigrationEngine', () => {
     expect(executionIdForPlan('p1', firstHash)).toBe(executionIdForPlan('p1', firstHash));
     expect(executionIdForPlan('p1', firstHash)).not.toBe(executionIdForPlan('p1', hashPlan({ source: 's2', target: 't1' })));
   });
+  it('hashes equivalent objects identically regardless of property insertion order', () => {
+    expect(hashPlan({ z: 1, nested: { beta: 2, alpha: 1 }, a: [{ d: 4, c: 3 }] }))
+      .toBe(hashPlan({ a: [{ c: 3, d: 4 }], nested: { alpha: 1, beta: 2 }, z: 1 }));
+    expect(hashPlan({ observedAt: new Date('2026-12-17T00:00:00.000Z') }))
+      .toBe(hashPlan({ observedAt: '2026-12-17T00:00:00.000Z' }));
+  });
   it('enforces the ADR-005 transition table', () => {
     expect(() => assertTransition('draft', 'executing')).toThrow(InvalidTransitionError);
     expect(engine.transition(plan(), 'assessed').state).toBe('assessed');

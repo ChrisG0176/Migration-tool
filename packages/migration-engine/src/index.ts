@@ -33,7 +33,19 @@ export function assertTransition(from: PlanState, to: PlanState): void {
 }
 
 export function hashPlan(value: unknown): string {
-  return createHash('sha256').update(JSON.stringify(value, (_key, v) => v instanceof Date ? v.toISOString() : v)).digest('hex');
+  return createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
+}
+
+/** Canonical JSON keeps approval and execution identities stable across object construction order. */
+function canonicalize(value: unknown): unknown {
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => [key, canonicalize(item)]));
+  }
+  return value;
 }
 
 /**
