@@ -89,6 +89,21 @@ describe('ValidationProcessor', () => {
     expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'passed', actualValue: '200 OK', evidence: expect.objectContaining({ observed: true }) }));
   });
 
+  it('records probe infrastructure failures as skipped/unknown evidence instead of validation failure', async () => {
+    const registry = new ValidationProbeRegistry();
+    registry.register('connectivity', async () => { throw new Error('WinRM password must not be persisted'); });
+    const guarded = new ValidationProcessor(mockRepo as never, mockMetrics as never, registry);
+    mockRepo.findOne.mockResolvedValue({ id: 'val-infra', validationType: 'connectivity', description: 'Reach target', status: 'running' });
+    mockRepo.save.mockImplementation(async (v) => v);
+
+    await expect(guarded.handleRunCheck(makeJob('val-infra') as any)).resolves.toEqual({ validationId: 'val-infra', status: 'skipped' });
+    expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'skipped',
+      result: 'Validation probe infrastructure failed; result is unknown',
+      evidence: expect.objectContaining({ reason: 'probe-infrastructure-error', errorType: 'Error' }),
+    }));
+  });
+
   it('does not rerun a terminal validation after a queue retry', async () => {
     mockRepo.findOne.mockResolvedValue({
       id: 'val-terminal', validationType: 'connectivity', description: 'Reach target',

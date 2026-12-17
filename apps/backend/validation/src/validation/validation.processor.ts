@@ -38,9 +38,21 @@ export class ValidationProcessor {
     const started = Date.now();
     await job.progress(25);
 
-    const probeResult = validation.description?.trim()
-      ? await (this.probes?.run(validation) ?? new ValidationProbeRegistry().run(validation))
-      : { status: 'failed' as const, result: `Check failed: ${validation.description}`, evidence: { reason: 'empty-description' } };
+    let probeResult: Awaited<ReturnType<ValidationProbeRegistry['run']>>;
+    if (!validation.description?.trim()) {
+      probeResult = { status: 'failed', result: `Check failed: ${validation.description}`, evidence: { reason: 'empty-description' } };
+    } else {
+      try {
+        probeResult = await (this.probes?.run(validation) ?? new ValidationProbeRegistry().run(validation));
+      } catch (error: unknown) {
+        // Keep infrastructure failures distinct without persisting remote error text or secrets.
+        probeResult = {
+          status: 'skipped',
+          result: 'Validation probe infrastructure failed; result is unknown',
+          evidence: { reason: 'probe-infrastructure-error', errorType: error instanceof Error ? error.name : 'unknown' },
+        };
+      }
+    }
     const status = probeResult.status === 'passed' && Object.keys(probeResult.evidence).length === 0
       ? 'failed'
       : probeResult.status;
