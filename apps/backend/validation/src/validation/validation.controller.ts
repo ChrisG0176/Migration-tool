@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Param, Body, Query, HttpCode, HttpStatus, ParseArrayPipe } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import { CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
+import { CurrentTenant, CurrentUser, Roles, type JwtPayload } from '@pwt-ms/auth-guard';
 import { ValidationService } from './validation.service';
 import { CreateValidationDto } from './dto/create-validation.dto';
 import { BulkCheckItemDto } from './dto/bulk-check-item.dto';
@@ -15,7 +15,7 @@ export class ValidationController {
 
   @Post()
   @Roles('admin', 'engineer')
-  create(@Body() data: CreateValidationDto) { return this.service.createValidation(data); }
+  create(@Body() data: CreateValidationDto, @CurrentTenant() tenantId?: string) { return tenantId ? this.service.createValidation(data, tenantId) : this.service.createValidation(data); }
 
   @Post('bulk')
   @Roles('admin', 'engineer')
@@ -24,7 +24,8 @@ export class ValidationController {
     @Query('migrationPlanId') migrationPlanId: string | undefined,
     @Query('validationPhase') validationPhase: 'pre' | 'post' | undefined,
     @Body(new ParseArrayPipe({ items: BulkCheckItemDto })) checks: BulkCheckItemDto[],
-  ) { return this.service.bulkCreate(migrationProjectId, checks, { migrationPlanId, validationPhase }); }
+    @CurrentTenant() tenantId?: string,
+  ) { return tenantId ? this.service.bulkCreate(migrationProjectId, checks, { migrationPlanId, validationPhase }, tenantId) : this.service.bulkCreate(migrationProjectId, checks, { migrationPlanId, validationPhase }); }
 
   @Get()
   getAll(
@@ -32,24 +33,26 @@ export class ValidationController {
     @Query('status') status?: ValidationStatus,
     @Query('migrationPlanId') migrationPlanId?: string,
     @Query('validationPhase') validationPhase?: 'pre' | 'post',
-  ) { return this.service.getAll(migrationProjectId, status, migrationPlanId, validationPhase); }
+    @CurrentTenant() tenantId?: string,
+  ) { return tenantId ? this.service.getAll(migrationProjectId, status, migrationPlanId, validationPhase, tenantId) : this.service.getAll(migrationProjectId, status, migrationPlanId, validationPhase); }
 
   @Get('summary')
   getSummary(
     @Query('migrationProjectId') migrationProjectId: string,
     @Query('migrationPlanId') migrationPlanId?: string,
     @Query('validationPhase') validationPhase?: 'pre' | 'post',
+    @CurrentTenant() tenantId?: string,
   ) {
-    return this.service.getSummary(migrationProjectId, migrationPlanId, validationPhase);
+    return tenantId ? this.service.getSummary(migrationProjectId, migrationPlanId, validationPhase, tenantId) : this.service.getSummary(migrationProjectId, migrationPlanId, validationPhase);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) { return this.service.findOne(id); }
+  findOne(@Param('id') id: string, @CurrentTenant() tenantId?: string) { return tenantId ? this.service.findOne(id, tenantId) : this.service.findOne(id); }
 
   @Post(':id/run')
   @Roles('admin', 'engineer')
   @HttpCode(HttpStatus.OK)
-  run(@Param('id') id: string) { return this.service.runValidation(id); }
+  run(@Param('id') id: string, @CurrentTenant() tenantId?: string) { return tenantId ? this.service.runValidation(id, tenantId) : this.service.runValidation(id); }
 
   @Post('run-all')
   @Roles('admin', 'engineer')
@@ -58,8 +61,9 @@ export class ValidationController {
     @Query('migrationProjectId') migrationProjectId: string,
     @Query('migrationPlanId') migrationPlanId?: string,
     @Query('validationPhase') validationPhase?: 'pre' | 'post',
+    @CurrentTenant() tenantId?: string,
   ) {
-    return this.service.runAll(migrationProjectId, migrationPlanId, validationPhase);
+    return tenantId ? this.service.runAll(migrationProjectId, migrationPlanId, validationPhase, tenantId) : this.service.runAll(migrationProjectId, migrationPlanId, validationPhase);
   }
 
   @Post('accept')
@@ -71,8 +75,9 @@ export class ValidationController {
     @Query('validationPhase') validationPhase: 'pre' | 'post' | undefined,
     @Body() dto: AcceptValidationDto,
     @CurrentUser() user: JwtPayload,
+    @CurrentTenant() tenantId?: string,
   ) {
-    return this.service.acceptSuite(migrationProjectId, { ...dto, migrationPlanId, validationPhase }, user);
+    return tenantId ? this.service.acceptSuite(migrationProjectId, { ...dto, migrationPlanId, validationPhase }, user, tenantId) : this.service.acceptSuite(migrationProjectId, { ...dto, migrationPlanId, validationPhase }, user);
   }
 
 }

@@ -214,6 +214,7 @@ export class HyperVMigrationService {
         migrationProjectId: plan.migrationProjectId,
         executionId,
         validationPhase: phase,
+        tenantId: plan.tenantId ?? undefined,
       });
     } catch {
       throw new ConflictException(`${phase}-migration validation infrastructure error; execution is blocked`);

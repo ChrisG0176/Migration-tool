@@ -10,6 +10,7 @@ import { ValidationProbeRegistry } from './probes/validation-probe.registry';
 
 interface RunCheckJobData {
   validationId: string;
+  tenantId?: string;
 }
 
 @Processor('validation-jobs')
@@ -26,7 +27,7 @@ export class ValidationProcessor {
   @Process('run-check')
   async handleRunCheck(job: Job<RunCheckJobData>): Promise<{ validationId: string; status: ValidationStatus }> {
     const { validationId } = job.data;
-    const validation = await this.validationRepo.findOne({ where: { id: validationId } });
+    const validation = await this.validationRepo.findOne({ where: { id: validationId, ...(job.data.tenantId ? { tenantId: job.data.tenantId } : {}) } });
     if (!validation) {
       throw new Error(`Validation ${validationId} not found`);
     }
@@ -79,7 +80,7 @@ export class ValidationProcessor {
 
     if (!validationId) return;
 
-    const validation = await this.validationRepo.findOne({ where: { id: validationId } });
+    const validation = await this.validationRepo.findOne({ where: { id: validationId, ...(job.data.tenantId ? { tenantId: job.data.tenantId } : {}) } });
     if (validation?.status !== 'running') return;
 
     validation.status = 'failed';

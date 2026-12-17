@@ -59,12 +59,13 @@ export class ValidationService {
     migrationPlanId: string,
     validationPhase: 'pre' | 'post',
     executionId: string,
+    tenantId?: string,
   ): Promise<ValidationRunResult> {
     const base = { migrationProjectId, migrationPlanId, executionId, validationPhase };
     if (!this.executionEvidenceRepo) {
       return { ...base, status: 'unknown', failureKind: 'infrastructure', checks: [] };
     }
-    const validations = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase);
+    const validations = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase, tenantId);
     if (validations.length === 0) {
       return { ...base, status: 'failed', failureKind: 'validation', checks: [] };
     }
@@ -84,7 +85,7 @@ export class ValidationService {
       const inFlight = this.inFlightRuns.get(idempotencyKey);
       if (inFlight) return { ...(await inFlight), reused: true };
 
-      const run = this.runCheck(migrationProjectId, migrationPlanId, validationPhase, executionId, validation);
+      const run = this.runCheck(migrationProjectId, migrationPlanId, validationPhase, executionId, validation, tenantId);
       this.inFlightRuns.set(idempotencyKey, run);
       try {
         return await run;
@@ -103,6 +104,7 @@ export class ValidationService {
     validationPhase: 'pre' | 'post',
     executionId: string,
     validation: MigrationValidationEntity,
+    tenantId?: string,
   ): Promise<ValidationRunCheck> {
       let failureKind: 'validation' | 'infrastructure' = 'validation';
       let probeResult: Awaited<ReturnType<ValidationProbeRegistry['run']>>;
@@ -125,12 +127,12 @@ export class ValidationService {
       validation.executionId = executionId;
       validation.runAt = new Date();
       await this.validationRepo.save(validation);
-      await this.executionEvidenceRepo!.save(this.executionEvidenceRepo!.create({ migrationProjectId, migrationPlanId, executionId, validationId: validation.id, validationPhase, status, result: probeResult.result, evidence }));
+      await this.executionEvidenceRepo!.save(this.executionEvidenceRepo!.create({ migrationProjectId, tenantId: tenantId ?? null, migrationPlanId, executionId, validationId: validation.id, validationPhase, status, result: probeResult.result, evidence }));
       return { validationId: validation.id, status, result: probeResult.result, evidence, reused: false, ...(status !== 'passed' ? { failureKind } : {}) };
   }
 
-  async createValidation(data: Partial<MigrationValidationEntity>): Promise<MigrationValidationEntity> {
-    const entity = this.validationRepo.create({ ...data, status: 'pending' });
+  async createValidation(data: Partial<MigrationValidationEntity>, tenantId?: string): Promise<MigrationValidationEntity> {
+    const entity = this.validationRepo.create({ ...data, tenantId: tenantId ?? null, status: 'pending' });
     return this.validationRepo.save(entity);
   }
 
@@ -138,27 +140,28 @@ export class ValidationService {
     migrationProjectId: string,
     checks: Array<{ validationType: string; description: string; taskId?: string }>,
     binding: { migrationPlanId?: string; validationPhase?: 'pre' | 'post' } = {},
+    tenantId?: string,
   ): Promise<MigrationValidationEntity[]> {
     const entities = checks.map((c) =>
-      this.validationRepo.create({ migrationProjectId, ...binding, ...c, status: 'pending' }),
+      this.validationRepo.create({ migrationProjectId, tenantId: tenantId ?? null, ...binding, ...c, status: 'pending' }),
     );
     return this.validationRepo.save(entities);
   }
 
-  async runValidation(id: string): Promise<{ jobId: string }> {
-    const validation = await this.findOne(id);
+  async runValidation(id: string, tenantId?: string): Promise<{ jobId: string }> {
+    const validation = await this.findOne(id, tenantId);
     validation.status = 'running';
     await this.validationRepo.save(validation);
-    const job = await this.queue.add('run-check', { validationId: id }, { jobId: `validation:${id}`, attempts: 2, backoff: 3000, ...JOB_RETENTION });
+    const job = await this.queue.add('run-check', { validationId: id, ...(tenantId ? { tenantId } : {}) }, { jobId: `validation:${id}`, attempts: 2, backoff: 3000, ...JOB_RETENTION });
     await this.audit?.record({ actor: { id: 'system:validation' }, action: 'validation.run-requested', outcome: 'success', target: { type: 'validation', id }, details: { migrationProjectId: validation.migrationProjectId } });
     return { jobId: String(job.id) };
   }
 
-  async runAll(migrationProjectId: string, migrationPlanId?: string, validationPhase?: 'pre' | 'post'): Promise<{ jobIds: string[] }> {
-    const validations = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase);
+  async runAll(migrationProjectId: string, migrationPlanId?: string, validationPhase?: 'pre' | 'post', tenantId?: string): Promise<{ jobIds: string[] }> {
+    const validations = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase, tenantId);
     const pending = validations.filter((v) => v.status === 'pending');
     const jobs = await Promise.all(
-      pending.map((v) => this.queue.add('run-check', { validationId: v.id }, { jobId: `validation:${v.id}`, attempts: 2, backoff: 3000, ...JOB_RETENTION })),
+      pending.map((v) => this.queue.add('run-check', { validationId: v.id, ...(tenantId ? { tenantId } : {}) }, { jobId: `validation:${v.id}`, attempts: 2, backoff: 3000, ...JOB_RETENTION })),
     );
     await this.validationRepo.update(
       pending.map((v) => v.id),
@@ -175,8 +178,9 @@ export class ValidationService {
     actualValue?: string,
     durationMs?: number,
     evidence?: Record<string, unknown>,
+    tenantId?: string,
   ): Promise<MigrationValidationEntity> {
-    const validation = await this.findOne(id);
+    const validation = await this.findOne(id, tenantId);
     if (status === 'passed' && (!evidence || Object.keys(evidence).length === 0)) {
       throw new BadRequestException('A passed validation requires evidence');
     }
@@ -189,24 +193,24 @@ export class ValidationService {
     return this.validationRepo.save(validation);
   }
 
-  async getAll(migrationProjectId: string, status?: ValidationStatus, migrationPlanId?: string, validationPhase?: 'pre' | 'post'): Promise<MigrationValidationEntity[]> {
-    const where: Record<string, string> = { migrationProjectId };
+  async getAll(migrationProjectId: string, status?: ValidationStatus, migrationPlanId?: string, validationPhase?: 'pre' | 'post', tenantId?: string): Promise<MigrationValidationEntity[]> {
+    const where: Record<string, string> = { migrationProjectId, ...(tenantId ? { tenantId } : {}) };
     if (status) where['status'] = status;
     if (migrationPlanId !== undefined && migrationPlanId.length > 0) where['migrationPlanId'] = migrationPlanId;
     if (validationPhase !== undefined) where['validationPhase'] = validationPhase;
     return this.validationRepo.find({ where, order: { createdAt: 'ASC' } });
   }
 
-  async findOne(id: string): Promise<MigrationValidationEntity> {
-    const v = await this.validationRepo.findOne({ where: { id } });
+  async findOne(id: string, tenantId?: string): Promise<MigrationValidationEntity> {
+    const v = await this.validationRepo.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!v) throw new NotFoundException(`Validation ${id} not found`);
     return v;
   }
 
-  async getSummary(migrationProjectId: string, migrationPlanId?: string, validationPhase?: 'pre' | 'post'): Promise<{
+  async getSummary(migrationProjectId: string, migrationPlanId?: string, validationPhase?: 'pre' | 'post', tenantId?: string): Promise<{
     total: number; passed: number; failed: number; pending: number; running: number; warning: number; skipped: number;
   }> {
-    const all = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase);
+    const all = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase, tenantId);
     return {
       total: all.length,
       passed: all.filter((v) => v.status === 'passed').length,
@@ -226,8 +230,9 @@ export class ValidationService {
     migrationProjectId: string,
     dto: { migrationPlanId?: string; validationPhase?: 'pre' | 'post'; waivers?: Array<{ validationId: string; reason: string }> },
     user: JwtPayload,
+    tenantId?: string,
   ): Promise<ValidationAcceptanceEntity> {
-    const validations = await this.getAll(migrationProjectId, undefined, dto.migrationPlanId, dto.validationPhase);
+    const validations = await this.getAll(migrationProjectId, undefined, dto.migrationPlanId, dto.validationPhase, tenantId);
     if (dto.migrationPlanId !== undefined && dto.migrationPlanId.length > 0 && validations.length === 0) {
       throw new BadRequestException(`No validations are bound to migration plan ${dto.migrationPlanId}`);
     }
@@ -255,6 +260,7 @@ export class ValidationService {
     };
     const acceptance = await this.acceptanceRepo.save(this.acceptanceRepo.create({
       migrationProjectId,
+      tenantId: tenantId ?? null,
       migrationPlanId: dto.migrationPlanId,
       validationPhase: dto.validationPhase,
       actorId: user.sub,

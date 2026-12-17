@@ -43,6 +43,18 @@ describe('validation execution lifecycle', () => {
     expect(evidenceRepo.save).toHaveBeenCalledWith(expect.objectContaining({ executionId: 'execution-1', validationPhase: 'pre' }));
   });
 
+  it('scopes plan validation selection and evidence to the execution tenant', async () => {
+    const { service, validationRepo, evidenceRepo } = makeService([validation({ tenantId: 'tenant-a' })]);
+    const result = await service.runPlanSuite('project-1', 'plan-1', 'pre', 'execution-tenant', 'tenant-a');
+
+    expect(result.status).toBe('passed');
+    expect(validationRepo.find).toHaveBeenCalledWith({
+      where: expect.objectContaining({ migrationProjectId: 'project-1', migrationPlanId: 'plan-1', validationPhase: 'pre', tenantId: 'tenant-a' }),
+      order: { createdAt: 'ASC' },
+    });
+    expect(evidenceRepo.save).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'tenant-a' }));
+  });
+
   it.each([
     ['failed validation', 'fail', 'failed', 'validation'],
     ['unknown validation', 'skip', 'unknown', 'validation'],

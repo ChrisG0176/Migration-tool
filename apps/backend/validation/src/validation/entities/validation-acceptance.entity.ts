@@ -12,6 +12,10 @@ export class ValidationAcceptanceEntity {
 
   @Index()
   @Column({ nullable: true })
+  tenantId?: string | null;
+
+  @Index()
+  @Column({ nullable: true })
   migrationPlanId?: string;
 
   @Column({ nullable: true })

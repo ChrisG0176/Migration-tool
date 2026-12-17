@@ -15,6 +15,6 @@ export class InternalValidationController {
     @Param('migrationPlanId') migrationPlanId: string,
     @Body() dto: RunPlanValidationsDto,
   ): Promise<ValidationRunResult> {
-    return this.service.runPlanSuite(dto.migrationProjectId, migrationPlanId, dto.validationPhase, dto.executionId);
+    return this.service.runPlanSuite(dto.migrationProjectId, migrationPlanId, dto.validationPhase, dto.executionId, dto.tenantId);
   }
 }

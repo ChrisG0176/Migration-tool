@@ -14,9 +14,9 @@ const mockMetrics = {
   observeQueueJob: jest.fn(),
 };
 
-const makeJob = (validationId: string) => ({
+const makeJob = (validationId: string, tenantId?: string) => ({
   id: 'job-1',
-  data: { validationId },
+  data: { validationId, ...(tenantId ? { tenantId } : {}) },
   progress: jest.fn().mockResolvedValue(undefined),
 });
 
@@ -33,6 +33,15 @@ describe('ValidationProcessor', () => {
     }).compile();
     processor = module.get<ValidationProcessor>(ValidationProcessor);
     jest.clearAllMocks();
+  });
+
+  it('uses tenant scope from the queue job when loading a validation', async () => {
+    mockRepo.findOne.mockResolvedValue({ id: 'val-tenant', tenantId: 'tenant-a', validationType: 'connectivity', description: 'Reach target', status: 'running' });
+    mockRepo.save.mockImplementation(async (v) => v);
+
+    await processor.handleRunCheck(makeJob('val-tenant', 'tenant-a') as any);
+
+    expect(mockRepo.findOne).toHaveBeenCalledWith({ where: { id: 'val-tenant', tenantId: 'tenant-a' } });
   });
 
   it.each(['connectivity', 'dns', 'service-health', 'storage', 'network', 'hyperv-state', 'custom-warn-check'])(
