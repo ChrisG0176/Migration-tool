@@ -87,7 +87,8 @@ export class ValidationProcessor {
   @OnQueueFailed()
   async onFailed(job: Job<RunCheckJobData>, error: Error): Promise<void> {
     const validationId = job.data?.validationId;
-    this.logger.error(`Validation job ${job.id} failed: ${error.message}`);
+    const errorType = error?.name || 'unknown';
+    this.logger.error(`Validation job ${job.id} failed: ${errorType}`);
     this.metrics.observeQueueJob('validation-jobs', 'failed', 0, error.name || 'unknown');
 
     if (!validationId) return;
@@ -96,7 +97,14 @@ export class ValidationProcessor {
     if (validation?.status !== 'running') return;
 
     validation.status = 'failed';
-    validation.result = error.message;
+    validation.result = 'Validation worker failed; result is unknown';
+    validation.evidence = {
+      ...(validation.evidence ?? {}),
+      reason: 'worker-failure',
+      errorType,
+      observedStatus: 'failed',
+      recordedAt: new Date().toISOString(),
+    };
     validation.runAt = new Date();
     await this.validationRepo.save(validation);
   }

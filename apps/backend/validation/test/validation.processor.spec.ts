@@ -124,7 +124,26 @@ describe('ValidationProcessor', () => {
       await processor.onFailed(job as any, new Error('worker crashed'));
 
       expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('validation-jobs', 'failed', 0, 'Error');
-      expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+      expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        status: 'failed',
+        result: 'Validation worker failed; result is unknown',
+        evidence: expect.objectContaining({ reason: 'worker-failure', errorType: 'Error' }),
+      }));
+    });
+
+    it('does not persist or log the worker error message', async () => {
+      mockRepo.findOne.mockResolvedValue({ id: 'val-secret', status: 'running' });
+      mockRepo.save.mockImplementation(async (v) => v);
+      const error = new Error('WinRM password=super-secret at hv01.example.test');
+
+      await processor.onFailed(makeJob('val-secret') as any, error);
+
+      expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        result: 'Validation worker failed; result is unknown',
+        evidence: expect.not.objectContaining({ message: expect.anything() }),
+      }));
+      expect(JSON.stringify(mockRepo.save.mock.calls[0][0])).not.toContain('super-secret');
+      expect(JSON.stringify(mockRepo.save.mock.calls[0][0])).not.toContain('hv01.example.test');
     });
   });
 
