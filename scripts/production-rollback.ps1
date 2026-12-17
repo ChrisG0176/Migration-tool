@@ -24,17 +24,22 @@ if (-not (Test-Path -LiteralPath $composePath -PathType Leaf)) { throw "Compose 
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Release digest manifest not found: $ReleaseManifest" }
 if (-not (Test-Path -LiteralPath $preflightPath -PathType Leaf)) { throw 'Production preflight script is missing.' }
 
-$manifest = Get-Content -Raw -LiteralPath $manifestPath
+$manifestLines = Get-Content -LiteralPath $manifestPath
+$manifest = $manifestLines -join "`n"
 $values = @{}
 foreach ($line in Get-Content -LiteralPath $envPath) {
   if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { $values[$Matches[1]] = $Matches[2].Trim().Trim("'").Trim('"') }
 }
 if (-not $values.ContainsKey('IMAGE_REPOSITORY_PREFIX') -or $values.IMAGE_REPOSITORY_PREFIX -notmatch '^[A-Za-z0-9._/-]+$') { throw 'IMAGE_REPOSITORY_PREFIX is missing or invalid in the production environment.' }
-if ($manifest -notmatch ('release=' + [regex]::Escape($ReleaseReference))) { throw 'Release digest manifest does not match the requested rollback SHA.' }
+if (-not ($manifestLines -contains ('release=' + $ReleaseReference))) { throw 'Release digest manifest does not match the requested rollback SHA.' }
+$manifestImages = @{}
+foreach ($line in $manifestLines) {
+  if ($line -match '^image=(\S+)\s+id=\S+\s+repoDigests=(.+)$') { $manifestImages[$Matches[1]] = $Matches[2] }
+}
 $services = @('gateway','discovery','topology','migration','dns','ad-migration','vm-migration','cloud-migration','install-wizard','ai-runbook','troubleshoot','reports','auth','hyperv-migration','standalone-migration','validation','risk-analysis','dependency','planning','migration-center','web')
 foreach ($service in $services) {
-  $expectedImage = [regex]::Escape("$($values.IMAGE_REPOSITORY_PREFIX)-$service")
-  if ($manifest -notmatch ("$expectedImage.*repoDigests=.*sha256:")) { throw "Release digest manifest has no immutable digest for: $service" }
+  $expectedImage = "$($values.IMAGE_REPOSITORY_PREFIX)-$service`:$ReleaseReference"
+  if (-not $manifestImages.ContainsKey($expectedImage) -or $manifestImages[$expectedImage] -notmatch 'sha256:') { throw "Release digest manifest has no immutable digest for: $service" }
 }
 
 # Reuse the centralized fail-closed gate before preparing any rollback state.

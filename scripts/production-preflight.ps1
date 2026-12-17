@@ -91,11 +91,16 @@ if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
   Fail "Release digest manifest is missing: $ReleaseManifest"
 }
 else {
-  $manifest = Get-Content -Raw -LiteralPath $manifestPath
-  if ($manifest -notmatch ('release=' + [regex]::Escape([string]$values.IMAGE_TAG))) { Fail 'Release digest manifest does not match IMAGE_TAG.' }
+  $manifestLines = Get-Content -LiteralPath $manifestPath
+  $manifest = $manifestLines -join "`n"
+  if (-not ($manifestLines -contains ('release=' + [string]$values.IMAGE_TAG))) { Fail 'Release digest manifest does not match IMAGE_TAG.' }
+  $manifestImages = @{}
+  foreach ($line in $manifestLines) {
+    if ($line -match '^image=(\S+)\s+id=\S+\s+repoDigests=(.+)$') { $manifestImages[$Matches[1]] = $Matches[2] }
+  }
   foreach ($service in $services) {
-    $expectedImage = [regex]::Escape("$($values.IMAGE_REPOSITORY_PREFIX)-$service")
-    if ($manifest -notmatch ("$expectedImage.*repoDigests=.*sha256:")) { Fail "Release digest manifest has no immutable digest for: $service" }
+    $expectedImage = "$($values.IMAGE_REPOSITORY_PREFIX)-$service`:$($values.IMAGE_TAG)"
+    if (-not $manifestImages.ContainsKey($expectedImage) -or $manifestImages[$expectedImage] -notmatch 'sha256:') { Fail "Release digest manifest has no immutable digest for: $service" }
   }
   if ($failures.Count -eq 0) { Pass 'Release digest manifest matches the requested immutable release.' }
 }
