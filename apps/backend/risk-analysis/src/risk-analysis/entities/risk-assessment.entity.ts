@@ -14,7 +14,7 @@ export class RiskAssessmentEntity {
   migrationProjectId!: string;
 
   @Index()
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   tenantId?: string | null;
 
   @Column({ type: 'decimal', precision: 5, scale: 2, default: 0 })

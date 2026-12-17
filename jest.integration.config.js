@@ -4,13 +4,19 @@ module.exports = {
   rootDir: '.',
   testMatch: ['<rootDir>/test/integration/**/*.spec.ts'],
   transform: {
-    '^.+\\.(t|j)s$': ['ts-jest', {
+    // Only TypeScript: packages' compiled dist/*.js must not be re-compiled by ts-jest.
+    '^.+\\.ts$': ['ts-jest', {
+      // Same strictness as tsconfig.base.json: with strict:false the service sources do not
+      // type-check (discriminated unions) and decorator metadata differs from the real build.
       tsconfig: {
         module: 'CommonJS',
         moduleResolution: 'node',
+        target: 'ES2020',
         experimentalDecorators: true,
         emitDecoratorMetadata: true,
-        strict: false,
+        strict: true,
+        esModuleInterop: true,
+        skipLibCheck: true,
       },
     }],
   },

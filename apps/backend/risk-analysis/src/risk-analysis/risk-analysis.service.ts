@@ -31,11 +31,11 @@ export class RiskAnalysisService {
     if (!this.internalClient) throw new Error('Internal inventory client is not configured');
     const [sourceSnapshot, targetSnapshot] = await Promise.all([
       this.internalClient.get<{ server: { inventory: PhysicalDiscoveryResultV1 | null } }>(
-        'migration-center', `/internal/inventory/physical/servers/${input.sourceServerId}`,
+        'migration-center', `/migration-center/internal/inventory/physical/servers/${input.sourceServerId}`,
         tenantId ? { query: { tenantId } } : {},
       ),
       this.internalClient.get<{ host: Record<string, unknown>; switches: Array<{ name: string }> }>(
-        'migration-center', `/internal/inventory/hyperv/hosts/${input.targetHostId}`,
+        'migration-center', `/migration-center/internal/inventory/hyperv/hosts/${input.targetHostId}`,
         tenantId ? { query: { tenantId } } : {},
       ),
     ]);

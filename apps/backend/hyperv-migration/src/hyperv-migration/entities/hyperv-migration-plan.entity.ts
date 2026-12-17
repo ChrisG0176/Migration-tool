@@ -16,7 +16,7 @@ export class HyperVMigrationPlanEntity {
   migrationProjectId!: string;
 
   @Index()
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   tenantId?: string | null;
 
   @Column()

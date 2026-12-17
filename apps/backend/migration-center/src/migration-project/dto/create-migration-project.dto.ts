@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsArray, IsDateString } from 'class-validator';
+import { IsString, IsOptional, IsArray, IsDateString, IsObject } from 'class-validator';
 import type {
   MigrationScenario, MigrationSubScenario, MigrationCategory,
   EnvironmentDescriptor,
@@ -24,7 +24,12 @@ export class CreateMigrationProjectDto {
   @IsArray()
   categories!: MigrationCategory[];
 
+  // Without a validator these keys are rejected by the global ValidationPipe
+  // (forbidNonWhitelisted), so every real create-project body got a 400 (integration finding D3).
+  @IsObject()
   sourceEnvironment!: EnvironmentDescriptor;
+
+  @IsObject()
   targetEnvironment!: EnvironmentDescriptor;
 
   @IsOptional()

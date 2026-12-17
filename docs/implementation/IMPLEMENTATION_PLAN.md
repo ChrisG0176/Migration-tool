@@ -185,7 +185,7 @@ M2 mirrors this under `/migration-center/standalone-inventory/servers`.
 - `GET /migration-center/hyperv-inventory/hosts/:id/switches`
 - `GET /migration-center/hyperv-inventory/vms/:id` returns the VM with `disks[]`, `nics[]`, `firmware` and `lastRunId`. The `GET /vms` list supports `?presence=present|missing|all`, default `present`.
 - `POST /hosts/:id/test-connection` runs synchronously (timeout 30 s). It records a run with `trigger='test-connection'` and updates `connectionStatus`.
-- `POST /hosts/:id/discover` returns `{runId}` with status `queued`. Bull job data is `{runId, hostId}` only. Host settings and `credentialId` are read from the DB in the worker.
+- `POST /hosts/:id/discover` returns `{runId}` with status `queued`. Bull job data is `{runId, hostId, tenantId}` only (`tenantId` is non-secret routing data, added with tenant scoping and recorded at the M3-03 integration run on 2026-12-17). Host settings and `credentialId` are read from the DB in the worker.
 - **Legacy routes:** `POST /discover` and `POST /discover/sync` are kept for one release as wrappers that register the host if needed and then discover. They are documented as deprecated.
 - **Scheduled re-sync:**
   - Env `PWT_MS_HYPERV_RESYNC_CRON` (default off).
@@ -297,7 +297,7 @@ Findings are recomputed after every successful or partial discovery and stored o
 | PATCH | `servers/:id` | admin, engineer | `address`, `port`, `credentialId`, `winrmScheme`, `verifyCert`, `useSudo`. `resetHostKey: true` is **admin only** and audited |
 | DELETE | `servers/:id` | admin | 204 |
 | POST | `servers/:id/test-connection` | admin, engineer | Synchronous (30 s); records a `test-connection` run. Linux: pins the host key on first success (TOFU, audited) |
-| POST | `servers/:id/discover` | admin, engineer | 202 `{runId}`. Bull queue `physical-discovery`, job data `{runId, serverId}` only, `removeOnComplete`/`removeOnFail` as M0-05 |
+| POST | `servers/:id/discover` | admin, engineer | 202 `{runId}`. Bull queue `physical-discovery`, job data `{runId, serverId, tenantId}` only (see §4a), `removeOnComplete`/`removeOnFail` as M0-05 |
 | GET | `servers/:id/runs`, `runs/:runId` | any | Run history |
 | GET | `internal/inventory/physical/servers/:id` | `@InternalRoute()` | For M5 |
 

@@ -7,7 +7,7 @@ export class ValidationExecutionEvidenceEntity {
   @PrimaryGeneratedColumn('uuid') id!: string;
 
   @Index() @Column() migrationProjectId!: string;
-  @Index() @Column({ nullable: true }) tenantId?: string | null;
+  @Index() @Column({ type: 'varchar', nullable: true }) tenantId?: string | null;
   @Index() @Column() migrationPlanId!: string;
   @Index() @Column() executionId!: string;
   @Column() validationId!: string;

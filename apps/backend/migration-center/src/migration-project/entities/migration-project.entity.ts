@@ -19,7 +19,7 @@ export class MigrationProjectEntity {
 
   /** Null is retained only for legacy records pending tenant assignment. */
   @Index()
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', nullable: true })
   tenantId?: string;
 
   @Column()

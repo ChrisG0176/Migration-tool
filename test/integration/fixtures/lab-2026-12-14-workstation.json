@@ -1,0 +1,2782 @@
+{
+  "_provenance": {
+    "derivedFrom": "read-only lab run 2026-12-14T20:39:50.147Z (kind local-hyperv-lab v1) against a real Windows 11 Pro Hyper-V workstation; steps \"hyperv.discover#1\" (HyperVDiscoveryResultV1) and \"physical.discover\" (PhysicalDiscoveryResultV1)",
+    "anonymised": "hostname, hardware/disk serial numbers, disk eui ids, volume GUIDs, MAC addresses, IP addresses (IPv4 -> 192.0.2.0/24, link-local -> 169.254.0.x, IPv6 -> 2001:db8::/32; Windows default fec0:0:0:ffff::1-3 DNS placeholders kept), per-user service LUID suffix, user/account names and rawOutputSha256 were replaced with stable fake values. Structure, sizes, counts, versions, boot/firmware/TPM/BitLocker flags, NIC/switch names and service states are unchanged.",
+    "generatedAt": "2026-12-14",
+    "note": "The original evidence file is git-ignored and is never committed."
+  },
+  "hypervDiscoveryResult": {
+    "schemaVersion": 1,
+    "scriptVersion": "hyperv-discovery/2026-11-18.1",
+    "host": {
+      "hostname": "LAB-WS01",
+      "fqdn": null,
+      "osCaption": "Microsoft Windows 11 Pro",
+      "osBuild": "26300",
+      "cpuModel": "Intel(R) Core(TM) Ultra 7 255H",
+      "cpuSockets": 1,
+      "cpuCoresPerSocket": 16,
+      "cpuLogicalProcessors": 16,
+      "totalRamGb": 63.43,
+      "freeRamGb": 38.2,
+      "numaNodes": 1,
+      "hypervVersion": "10.0.26100.9949",
+      "clusterName": null,
+      "capabilities": {
+        "liveMigrationEnabled": false,
+        "liveMigrationAuthType": "CredSSP",
+        "maxSimultaneousLiveMigrations": 2,
+        "useAnyNetworkForMigration": false,
+        "migrationNetworks": [],
+        "supportedVmConfigVersions": [
+          "8.0",
+          "8.1",
+          "8.2",
+          "8.3",
+          "9.0",
+          "9.1",
+          "9.2",
+          "9.3",
+          "10.0",
+          "10.5",
+          "11.0",
+          "11.1",
+          "11.2",
+          "12.0"
+        ],
+        "defaultVmConfigVersion": "12.0",
+        "defaultVirtualMachinePath": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V",
+        "defaultVirtualHardDiskPath": "C:\\ProgramData\\Microsoft\\Windows\\Virtual Hard Disks"
+      },
+      "storage": [
+        {
+          "name": "Windows",
+          "path": "C:\\",
+          "type": "Local",
+          "totalGb": 300.17,
+          "freeGb": 21.09
+        },
+        {
+          "name": "DEVELOPMENT",
+          "path": "D:\\",
+          "type": "Local",
+          "totalGb": 620,
+          "freeGb": 378.24
+        }
+      ]
+    },
+    "switches": [
+      {
+        "name": "Default Switch",
+        "switchType": "Internal",
+        "netAdapterDescription": null,
+        "allowManagementOs": true,
+        "bandwidthReservationMode": "Absolute"
+      },
+      {
+        "name": "WSL (Hyper-V firewall)",
+        "switchType": "Internal",
+        "netAdapterDescription": null,
+        "allowManagementOs": true,
+        "bandwidthReservationMode": "Absolute"
+      }
+    ],
+    "vms": [],
+    "warnings": [],
+    "rawOutputSha256": "6f766fd189810dadaccb0a2bc8994ab08ccc696c447fafa2bcf6e8606b73542a"
+  },
+  "physicalDiscoveryResult": {
+    "schemaVersion": 1,
+    "scriptVersion": "windows-inventory/2026-11-19.1",
+    "os": {
+      "family": "windows",
+      "name": "Microsoft Windows 11 Pro",
+      "version": "10.0.26300",
+      "build": "26300.10248",
+      "distributionId": null,
+      "kernelVersion": "10.0.26300",
+      "hostname": "LAB-WS01",
+      "fqdn": null,
+      "domain": null,
+      "domainJoined": false,
+      "lastBootAt": "2026-12-14T07:49:32.5000000Z",
+      "installedAt": "2026-08-03T12:51:48.0000000Z"
+    },
+    "hardware": {
+      "manufacturer": "HP",
+      "model": "HP ZBook 8 G1i 16 inch Mobile Workstation PC",
+      "serialNumber": "ANON-SERIAL-0001",
+      "isVirtual": false,
+      "virtualPlatform": null,
+      "cpuModel": "Intel(R) Core(TM) Ultra 7 255H",
+      "cpuSockets": 1,
+      "cpuCores": 16,
+      "cpuLogicalProcessors": 16,
+      "memoryBytes": 68111429632,
+      "architecture": "x64"
+    },
+    "firmware": {
+      "bootMode": "uefi",
+      "secureBootEnabled": true,
+      "tpmPresent": true,
+      "tpmVersion": "2.0"
+    },
+    "disks": [
+      {
+        "key": "disk:eui.00000000000000000000ANON0001",
+        "number": 0,
+        "devicePath": "\\\\.\\PHYSICALDRIVE0",
+        "model": "SK hynix PC801 HFS001TEJ9X101N",
+        "serialNumber": "ANON-DISK-SERIAL-0001",
+        "busType": "NVMe",
+        "sizeBytes": 1024209543168,
+        "partitionStyle": "gpt",
+        "isBoot": true,
+        "isSystem": true,
+        "isDynamic": false,
+        "isRemote": false,
+        "partitions": [
+          {
+            "number": 1,
+            "offsetBytes": 1048576,
+            "sizeBytes": 536870912,
+            "type": "{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}",
+            "isBoot": false,
+            "isSystem": true,
+            "isEsp": true,
+            "volumeId": "\\\\?\\Volume{00000000-0000-4000-8000-000000000001}\\"
+          },
+          {
+            "number": 2,
+            "offsetBytes": 537919488,
+            "sizeBytes": 16777216,
+            "type": "{e3c9e316-0b5c-4db8-817d-f92df00215ae}",
+            "isBoot": false,
+            "isSystem": false,
+            "isEsp": false,
+            "volumeId": null
+          },
+          {
+            "number": 3,
+            "offsetBytes": 554696704,
+            "sizeBytes": 322300805120,
+            "type": "{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}",
+            "isBoot": true,
+            "isSystem": false,
+            "isEsp": false,
+            "volumeId": "\\\\?\\Volume{00000000-0000-4000-8000-000000000002}\\"
+          },
+          {
+            "number": 7,
+            "offsetBytes": 322855501824,
+            "sizeBytes": 665719930880,
+            "type": "{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}",
+            "isBoot": false,
+            "isSystem": false,
+            "isEsp": false,
+            "volumeId": "\\\\?\\Volume{00000000-0000-4000-8000-000000000003}\\"
+          },
+          {
+            "number": 4,
+            "offsetBytes": 988575432704,
+            "sizeBytes": 1268776960,
+            "type": "{de94bba4-06d1-4d40-a16a-bfd50179d6ac}",
+            "isBoot": false,
+            "isSystem": false,
+            "isEsp": false,
+            "volumeId": "\\\\?\\Volume{00000000-0000-4000-8000-000000000004}\\"
+          },
+          {
+            "number": 5,
+            "offsetBytes": 989844209664,
+            "sizeBytes": 1073741824,
+            "type": "{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}",
+            "isBoot": false,
+            "isSystem": false,
+            "isEsp": false,
+            "volumeId": "\\\\?\\Volume{00000000-0000-4000-8000-000000000005}\\"
+          },
+          {
+            "number": 6,
+            "offsetBytes": 990917951488,
+            "sizeBytes": 33285996544,
+            "type": "{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}",
+            "isBoot": false,
+            "isSystem": false,
+            "isEsp": false,
+            "volumeId": "\\\\?\\Volume{00000000-0000-4000-8000-000000000006}\\"
+          }
+        ]
+      }
+    ],
+    "volumes": [
+      {
+        "id": "\\\\?\\Volume{00000000-0000-4000-8000-000000000001}\\",
+        "kind": "partition",
+        "mountPoints": [],
+        "driveLetter": null,
+        "label": "SYSTEM",
+        "fileSystem": "FAT32",
+        "sizeBytes": 532676608,
+        "freeBytes": 379600896,
+        "encryption": "none",
+        "bitlockerProtectionStatus": null,
+        "diskKeys": [
+          "disk:eui.00000000000000000000ANON0001"
+        ]
+      },
+      {
+        "id": "\\\\?\\Volume{00000000-0000-4000-8000-000000000004}\\",
+        "kind": "partition",
+        "mountPoints": [],
+        "driveLetter": null,
+        "label": "Windows RE Tools",
+        "fileSystem": "NTFS",
+        "sizeBytes": 1268772864,
+        "freeBytes": 110231552,
+        "encryption": "none",
+        "bitlockerProtectionStatus": null,
+        "diskKeys": [
+          "disk:eui.00000000000000000000ANON0001"
+        ]
+      },
+      {
+        "id": "\\\\?\\Volume{00000000-0000-4000-8000-000000000002}\\",
+        "kind": "partition",
+        "mountPoints": [
+          "C:\\"
+        ],
+        "driveLetter": "C",
+        "label": "Windows",
+        "fileSystem": "NTFS",
+        "sizeBytes": 322300801024,
+        "freeBytes": 22650224640,
+        "encryption": "bitlocker",
+        "bitlockerProtectionStatus": "suspended",
+        "diskKeys": [
+          "disk:eui.00000000000000000000ANON0001"
+        ]
+      },
+      {
+        "id": "\\\\?\\Volume{00000000-0000-4000-8000-000000000005}\\",
+        "kind": "partition",
+        "mountPoints": [],
+        "driveLetter": null,
+        "label": "SR_AED",
+        "fileSystem": "FAT32",
+        "sizeBytes": 1069547520,
+        "freeBytes": 261648384,
+        "encryption": "none",
+        "bitlockerProtectionStatus": null,
+        "diskKeys": [
+          "disk:eui.00000000000000000000ANON0001"
+        ]
+      },
+      {
+        "id": "\\\\?\\Volume{00000000-0000-4000-8000-000000000006}\\",
+        "kind": "partition",
+        "mountPoints": [],
+        "driveLetter": null,
+        "label": "SR_IMAGE",
+        "fileSystem": "NTFS",
+        "sizeBytes": 33285992448,
+        "freeBytes": 11712126976,
+        "encryption": "none",
+        "bitlockerProtectionStatus": null,
+        "diskKeys": [
+          "disk:eui.00000000000000000000ANON0001"
+        ]
+      },
+      {
+        "id": "\\\\?\\Volume{00000000-0000-4000-8000-000000000003}\\",
+        "kind": "partition",
+        "mountPoints": [
+          "D:\\"
+        ],
+        "driveLetter": "D",
+        "label": "DEVELOPMENT",
+        "fileSystem": "ReFS",
+        "sizeBytes": 665719930880,
+        "freeBytes": 405970767872,
+        "encryption": "bitlocker",
+        "bitlockerProtectionStatus": "suspended",
+        "diskKeys": [
+          "disk:eui.00000000000000000000ANON0001"
+        ]
+      }
+    ],
+    "lvm": null,
+    "softwareRaid": [],
+    "storageControllers": [
+      {
+        "name": "Microsoft Storage Spaces Controller",
+        "driver": "spaceport",
+        "type": null
+      },
+      {
+        "name": "Standard NVM Express Controller",
+        "driver": "stornvme",
+        "type": "NVMe"
+      },
+      {
+        "name": "Microsoft VHD Loopback Controller",
+        "driver": "vhdmp",
+        "type": null
+      }
+    ],
+    "nics": [
+      {
+        "name": "vEthernet (WSL (Hyper-V firewall))",
+        "description": "Hyper-V Virtual Ethernet Adapter #2",
+        "macAddress": "02:00:00:00:00:01",
+        "ipAddresses": [
+          {
+            "address": "192.0.2.1",
+            "prefixLength": 20
+          }
+        ],
+        "gateways": [],
+        "dnsServers": [
+          "fec0:0:0:ffff::1",
+          "fec0:0:0:ffff::2",
+          "fec0:0:0:ffff::3"
+        ],
+        "dhcpEnabled": null,
+        "speedMbps": 10000,
+        "connected": true,
+        "driver": null,
+        "vlanId": null
+      },
+      {
+        "name": "WLAN",
+        "description": "Intel(R) Wi-Fi 7 BE201 320MHz",
+        "macAddress": "02:00:00:00:00:02",
+        "ipAddresses": [
+          {
+            "address": "2001:db8::1",
+            "prefixLength": 128
+          },
+          {
+            "address": "2001:db8::2",
+            "prefixLength": 64
+          },
+          {
+            "address": "2001:db8::3",
+            "prefixLength": 128
+          },
+          {
+            "address": "2001:db8::4",
+            "prefixLength": 64
+          },
+          {
+            "address": "192.0.2.2",
+            "prefixLength": 24
+          }
+        ],
+        "gateways": [
+          "192.0.2.3",
+          "fe80::1"
+        ],
+        "dnsServers": [
+          "192.0.2.3",
+          "2001:db8::5",
+          "2001:db8::6"
+        ],
+        "dhcpEnabled": true,
+        "speedMbps": 2594,
+        "connected": true,
+        "driver": "Netwaw18.sys",
+        "vlanId": null
+      },
+      {
+        "name": "Bluetooth-Netzwerkverbindung",
+        "description": "Bluetooth Device (Personal Area Network)",
+        "macAddress": "02:00:00:00:00:03",
+        "ipAddresses": [
+          {
+            "address": "169.254.0.1",
+            "prefixLength": 16
+          }
+        ],
+        "gateways": [],
+        "dnsServers": [
+          "fec0:0:0:ffff::1",
+          "fec0:0:0:ffff::2",
+          "fec0:0:0:ffff::3"
+        ],
+        "dhcpEnabled": null,
+        "speedMbps": null,
+        "connected": false,
+        "driver": "bthpan.sys",
+        "vlanId": null
+      },
+      {
+        "name": "WLAN 5",
+        "description": "Intel(R) Wi-Fi 7 BE201 320MHz",
+        "macAddress": null,
+        "ipAddresses": [],
+        "gateways": [],
+        "dnsServers": [],
+        "dhcpEnabled": null,
+        "speedMbps": null,
+        "connected": false,
+        "driver": "Netwaw18.sys",
+        "vlanId": null
+      },
+      {
+        "name": "WLAN 3",
+        "description": "Intel(R) Wi-Fi 7 BE201 320MHz",
+        "macAddress": null,
+        "ipAddresses": [],
+        "gateways": [],
+        "dnsServers": [],
+        "dhcpEnabled": null,
+        "speedMbps": null,
+        "connected": false,
+        "driver": "Netwaw18.sys",
+        "vlanId": null
+      },
+      {
+        "name": "vEthernet (Default Switch)",
+        "description": "Hyper-V Virtual Ethernet Adapter",
+        "macAddress": "02:00:00:00:00:04",
+        "ipAddresses": [
+          {
+            "address": "192.0.2.4",
+            "prefixLength": 20
+          }
+        ],
+        "gateways": [],
+        "dnsServers": [
+          "fec0:0:0:ffff::1",
+          "fec0:0:0:ffff::2",
+          "fec0:0:0:ffff::3"
+        ],
+        "dhcpEnabled": null,
+        "speedMbps": 10000,
+        "connected": true,
+        "driver": null,
+        "vlanId": null
+      },
+      {
+        "name": "Ethernet",
+        "description": "Intel(R) Ethernet Connection (24) I219-V",
+        "macAddress": "02:00:00:00:00:05",
+        "ipAddresses": [
+          {
+            "address": "169.254.0.2",
+            "prefixLength": 16
+          }
+        ],
+        "gateways": [],
+        "dnsServers": [
+          "fec0:0:0:ffff::1",
+          "fec0:0:0:ffff::2",
+          "fec0:0:0:ffff::3"
+        ],
+        "dhcpEnabled": null,
+        "speedMbps": null,
+        "connected": false,
+        "driver": "e1dn.sys",
+        "vlanId": null
+      }
+    ],
+    "services": [
+      {
+        "name": "AdobeARMservice",
+        "displayName": "Adobe Acrobat Update Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "ADPSvc",
+        "displayName": "Aggregierter Datenplattformdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "ALG",
+        "displayName": "Gatewaydienst auf Anwendungsebene",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "AppIDSvc",
+        "displayName": "Anwendungsidentität",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "Appinfo",
+        "displayName": "Anwendungsinformationen",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "AppMgmt",
+        "displayName": "Anwendungsverwaltung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "AppReadiness",
+        "displayName": "App-Vorbereitung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "AppVClient",
+        "displayName": "Microsoft App-V Client",
+        "state": "stopped",
+        "startMode": "disabled",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "AppXSvc",
+        "displayName": "AppX-Bereitstellungsdienst (AppXSVC)",
+        "state": "stopped",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "ApxSvc",
+        "displayName": "Proxydienst für virtuelle Windows-Audiogeräte",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "AssignedAccessManagerSvc",
+        "displayName": "AssignedAccessManager-Dienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "AudioEndpointBuilder",
+        "displayName": "Windows-Audio-Endpunkterstellung",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "Audiosrv",
+        "displayName": "Windows-Audio",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "autotimesvc",
+        "displayName": "Mobilfunkzeit",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "AxInstSV",
+        "displayName": "ActiveX-Installer (AxInstSV)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "BDESVC",
+        "displayName": "BitLocker-Laufwerkverschlüsselungsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "BFE",
+        "displayName": "Basisfiltermodul",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "BITS",
+        "displayName": "Background Intelligent Transfer Service",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "BrAmSvc",
+        "displayName": "HP Sure Sense Antimalware Service",
+        "state": "stopped",
+        "startMode": "disabled",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "brave",
+        "displayName": "Brave Update-Dienst (brave)",
+        "state": "stopped",
+        "startMode": "automatic-delayed",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "BraveElevationService",
+        "displayName": "Brave Elevation Service (BraveElevationService)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "bravem",
+        "displayName": "Brave Update-Dienst (bravem)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "BrEndpointSvc",
+        "displayName": "HP Sure Click Endpoint Service",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "BrokerInfrastructure",
+        "displayName": "Infrastrukturdienst für Hintergrundaufgaben",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "BrService",
+        "displayName": "HP Sure Click Host Management Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "BTAGService",
+        "displayName": "Bluetooth-Audiogateway-Dienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "BthAvctpSvc",
+        "displayName": "AVCTP-Dienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "bthserv",
+        "displayName": "Bluetooth-Unterstützungsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "camsvc",
+        "displayName": "Manager-Dienst für den Funktionszugriff",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "CDPSvc",
+        "displayName": "Plattformdienst für verbundene Geräte",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "CertPropSvc",
+        "displayName": "Zertifikatverteilung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "ClickToRunSvc",
+        "displayName": "Microsoft Office Click-to-Run Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "ClipSVC",
+        "displayName": "Clientlizenzdienst (ClipSVC)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "cloudidsvc",
+        "displayName": "Microsoft-Cloudidentitätsdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "CmService",
+        "displayName": "Container-Manager-Dienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "COMSysApp",
+        "displayName": "COM+-Systemanwendung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "CoreMessagingRegistrar",
+        "displayName": "CoreMessaging",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "CoworkVMService",
+        "displayName": "Claude",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "CryptSvc",
+        "displayName": "Kryptografiedienste",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT Authority\\NetworkService"
+      },
+      {
+        "name": "CscService",
+        "displayName": "Offlinedateien",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "DcomLaunch",
+        "displayName": "DCOM-Server-Prozessstart",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "dcsvc",
+        "displayName": "Deklarierter Konfigurationsdienst (DC)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "defragsvc",
+        "displayName": "Laufwerke optimieren",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "DeviceAssociationService",
+        "displayName": "Gerätezuordnungsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "DeviceInstall",
+        "displayName": "Geräteinstallationsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "DevQueryBroker",
+        "displayName": "Broker für DevQuery-Hintergrundermittlung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "Dhcp",
+        "displayName": "DHCP-Client",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "diagsvc",
+        "displayName": "Diagnostic Execution Service",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "DiagTrack",
+        "displayName": "Benutzererfahrungen und Telemetrie im verbundenen Modus",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "DialogBlockingService",
+        "displayName": "DialogBlockingService",
+        "state": "stopped",
+        "startMode": "disabled",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "DispBrokerDesktopSvc",
+        "displayName": "Anzeigerichtliniendienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "DisplayEnhancementService",
+        "displayName": "Anzeigeverbesserungsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "DmEnrollmentSvc",
+        "displayName": "Registrierungsdienst für die Geräteverwaltung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "dmwappushservice",
+        "displayName": "WAP-Push-Nachrichten Routing-Dienst (Wireless Application Protocol) für die Geräteverwaltung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "Dnscache",
+        "displayName": "DNS-Client",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "DoSvc",
+        "displayName": "Übermittlungsoptimierung",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "NT Authority\\NetworkService"
+      },
+      {
+        "name": "dot3svc",
+        "displayName": "Automatische Konfiguration (verkabelt)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "DPS",
+        "displayName": "Diagnoserichtliniendienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "dptftcs",
+        "displayName": "Intel(R) Dynamic Tuning Technology Telemetry Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "DsmSvc",
+        "displayName": "Geräteinstallations-Manager",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "DsSvc",
+        "displayName": "Datenfreigabedienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "DtsApo4Service",
+        "displayName": "DtsApo4Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "DusmSvc",
+        "displayName": "Datennutzung",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "EapHost",
+        "displayName": "Extensible Authentication-Protokoll",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "edgeupdate",
+        "displayName": "Microsoft Edge Update Service (edgeupdate)",
+        "state": "stopped",
+        "startMode": "automatic-delayed",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "edgeupdatem",
+        "displayName": "Microsoft Edge Update Service (edgeupdatem)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "EFS",
+        "displayName": "Verschlüsselndes Dateisystem (EFS)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "embeddedmode",
+        "displayName": "Eingebetteter Modus",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "EntAppSvc",
+        "displayName": "Verwaltungsdienst für Unternehmens-Apps",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "EventLog",
+        "displayName": "Windows-Ereignisprotokoll",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "EventSystem",
+        "displayName": "COM+-Ereignissystem",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "fdPHost",
+        "displayName": "Funktionssuchanbieter-Host",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "FDResPub",
+        "displayName": "Funktionssuche-Ressourcenveröffentlichung",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "fhsvc",
+        "displayName": "Dateiversionsverlauf-Dienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "FontCache",
+        "displayName": "Windows-Dienst für Schriftartencache",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "FrameServer",
+        "displayName": "Windows-Kamera-FrameServer",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "FrameServerMonitor",
+        "displayName": "Windows-Kamera-Frame-Server-Monitor",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "FvSvc",
+        "displayName": "NVIDIA FrameView SDK service",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "GameInputSvc",
+        "displayName": "GameInput Service",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "gcs",
+        "displayName": "Hyper-V-Gastcomputedienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "GoogleChromeElevationService",
+        "displayName": "Google Chrome Elevation Service (GoogleChromeElevationService)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "GoogleUpdaterInternalService159.0.8140.6",
+        "displayName": "Google Updater Internal Service (GoogleUpdaterInternalService159.0.8140.6)",
+        "state": "stopped",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "GoogleUpdaterService159.0.8140.6",
+        "displayName": "Google Updater Service (GoogleUpdaterService159.0.8140.6)",
+        "state": "stopped",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "gpsvc",
+        "displayName": "Gruppenrichtlinienclient",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "GraphicsPerfSvc",
+        "displayName": "GraphicsPerfSvc",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "HgClientService",
+        "displayName": "Dienst des Host-Überwachungsclients",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "hidserv",
+        "displayName": "Eingabegerätedienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "hns",
+        "displayName": "Hostnetzwerkdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "HotKeyServiceUWP",
+        "displayName": "HP Hotkey UWP Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "HP Comm Recover",
+        "displayName": "HP Comm Recovery",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "HPAppHelperCap",
+        "displayName": "HP App Helper HSA Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "hpatchmon",
+        "displayName": "Hotpatch Monitoring Service",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "HPAudioAnalytics",
+        "displayName": "HP Audio Analytics Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "HPDiagsCap",
+        "displayName": "HP Diagnostics HSA Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "HPNetworkCap",
+        "displayName": "HP Network HSA Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "hpqcaslwmiex",
+        "displayName": "HP CASL Framework Service",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "hpsvcsscan",
+        "displayName": "HP Services Scan",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "HPSysInfoCap",
+        "displayName": "HP System Info HSA Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "HpTouchpointAnalyticsService",
+        "displayName": "HP Insights Analytics",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "HvHost",
+        "displayName": "HV-Hostdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "icssvc",
+        "displayName": "Windows-Dienst für mobile Hotspots",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "IKEEXT",
+        "displayName": "IKE- und AuthIP IPsec-Schlüsselerstellungsmodule",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "InstallService",
+        "displayName": "Microsoft Store-Installationsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "IntelAudioService",
+        "displayName": "Intel(R) Audio Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "IntelDisplayUMService",
+        "displayName": "Intel(R) Graphics Display Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "IntelGraphicsSoftwareService",
+        "displayName": "Intel® Graphics Software",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "IntelTraceAgentService",
+        "displayName": "Intel(R) Trace Agent Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\System"
+      },
+      {
+        "name": "InventorySvc",
+        "displayName": "Inventur- und Kompatibilitätssentitätsdienst",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "ipfsvc",
+        "displayName": "Intel(R) Innovation Platform Framework Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "iphlpsvc",
+        "displayName": "IP-Hilfsdienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "IpxlatCfgSvc",
+        "displayName": "Konfigurationsdienst für die IP-Übersetzung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "IsolationSession",
+        "displayName": "IsolationSession",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "IsoSessionCore",
+        "displayName": "IsoSessionCore",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "KeyIso",
+        "displayName": "CNG-Schlüsselisolation",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "KtmRm",
+        "displayName": "KtmRm für Distributed Transaction Coordinator",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "LanmanServer",
+        "displayName": "Server",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "LanmanWorkstation",
+        "displayName": "Arbeitsstationsdienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "LanWlanWwanSwitchingServiceUWP",
+        "displayName": "HP LAN/WLAN/WWAN Switching UWP Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "lfsvc",
+        "displayName": "Geolocation-Dienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "LicenseManager",
+        "displayName": "Windows-Lizenz-Manager-Dienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "lltdsvc",
+        "displayName": "Verbindungsschicht-Topologieerkennungs-Zuordnungsprogramm",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "lmhosts",
+        "displayName": "TCP/IP-NetBIOS-Hilfsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "LocalKdc",
+        "displayName": "Lokales Kerberos-Schlüsselverteilungscenter",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "LSM",
+        "displayName": "Lokaler Sitzungs-Manager",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "LxpSvc",
+        "displayName": "Sprachumgebungsdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "MapsBroker",
+        "displayName": "Manager für heruntergeladene Karten",
+        "state": "stopped",
+        "startMode": "automatic-delayed",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "McmSvc",
+        "displayName": "Verwaltungsdienst für mobile Konnektivität",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT SERVICE\\McmSvc"
+      },
+      {
+        "name": "McpManagementService",
+        "displayName": "McpManagementService",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "MDCoreSvc",
+        "displayName": "Microsoft Defender Core-Dienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "MicrosoftEdgeElevationService",
+        "displayName": "Microsoft Edge Elevation Service (MicrosoftEdgeElevationService)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "midisrv",
+        "displayName": "Windows MIDI-Dienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "MixedRealityLinkSvc",
+        "displayName": "Mixed Reality Link",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "MozillaMaintenance",
+        "displayName": "Mozilla Maintenance Service",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "mpssvc",
+        "displayName": "Windows Defender Firewall",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "MSDTC",
+        "displayName": "Distributed Transaction Coordinator",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "MSiSCSI",
+        "displayName": "Microsoft iSCSI-Initiator-Dienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "msiserver",
+        "displayName": "Windows Installer",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "MsKeyboardFilter",
+        "displayName": "Microsoft-Tastaturfilter",
+        "state": "stopped",
+        "startMode": "disabled",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "NaturalAuthentication",
+        "displayName": "Natürliche Authentifizierung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "NcaSvc",
+        "displayName": "Netzwerkkonnektivitäts-Assistent",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "NcbService",
+        "displayName": "Netzwerkverbindungsbroker",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "NcdAutoSetup",
+        "displayName": "Autom. Setup von Geräten, die mit dem Netzwerk verbunden sind",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "Netlogon",
+        "displayName": "Anmeldedienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "Netman",
+        "displayName": "Netzwerkverbindungen",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "netprofm",
+        "displayName": "Netzwerklistendienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "NetSetupSvc",
+        "displayName": "Netzwerkeinrichtungsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "NetTcpPortSharing",
+        "displayName": "Net.Tcp Port Sharing Service",
+        "state": "stopped",
+        "startMode": "disabled",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "NgcCtnrSvc",
+        "displayName": "Microsoft Passport-Container",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "NgcSvc",
+        "displayName": "Microsoft Passport",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "NlaSvc",
+        "displayName": "NLA (Network Location Awareness)",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "nsi",
+        "displayName": "Netzwerkspeicher-Schnittstellendienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "nvagent",
+        "displayName": "Netzwerkvirtualisierungsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "NVDisplay.ContainerLocalSystem",
+        "displayName": "NVIDIA Display Container LS",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "NVWMI",
+        "displayName": "NVWMI",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "OffloadItemService",
+        "displayName": "Intel(R) ISH Offload Item Service",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "OptionsPlusUpdaterService",
+        "displayName": "Logi Options+",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "PcaSvc",
+        "displayName": "Programmkompatibilitäts-Assistent-Dienst",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "PeerDistSvc",
+        "displayName": "BranchCache",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "PerfHost",
+        "displayName": "Leistungsindikator-DLL-Host",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "PhoneSvc",
+        "displayName": "Telefondienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "pla",
+        "displayName": "Leistungsprotokolle und -warnungen",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "PlugPlay",
+        "displayName": "Plug & Play",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "PlutonQcService",
+        "displayName": "Microsoft Pluton QC Service",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "PolicyAgent",
+        "displayName": "IPsec-Richtlinien-Agent",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT Authority\\NetworkService"
+      },
+      {
+        "name": "Poly Lens Control Service",
+        "displayName": "Poly Lens Control Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "PolyCamProService",
+        "displayName": "Poly Camera Pro Helper Service",
+        "state": "stopped",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "Power",
+        "displayName": "Stromversorgung",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "PrintDeviceConfigurationService",
+        "displayName": "Konfigurationsdienst für Druckgeräte",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "PrintNotify",
+        "displayName": "Druckererweiterungen und -benachrichtigungen",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "PrintScanBrokerService",
+        "displayName": "PrintScanBrokerService",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "ProfSvc",
+        "displayName": "Benutzerprofildienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "PushToInstall",
+        "displayName": "Windows PushToInstall-Dienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "QWAVE",
+        "displayName": "Verbessertes Windows-Audio/Video-Streaming",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "RasAuto",
+        "displayName": "Verwaltung für automatische RAS-Verbindung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "RasMan",
+        "displayName": "RAS-Verbindungsverwaltung",
+        "state": "running",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "refsdedupsvc",
+        "displayName": "ReFS-Deduplizierungsdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "RemoteAccess",
+        "displayName": "Routing und RAS",
+        "state": "stopped",
+        "startMode": "disabled",
+        "account": "localSystem"
+      },
+      {
+        "name": "RemoteRegistry",
+        "displayName": "Remoteregistrierung",
+        "state": "stopped",
+        "startMode": "disabled",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "RetailDemo",
+        "displayName": "Dienst für Einzelhandelsdemos",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "RmSvc",
+        "displayName": "Funkverwaltungsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "RpcEptMapper",
+        "displayName": "RPC-Endpunktzuordnung",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "RpcLocator",
+        "displayName": "RPC-Locator",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "RpcSs",
+        "displayName": "Remoteprozeduraufruf (RPC)",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "RtkAudioUniversalService",
+        "displayName": "Realtek Audio Universal Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SamSs",
+        "displayName": "Sicherheitskonto-Manager",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SCardSvr",
+        "displayName": "Smartcard",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "ScDeviceEnum",
+        "displayName": "Smartcard-Geräteaufzählungsdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "Schedule",
+        "displayName": "Aufgabenplanung",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SCPolicySvc",
+        "displayName": "Richtlinie zum Entfernen der Scmartcard",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SDRSVC",
+        "displayName": "Windows-Sicherung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "seclogon",
+        "displayName": "Sekundäre Anmeldung",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SecurityHealthService",
+        "displayName": "Windows-Sicherheitsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SecurityUpdateService",
+        "displayName": "HP Security Update Service",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SEMgrSvc",
+        "displayName": "Zahlungs- und NFC/SE-Manager",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "SENS",
+        "displayName": "Benachrichtigungsdienst für Systemereignisse",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "Sense",
+        "displayName": "Windows Defender Advanced Threat Protection-Dienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SensorDataService",
+        "displayName": "Sensordatendienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SensorService",
+        "displayName": "Sensordienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SensrSvc",
+        "displayName": "Sensorüberwachungsdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "SessionEnv",
+        "displayName": "Konfiguration für Remotedesktops",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "SFUService",
+        "displayName": "HP SFU Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SharedAccess",
+        "displayName": "Gemeinsame Nutzung der Internetverbindung",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "ShellHWDetection",
+        "displayName": "Shellhardwareerkennung",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "shpamsvc",
+        "displayName": "Shared PC Account Manager",
+        "state": "stopped",
+        "startMode": "disabled",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "smphost",
+        "displayName": "Microsoft-SMP für Speicherplätze",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "SmsRouter",
+        "displayName": "Microsoft Windows SMS-Routerdienst.",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "SNMPTrap",
+        "displayName": "SNMP-Trap",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "Spooler",
+        "displayName": "Druckwarteschlange",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "sppsvc",
+        "displayName": "Software Protection",
+        "state": "stopped",
+        "startMode": "automatic-delayed",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "SSDPSRV",
+        "displayName": "SSDP-Suche",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "ssh-agent",
+        "displayName": "OpenSSH Authentication Agent",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SstpSvc",
+        "displayName": "SSTP-Dienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "StateRepository",
+        "displayName": "StateRepository-Dienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "StiSvc",
+        "displayName": "Windows-Bilderfassung (WIA)",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "StorSvc",
+        "displayName": "Speicherdienst",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "svsvc",
+        "displayName": "Echtzeit-Datenträgerprüfung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "swprv",
+        "displayName": "Microsoft-Softwareschattenkopie-Anbieter",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SysMain",
+        "displayName": "SysMain",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "SystemEventsBroker",
+        "displayName": "Systemereignissebroker",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "TapiSrv",
+        "displayName": "Telefonie",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "TeamViewer",
+        "displayName": "TeamViewer",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "TermService",
+        "displayName": "Remotedesktopdienste",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT Authority\\NetworkService"
+      },
+      {
+        "name": "TextInputManagementService",
+        "displayName": "Texteingabeverwaltungsdienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "Themes",
+        "displayName": "Designs",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "ThingsMatrixAgentService",
+        "displayName": "Rolling Things Matrix Agent Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "TieringEngineService",
+        "displayName": "Storage Tiers Management",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "TimeBrokerSvc",
+        "displayName": "Zeitbroker",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "TokenBroker",
+        "displayName": "Web Account Manager",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "TrkWks",
+        "displayName": "Überwachung verteilter Verknüpfungen (Client)",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "TroubleshootingSvc",
+        "displayName": "Dienst für empfohlene Problembehandlungen",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "TrustedInstaller",
+        "displayName": "Windows Modules Installer",
+        "state": "stopped",
+        "startMode": "automatic",
+        "account": "localSystem"
+      },
+      {
+        "name": "tzautoupdate",
+        "displayName": "Automatische Zeitzonenaktualisierung",
+        "state": "stopped",
+        "startMode": "disabled",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "UevAgentService",
+        "displayName": "User Experience Virtualization-Dienst",
+        "state": "stopped",
+        "startMode": "disabled",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "UmRdpService",
+        "displayName": "Anschlussumleitung für Remotedesktopdienst im Benutzermodus",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "upnphost",
+        "displayName": "UPnP-Gerätehost",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "UserManager",
+        "displayName": "Benutzer-Manager",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "UsoSvc",
+        "displayName": "Update Orchestrator Service",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "VaultSvc",
+        "displayName": "Anmeldeinformationsverwaltung",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "vds",
+        "displayName": "Virtueller Datenträger",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "vmcompute",
+        "displayName": "Hyper-V-Hostserverdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "vmicguestinterface",
+        "displayName": "Hyper-V-Gastdienstschnittstelle",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "vmicheartbeat",
+        "displayName": "Hyper-V-Taktdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "vmickvpexchange",
+        "displayName": "Hyper-V-Datenaustauschdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "vmicrdv",
+        "displayName": "Hyper-V-Remotedesktopvirtualisierungsdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "vmicshutdown",
+        "displayName": "Hyper-V-Dienst zum Herunterfahren des Gasts",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "vmictimesync",
+        "displayName": "Hyper-V-Dienst für Zeitsynchronisierung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "vmicvmsession",
+        "displayName": "Hyper-V PowerShell Direct-Dienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "vmicvss",
+        "displayName": "Hyper-V-Volumeschattenkopie-Anforderer",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "vmms",
+        "displayName": "Hyper-V-Verwaltung für virtuelle Computer",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "VSInstallerElevationService",
+        "displayName": "Visual Studio Installer Elevation Service",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "VSS",
+        "displayName": "Volumeschattenkopie",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "W32Time",
+        "displayName": "Windows-Zeitgeber",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "WaaSMedicSvc",
+        "displayName": "WaaSMedicSvc",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WalletService",
+        "displayName": "WalletService",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WarpJITSvc",
+        "displayName": "Warp JIT Service",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "wbengine",
+        "displayName": "Blockebenen-Sicherungsmodul",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "WbioSrvc",
+        "displayName": "Windows-Biometriedienst",
+        "state": "stopped",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "Wcmsvc",
+        "displayName": "Windows-Verbindungs-Manager",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "wcncsvc",
+        "displayName": "Windows-Sofortverbindung - Konfigurationsregistrierungsstelle",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "WdiServiceHost",
+        "displayName": "Diagnosediensthost",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "WdiSystemHost",
+        "displayName": "Diagnosesystemhost",
+        "state": "running",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WdNisSvc",
+        "displayName": "Microsoft Defender Antivirus-Netzwerkinspektionsdienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "WebClient",
+        "displayName": "WebClient",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "webthreatdefsvc",
+        "displayName": "Web Threat Defense-Dienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "Wecsvc",
+        "displayName": "Windows-Ereignissammlung",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "WEPHOSTSVC",
+        "displayName": "Hostdienst für Windows Encryption Provider",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "wercplsupport",
+        "displayName": "Unterstützung in der Systemsteuerung unter \"Problemberichte\"",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "WerSvc",
+        "displayName": "Windows-Fehlerberichterstattungsdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "WFDSConMgrSvc",
+        "displayName": "Verbindungs-Manager-Dienst von Wi-Fi Direct Services",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "whesvc",
+        "displayName": "Windows-Integrität und optimierte Oberflächen",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WiaRpc",
+        "displayName": "Ereignisse zum Abrufen von Standbildern",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WinDefend",
+        "displayName": "Microsoft Defender Antivirus-Dienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WinHttpAutoProxySvc",
+        "displayName": "WinHTTP-Web Proxy Auto-Discovery-Dienst",
+        "state": "running",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "Winmgmt",
+        "displayName": "Windows-Verwaltungsinstrumentation",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "localSystem"
+      },
+      {
+        "name": "WinRM",
+        "displayName": "Windows-Remoteverwaltung (WS-Verwaltung)",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "wisvc",
+        "displayName": "Windows-Insider-Dienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WlanSvc",
+        "displayName": "Automatische WLAN-Konfiguration",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "wlidsvc",
+        "displayName": "Anmelde-Assistent für Microsoft-Konten",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "wlpasvc",
+        "displayName": "Dienst \"Assistent für lokale Profile\"",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT Authority\\LocalService"
+      },
+      {
+        "name": "WManSvc",
+        "displayName": "Windows-Verwaltungsdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "wmiApSrv",
+        "displayName": "WMI-Leistungsadapter",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "WMIRegistrationService",
+        "displayName": "Intel(R) Management Engine WMI Provider Registration",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WMPNetworkSvc",
+        "displayName": "Windows Media Player-Netzwerkfreigabedienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\NetworkService"
+      },
+      {
+        "name": "workfolderssvc",
+        "displayName": "Arbeitsordner",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "WpcMonSvc",
+        "displayName": "Jugendschutz",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WPDBusEnum",
+        "displayName": "Enumeratordienst für tragbare Geräte",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WpnService",
+        "displayName": "Windows-Pushbenachrichtigungssystemdienst",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WSAIFabricSvc",
+        "displayName": "Host für Windows KI-Komponenten",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "wscsvc",
+        "displayName": "Sicherheitscenter",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "WSearch",
+        "displayName": "Windows Search",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "WSLService",
+        "displayName": "WSL Service",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "wuappupsvc",
+        "displayName": "Windows Update Automatic App Updater",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "wuauserv",
+        "displayName": "Windows Update",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "wuqisvc",
+        "displayName": "Microsoft-Erkenntnisse zu Nutzung und Qualität",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "NT AUTHORITY\\LocalService"
+      },
+      {
+        "name": "WwanSvc",
+        "displayName": "WWAN - automatische Konfiguration",
+        "state": "running",
+        "startMode": "manual",
+        "account": "localSystem"
+      },
+      {
+        "name": "XblAuthManager",
+        "displayName": "Xbox Live Authentifizierungs-Manager",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "XblGameSave",
+        "displayName": "Xbox Live-Spiele speichern",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "XboxGipSvc",
+        "displayName": "Xbox Accessory Management Service",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "XboxNetApiSvc",
+        "displayName": "Xbox Live-Netzwerkservice",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "ZTHELPER",
+        "displayName": "ZTDNS-Hilfsdienst",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": "LocalSystem"
+      },
+      {
+        "name": "AarSvc_a0000",
+        "displayName": "AarSvc_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "BcastDVRUserService_a0000",
+        "displayName": "BcastDVRUserService_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "BluetoothUserService_a0000",
+        "displayName": "BluetoothUserService_a0000",
+        "state": "running",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "CaptureService_a0000",
+        "displayName": "CaptureService_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "cbdhsvc_a0000",
+        "displayName": "cbdhsvc_a0000",
+        "state": "running",
+        "startMode": "automatic-delayed",
+        "account": null
+      },
+      {
+        "name": "CDPUserSvc_a0000",
+        "displayName": "CDPUserSvc_a0000",
+        "state": "running",
+        "startMode": "automatic",
+        "account": null
+      },
+      {
+        "name": "CloudBackupRestoreSvc_a0000",
+        "displayName": "CloudBackupRestoreSvc_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "ConsentUxUserSvc_a0000",
+        "displayName": "ConsentUxUserSvc_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "CredentialEnrollmentManagerUserSvc_a0000",
+        "displayName": "CredentialEnrollmentManagerUserSvc_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "DeviceAssociationBrokerSvc_a0000",
+        "displayName": "DeviceAssociationBrokerSvc_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "DevicePickerUserSvc_a0000",
+        "displayName": "DevicePickerUserSvc_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "DevicesFlowUserSvc_a0000",
+        "displayName": "DevicesFlowUserSvc_a0000",
+        "state": "running",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "MessagingService_a0000",
+        "displayName": "MessagingService_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "NPSMSvc_a0000",
+        "displayName": "NPSMSvc_a0000",
+        "state": "running",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "OneSyncSvc_a0000",
+        "displayName": "OneSyncSvc_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "P9RdrService_a0000",
+        "displayName": "P9RdrService_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "PenService_a0000",
+        "displayName": "PenService_a0000",
+        "state": "stopped",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "PimIndexMaintenanceSvc_a0000",
+        "displayName": "PimIndexMaintenanceSvc_a0000",
+        "state": "running",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "PrintWorkflowUserSvc_a0000",
+        "displayName": "PrintWorkflowUserSvc_a0000",
+        "state": "running",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "UdkUserSvc_a0000",
+        "displayName": "UdkUserSvc_a0000",
+        "state": "running",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "UnistoreSvc_a0000",
+        "displayName": "UnistoreSvc_a0000",
+        "state": "running",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "UserDataSvc_a0000",
+        "displayName": "UserDataSvc_a0000",
+        "state": "running",
+        "startMode": "manual",
+        "account": null
+      },
+      {
+        "name": "webthreatdefusersvc_a0000",
+        "displayName": "webthreatdefusersvc_a0000",
+        "state": "running",
+        "startMode": "automatic",
+        "account": null
+      },
+      {
+        "name": "WpnUserService_a0000",
+        "displayName": "WpnUserService_a0000",
+        "state": "running",
+        "startMode": "automatic",
+        "account": null
+      },
+      {
+        "name": "CodexSandboxService.OpenAI.Codex",
+        "displayName": "ChatGPT",
+        "state": "running",
+        "startMode": "automatic",
+        "account": "LocalSystem"
+      }
+    ],
+    "installedFeatures": null,
+    "hypervGuestSupport": null,
+    "utilisation": {
+      "sampledAt": "2026-12-14T20:39:22.0407776Z",
+      "cpuLoadPercent": 1,
+      "memoryUsedBytes": 32668188672
+    },
+    "collectedAs": {
+      "user": "LAB-WS01\\lab-user",
+      "elevated": true
+    },
+    "warnings": [
+      {
+        "section": "features",
+        "ref": null,
+        "reason": "not-applicable",
+        "message": "client SKU: Windows roles/features (Get-WindowsFeature) exist only on server SKUs"
+      }
+    ],
+    "rawOutputSha256": "c5e89f7dbd2f47c672019054c658dcd7c5e597df45e7b44c7bfe8cca6b304a55"
+  }
+}
