@@ -19,6 +19,8 @@ describe('Hyper-V export/import strategy', () => {
     const importCommand = buildImportCommand(vm);
 
     expect(exportCommand).toContain("Export-VM -Name 'Finance''s VM'");
+    expect(exportCommand).toContain('Test-Path -LiteralPath');
+    expect(exportCommand).not.toContain('-Force');
     expect(importCommand).toContain("Import-VM -Path 'D:\\Exports\\vm-1\\Virtual Machines\\vm-1.vmcx' -Copy -GenerateNewId");
     expect(exportCommand).not.toMatch(/Remove-VM|Stop-VM|Start-VM|Connect-VMNetworkAdapter/);
     expect(importCommand).not.toMatch(/Remove-VM|Stop-VM|Start-VM|Connect-VMNetworkAdapter/);

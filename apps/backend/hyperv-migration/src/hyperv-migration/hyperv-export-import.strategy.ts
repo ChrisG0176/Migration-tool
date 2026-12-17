@@ -64,9 +64,11 @@ function windowsPath(value: string, label: string): string {
 }
 
 export function buildExportCommand(vm: ExportImportVm): string {
+  const exportPath = windowsPath(vm.exportPath, 'exportPath');
   return [
     "$ErrorActionPreference = 'Stop'",
-    `Export-VM -Name ${powershellLiteral(vm.vmName, 'vmName')} -Path ${windowsPath(vm.exportPath, 'exportPath')} -Force`,
+    `if (Test-Path -LiteralPath ${exportPath}) { throw 'Export destination already exists; refusing to overwrite it' }`,
+    `Export-VM -Name ${powershellLiteral(vm.vmName, 'vmName')} -Path ${exportPath}`,
   ].join('; ');
 }
 
