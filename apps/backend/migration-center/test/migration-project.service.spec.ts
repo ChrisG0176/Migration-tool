@@ -706,5 +706,19 @@ describe('MigrationProjectService', () => {
 
       expect(activityRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
     });
+
+    it('scopes recent activity to tenant-owned projects without a project filter', async () => {
+      projectRepo.find.mockResolvedValue([
+        { ...SAVED_PROJECT, id: 'tenant-project-a', tenantId: 'tenant-a' },
+      ]);
+      activityRepo.find.mockResolvedValue([]);
+
+      await service.getDashboardSummary(undefined, 'tenant-a');
+
+      expect(projectRepo.find).toHaveBeenCalledWith({ where: { tenantId: 'tenant-a' } });
+      expect(activityRepo.find).toHaveBeenCalledWith(expect.objectContaining({
+        where: { migrationProjectId: In(['tenant-project-a']) },
+      }));
+    });
   });
 });

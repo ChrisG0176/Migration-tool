@@ -252,3 +252,6 @@ Docker Desktop was not running at the gate. The migration itself was drilled up/
 ### Planning tenant boundary — 2026-12-17
 
 `migration_plans` and `ai_recommendations` now have additive nullable, indexed `tenantId` columns (`AddTenantOwnership1797091200000`). Planning controller routes propagate `CurrentTenant` for recommendation generation/reads and plan creation/reads; `PlanningService` persists ownership and applies tenant predicates while retaining unscoped direct-call compatibility. Planning tests: 58/58; build and TypeScript check pass; migration validation passes. This is unit-verified only; live PostgreSQL rollout and deployed cross-tenant verification remain open.
+### Tenant-scoped dashboard activity — 2026-12-17
+
+Tenant-scoped migration-center dashboard requests now restrict recent activity to the resolved tenant-owned project IDs even when no individual project filter is supplied. The unscoped administrative dashboard behavior remains unchanged. Regression coverage added to `migration-project.service.spec.ts`; migration-center verification passed in this increment.

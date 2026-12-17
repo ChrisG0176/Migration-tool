@@ -225,13 +225,16 @@ export class MigrationProjectService {
     // `{ migrationProjectId: undefined }`, which TypeORM treats as "no
     // filter" — every dashboard request silently got platform-wide activity
     // regardless of the requested projectId).
+    const projectIds = projects.map((project) => project.id);
+    const recentActivityWhere = tenantId
+      ? { migrationProjectId: In(projectIds.length ? projectIds : ['__no_projects__']) }
+      : (projectId ? { migrationProjectId: In(projectIds) } : {});
     const recentActivity = await this.activityRepo.find({
-      where: projectId ? { migrationProjectId: In(projects.map((p) => p.id)) } : {},
+      where: recentActivityWhere,
       order: { timestamp: 'DESC' },
       take: 20,
     });
 
-    const projectIds = projects.map((project) => project.id);
     const projectScope = projectIds.length ? { migrationProjectId: In(projectIds) } : { migrationProjectId: In(['__no_projects__']) };
     const [totalHyperv, discoveredHyperv, totalPhysical, discoveredPhysical, pendingValidations, failedTasks, completedTasks, rollbacksTriggered] = await Promise.all([
       this.hypervVmRepo.count({ where: projectScope }),
