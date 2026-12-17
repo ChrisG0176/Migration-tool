@@ -7,6 +7,13 @@ if ! printf '%s' "$IMAGE_TAG" | grep -Eq '^[0-9a-fA-F]{40,64}$'; then
   echo 'IMAGE_TAG must be the 40-64 character Git commit SHA.' >&2
   exit 1
 fi
+if [ "${PUSH_IMAGES:-false}" = 'true' ]; then
+  : "${CI_COMMIT_SHA:?CI_COMMIT_SHA is required when publishing release images}"
+  if [ "$CI_COMMIT_SHA" != "$IMAGE_TAG" ]; then
+    echo 'IMAGE_TAG must exactly match CI_COMMIT_SHA when publishing release images.' >&2
+    exit 1
+  fi
+fi
 
 case "$IMAGE_REPOSITORY_PREFIX" in *' '*|*/|*:) echo 'IMAGE_REPOSITORY_PREFIX must not contain spaces or end with a separator.' >&2; exit 1 ;; esac
 repo_prefix="$IMAGE_REPOSITORY_PREFIX"
