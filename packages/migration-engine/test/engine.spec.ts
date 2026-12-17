@@ -97,7 +97,8 @@ describe('MigrationEngine', () => {
     expect(failed.state).toBe('recovery-failed');
     const throwing = await engine.verifyRecovery(recovering, [async () => { throw new Error('source unavailable'); }]);
     expect(throwing.state).toBe('recovery-failed');
-    expect(throwing.validationEvidence[0]).toMatchObject({ result: 'unknown', details: { error: 'source unavailable' } });
+    expect(throwing.validationEvidence[0]).toMatchObject({ result: 'unknown', details: { errorType: 'Error' } });
+    expect(throwing.validationEvidence[0].details).not.toHaveProperty('error');
   });
 
   it('requires at least one recovery probe and the recovering state', async () => {

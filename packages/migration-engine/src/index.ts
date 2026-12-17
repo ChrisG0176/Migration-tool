@@ -100,7 +100,10 @@ export class MigrationEngine {
           probe: 'recovery-probe',
           result: 'unknown',
           observedAt: new Date(),
-          details: { error: error instanceof Error ? error.message : String(error) },
+          // Keep recovery evidence useful for operators without persisting
+          // raw transport/command errors that may contain host details or
+          // accidentally include sensitive infrastructure data.
+          details: { errorType: error instanceof Error ? error.name : 'unknown' },
         };
       }
     }));
