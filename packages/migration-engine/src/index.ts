@@ -107,11 +107,16 @@ export class MigrationEngine {
   }
 
   completeStep(plan: EnginePlan, ordinal: number, evidence: Record<string, unknown>, checkpoint: Record<string, unknown> | null = null): EnginePlan {
+    const step = plan.steps.find((s) => s.ordinal === ordinal);
+    if (!step) throw new Error(`Migration step ${ordinal} not found`);
+    if (step.status !== 'running') throw new InvalidTransitionError(`Cannot complete step ${ordinal} from state ${step.status}`);
     return { ...plan, steps: plan.steps.map((s) => s.ordinal === ordinal ? { ...s, status: 'succeeded', evidence, checkpoint, error: null } : s) };
   }
 
   failStep(plan: EnginePlan, ordinal: number, error: string, checkpoint: Record<string, unknown> | null = null): EnginePlan {
-    if (!plan.steps.some((s) => s.ordinal === ordinal)) throw new Error(`Migration step ${ordinal} not found`);
+    const step = plan.steps.find((s) => s.ordinal === ordinal);
+    if (!step) throw new Error(`Migration step ${ordinal} not found`);
+    if (step.status !== 'running') throw new InvalidTransitionError(`Cannot fail step ${ordinal} from state ${step.status}`);
     return { ...plan, state: 'failed', steps: plan.steps.map((s) => s.ordinal === ordinal ? { ...s, status: 'failed', checkpoint, error } : s) };
   }
 

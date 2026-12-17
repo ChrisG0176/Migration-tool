@@ -14,6 +14,21 @@ describe('MigrationEngine', () => {
     expect(engine.transition(plan(), 'assessed').state).toBe('assessed');
     expect(engine.transition({ ...plan(), state: 'executing' }, 'validating').state).toBe('validating');
   });
+  it('covers terminal and recovery transition boundaries without allowing step bypasses', () => {
+    expect(() => assertTransition('completed', 'executing')).toThrow(InvalidTransitionError);
+    expect(() => assertTransition('cancelled', 'draft')).toThrow(InvalidTransitionError);
+    expect(() => assertTransition('recovering', 'executing')).toThrow(InvalidTransitionError);
+    expect(engine.transition({ ...plan(), state: 'failed' }, 'recovering').state).toBe('recovering');
+    expect(engine.transition({ ...plan(), state: 'recovery-failed' }, 'recovering').state).toBe('recovering');
+
+    const executing = plan({ state: 'executing' });
+    expect(() => engine.completeStep(executing, 1, {})).toThrow(InvalidTransitionError);
+    expect(() => engine.failStep(executing, 1, 'not running')).toThrow(InvalidTransitionError);
+    const running = engine.startStep(executing, 1);
+    const completed = engine.completeStep(running, 1, {});
+    expect(completed.steps[0].status).toBe('succeeded');
+    expect(() => engine.failStep(completed, 1, 'late failure')).toThrow(InvalidTransitionError);
+  });
   it('requires an admin approval whose hash matches the plan', () => {
     const awaiting = plan({ state: 'awaiting-approval' });
     expect(() => engine.approve(awaiting, 'u1', 'engineer')).toThrow(ApprovalRequiredError);
