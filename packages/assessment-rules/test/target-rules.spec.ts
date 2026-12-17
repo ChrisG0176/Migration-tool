@@ -7,7 +7,7 @@ function host(overrides: Partial<HyperVHostInventoryV1> = {}): HyperVHostInvento
     hostname: 'hv01', fqdn: null, osCaption: 'Windows Server 2022', osBuild: '20348', cpuModel: 'Xeon',
     cpuSockets: 2, cpuCoresPerSocket: 64, cpuLogicalProcessors: 128, totalRamGb: 512, freeRamGb: 512,
     numaNodes: 2, hypervVersion: '10.0', clusterName: null,
-    capabilities: { liveMigrationEnabled: true, liveMigrationAuthType: 'Kerberos', maxSimultaneousLiveMigrations: 2, useAnyNetworkForMigration: false, migrationNetworks: [], supportedVmConfigVersions: ['10.0'], defaultVmConfigVersion: '10.0', defaultVirtualMachinePath: null, defaultVirtualHardDiskPath: null },
+    capabilities: { liveMigrationEnabled: true, liveMigrationAuthType: 'Kerberos', maxSimultaneousLiveMigrations: 2, useAnyNetworkForMigration: false, migrationNetworks: [], supportedVmConfigVersions: ['10.0'], defaultVmConfigVersion: '10.0', defaultVirtualMachinePath: null, defaultVirtualHardDiskPath: null, supportedGuestOs: [{ family: 'windows' }, { family: 'linux' }] },
     storage: [{ name: 'data', path: 'D:\\VMs', type: 'Local', totalGb: 2000, freeGb: 1200 }], ...overrides,
   };
 }
@@ -74,5 +74,21 @@ describe('M3 target-aware physical-to-Hyper-V rules', () => {
       source: windowsServer2022({ storageControllers: [{ name: 'controller', driver: null, type: 'RAID' }] }), target: host(),
     });
     expect(result.find((x) => x.ruleId === 'target.windows.storage-driver')).toMatchObject({ result: 'unknown' });
+  });
+
+  it('fails closed when the target guest capability matrix is absent', () => {
+    const { supportedGuestOs: _ignored, ...withoutMatrix } = host().capabilities;
+    const result = evaluatePhysicalToHyperV({ source: windowsServer2022(), target: host({ capabilities: withoutMatrix }) });
+    expect(result.find((x) => x.ruleId === 'target.guest.capability')).toMatchObject({ result: 'unknown', severity: 'warning' });
+  });
+
+  it('accepts a source covered by the explicit target guest matrix', () => {
+    const result = evaluatePhysicalToHyperV({ source: ubuntu2204(), target: host({ capabilities: { ...host().capabilities, supportedGuestOs: [{ family: 'linux', distributionIds: ['ubuntu'] }] } }) });
+    expect(result.find((x) => x.ruleId === 'target.guest.capability')).toBeUndefined();
+  });
+
+  it('blocks a source excluded by the explicit target guest matrix', () => {
+    const result = evaluatePhysicalToHyperV({ source: windowsServer2022(), target: host({ capabilities: { ...host().capabilities, supportedGuestOs: [{ family: 'linux', distributionIds: ['ubuntu'] }] } }) });
+    expect(result.find((x) => x.ruleId === 'target.guest.capability')).toMatchObject({ result: 'fail', severity: 'blocker' });
   });
 });

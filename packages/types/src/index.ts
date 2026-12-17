@@ -423,6 +423,14 @@ export interface HyperVHostCapabilities {
   defaultVmConfigVersion: string | null;
   defaultVirtualMachinePath: string | null;
   defaultVirtualHardDiskPath: string | null;
+  /** Explicit guest capability evidence; absent means unknown, never universal support. */
+  supportedGuestOs?: HyperVGuestCapabilityV1[] | null;
+}
+
+export interface HyperVGuestCapabilityV1 {
+  family: 'windows' | 'linux';
+  /** Lower-case os-release IDs. Omitted means every distribution in the family. */
+  distributionIds?: string[] | null;
 }
 
 /** Local volume, CSV or SMB share usable for VM storage, with capacity. */
