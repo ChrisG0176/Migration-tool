@@ -186,6 +186,17 @@ describe('StandaloneMigrationProcessor', () => {
       expect(mockRepo.save).not.toHaveBeenCalled();
     });
 
+    it('treats a first-claim unique collision as duplicate delivery', async () => {
+      const plan = makePlan();
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockStepRepo.save.mockRejectedValueOnce({ code: '23505' });
+
+      await processor.handleExecute(makeJob({ planId: 'plan-1' }) as any);
+
+      expect(mockRepo.save).not.toHaveBeenCalled();
+      expect(mockMetrics.observeQueueJob).not.toHaveBeenCalled();
+    });
+
     it('throws without saving when plan is not found', async () => {
       mockRepo.findOne.mockResolvedValue(null);
       const job = makeJob({ planId: 'missing' });

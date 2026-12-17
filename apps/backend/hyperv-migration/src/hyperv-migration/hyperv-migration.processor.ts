@@ -209,7 +209,15 @@ export class HyperVMigrationProcessor implements OnModuleInit {
       return checkpoint;
     }
     const step = this.stepRepo.create({ planId, ordinal: 1, kind: 'execute-plan', attempt: 1, checkpoint: null, evidence: { executionId }, error: null, status: 'running' });
-    await this.stepRepo.save(step);
+    try {
+      await this.stepRepo.save(step);
+    } catch (error: unknown) {
+      // Another worker may have won the unique first-claim race. Treat only
+      // that known constraint collision as duplicate delivery; all other DB
+      // failures must still fail the job normally.
+      if (error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === '23505') return 'duplicate';
+      throw error;
+    }
     return null;
   }
 

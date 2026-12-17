@@ -163,7 +163,12 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
       return null;
     }
     const step = this.stepRepo.create({ planId, ordinal: 1, kind: 'execute-standalone', attempt: 1, checkpoint: null, evidence: { executionId }, error: null, status: 'running' });
-    await this.stepRepo.save(step);
+    try {
+      await this.stepRepo.save(step);
+    } catch (error: unknown) {
+      if (error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === '23505') return 'duplicate';
+      throw error;
+    }
     return null;
   }
 

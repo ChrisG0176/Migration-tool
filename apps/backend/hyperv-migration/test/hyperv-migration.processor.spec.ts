@@ -226,6 +226,17 @@ describe('HyperVMigrationProcessor', () => {
     expect(mockRepo.save).not.toHaveBeenCalled();
   });
 
+  it('treats a first-claim unique collision as duplicate delivery', async () => {
+    const plan = makePlan();
+    mockRepo.findOne.mockResolvedValue(plan);
+    mockStepRepo.save.mockRejectedValueOnce({ code: '23505' });
+
+    await processor.handleExecute(makeJob({ planId: 'plan-1' }) as any);
+
+    expect(mockRepo.save).not.toHaveBeenCalled();
+    expect(mockMetrics.observeQueueJob).not.toHaveBeenCalled();
+  });
+
   describe('onFailed()', () => {
     it('resets an in-progress plan to failed', async () => {
       const plan = makePlan({ status: 'in-progress' });
