@@ -58,7 +58,7 @@ export class HyperVExportImportExecutor extends HyperVExportImportAdapter {
 
   async validate(plan: HyperVMigrationPlan): Promise<void> {
     const { vms, target } = await this.resolve(plan);
-    const client = await this.clientFor(target);
+    const client = await this.clientFor(target, plan.tenantId ?? undefined);
     try {
       for (const snapshot of vms) {
         if (!snapshot.vm.vmName) throw new Error(`VM ${snapshot.vm.id} has no stable Hyper-V name`);
