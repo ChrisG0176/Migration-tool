@@ -80,7 +80,7 @@ export class ValidationProcessor {
     if (!validationId) return;
 
     const validation = await this.validationRepo.findOne({ where: { id: validationId } });
-    if (!validation || validation.status !== 'running') return;
+    if (validation?.status !== 'running') return;
 
     validation.status = 'failed';
     validation.result = error.message;

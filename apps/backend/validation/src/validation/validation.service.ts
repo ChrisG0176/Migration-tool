@@ -192,8 +192,8 @@ export class ValidationService {
   async getAll(migrationProjectId: string, status?: ValidationStatus, migrationPlanId?: string, validationPhase?: 'pre' | 'post'): Promise<MigrationValidationEntity[]> {
     const where: Record<string, string> = { migrationProjectId };
     if (status) where['status'] = status;
-    if (migrationPlanId) where['migrationPlanId'] = migrationPlanId;
-    if (validationPhase) where['validationPhase'] = validationPhase;
+    if (migrationPlanId !== undefined && migrationPlanId.length > 0) where['migrationPlanId'] = migrationPlanId;
+    if (validationPhase !== undefined) where['validationPhase'] = validationPhase;
     return this.validationRepo.find({ where, order: { createdAt: 'ASC' } });
   }
 
@@ -228,7 +228,7 @@ export class ValidationService {
     user: JwtPayload,
   ): Promise<ValidationAcceptanceEntity> {
     const validations = await this.getAll(migrationProjectId, undefined, dto.migrationPlanId, dto.validationPhase);
-    if (dto.migrationPlanId && validations.length === 0) {
+    if (dto.migrationPlanId !== undefined && dto.migrationPlanId.length > 0 && validations.length === 0) {
       throw new BadRequestException(`No validations are bound to migration plan ${dto.migrationPlanId}`);
     }
     const byId = new Map(validations.map((v) => [v.id, v]));
