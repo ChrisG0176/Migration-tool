@@ -50,6 +50,14 @@ describe('MigrationEngine', () => {
     expect(() => engine.transition({ ...done, state: 'validating' }, 'completed')).toThrow(EvidenceRequiredError);
     const validated = { ...done, state: 'validating' as const, validationEvidence: [{ id: 'v1', probe: 'heartbeat', result: 'pass' as const, observedAt: new Date(), details: {} }] };
     expect(engine.transition(validated, 'completed').state).toBe('completed');
+    expect(() => engine.transition({
+      ...validated,
+      validationEvidence: [...validated.validationEvidence, { id: 'v2', probe: 'network', result: 'fail', observedAt: new Date(), details: {} }],
+    }, 'completed')).toThrow(EvidenceRequiredError);
+    expect(() => engine.transition({
+      ...validated,
+      validationEvidence: [{ id: 'v1', probe: 'heartbeat', result: 'unknown', observedAt: new Date(), details: {} }],
+    }, 'completed')).toThrow(EvidenceRequiredError);
   });
   it('leaves a failed step resumable with its checkpoint', () => {
     const failed = engine.failStep(engine.startStep(plan({ state: 'executing' }), 1), 1, 'target unavailable', { created: false });

@@ -66,7 +66,9 @@ export class MigrationEngine {
   transition(plan: EnginePlan, to: PlanState): EnginePlan {
     assertTransition(plan.state, to);
     if (to === 'approved' && !plan.approval) throw new ApprovalRequiredError('An admin approval is required');
-    if (to === 'completed' && !plan.validationEvidence.some((e) => e.result === 'pass')) throw new EvidenceRequiredError('Completion requires validation evidence');
+    if (to === 'completed' && (plan.validationEvidence.length === 0 || plan.validationEvidence.some((e) => e.result !== 'pass'))) {
+      throw new EvidenceRequiredError('Completion requires passing validation evidence');
+    }
     return { ...plan, state: to };
   }
 
