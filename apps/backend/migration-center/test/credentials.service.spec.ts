@@ -140,6 +140,37 @@ describe('CredentialsService (M0-04)', () => {
     });
   });
 
+  describe('rotateMasterKey()', () => {
+    it('rotates only credentials belonging to the authenticated tenant', async () => {
+      const oldKey = randomBytes(32);
+      const newKey = randomBytes(32);
+      const oldVault = CredentialVault.fromEnv({
+        PWT_MS_CREDENTIAL_MASTER_KEY: oldKey.toString('base64'),
+        PWT_MS_CREDENTIAL_MASTER_KEY_ID: 'v1',
+      });
+      const oldService = new CredentialsService(repo as never, oldVault, audit as never, checkers);
+      const tenantA = await oldService.create({ ...winrm(), name: 'tenant-a' }, user, undefined, 'tenant-a');
+      const tenantB = await oldService.create({ ...winrm(), name: 'tenant-b' }, user, undefined, 'tenant-b');
+      const rotatedVault = CredentialVault.fromEnv({
+        PWT_MS_CREDENTIAL_MASTER_KEY: newKey.toString('base64'),
+        PWT_MS_CREDENTIAL_MASTER_KEY_ID: 'v2',
+        PWT_MS_CREDENTIAL_MASTER_KEYS: `v1:${oldKey.toString('base64')}`,
+      });
+      const manager = { update: (_entity: unknown, criteria: { id: string; tenantId?: string }, patch: Record<string, unknown>) => repo.update(criteria, patch) };
+      (repo as never as { manager: { transaction: (work: (tx: typeof manager) => Promise<number>) => Promise<number> } }).manager = {
+        transaction: async (work) => work(manager),
+      };
+      const rotatedService = new CredentialsService(repo as never, rotatedVault, audit as never, checkers);
+
+      await expect(rotatedService.rotateMasterKey(user, 'rotation-1', 'tenant-a')).resolves.toEqual({
+        activeKeyVersion: 'v2', inspected: 1, rotated: 1,
+      });
+      expect(repo.rows.get(tenantA.id)?.keyVersion).toBe('v2');
+      expect(repo.rows.get(tenantB.id)?.keyVersion).toBe('v1');
+      expect(repo.find).toHaveBeenLastCalledWith({ where: { tenantId: 'tenant-a' } });
+    });
+  });
+
   describe('remove()', () => {
     it('deletes and audits credential.delete', async () => {
       const meta = await service.create(winrm(), user);

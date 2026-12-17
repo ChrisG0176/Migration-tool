@@ -10,7 +10,7 @@ const user = { sub: 'user-1', preferred_username: 'alice', realm_access: { roles
 
 describe('CredentialsController (M0-04)', () => {
   let controller: CredentialsController;
-  const service = { create: jest.fn(), list: jest.fn(), get: jest.fn(), remove: jest.fn() };
+  const service = { create: jest.fn(), list: jest.fn(), get: jest.fn(), remove: jest.fn(), rotateMasterKey: jest.fn() };
 
   beforeEach(async () => {
     jest.resetAllMocks();
@@ -40,6 +40,12 @@ describe('CredentialsController (M0-04)', () => {
     service.remove.mockResolvedValue(undefined);
     await controller.remove(ID, user, 'req-2');
     expect(service.remove).toHaveBeenCalledWith(ID, user, 'req-2');
+  });
+
+  it('rotateMasterKey() passes the authenticated tenant scope', async () => {
+    service.rotateMasterKey.mockResolvedValue({ activeKeyVersion: 'v2', inspected: 1, rotated: 1 });
+    await controller.rotateMasterKey(user, 'req-3', 'tenant-a');
+    expect(service.rotateMasterKey).toHaveBeenCalledWith(user, 'req-3', 'tenant-a');
   });
 });
 

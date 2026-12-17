@@ -46,8 +46,9 @@ export class CredentialsController {
   rotateMasterKey(
     @CurrentUser() user: JwtPayload,
     @Headers('x-request-id') requestId?: string,
+    @CurrentTenant() tenantId?: string,
   ): Promise<CredentialRotationResult> {
-    return this.service.rotateMasterKey(user, requestId);
+    return this.service.rotateMasterKey(user, requestId, tenantId);
   }
 
   @Get()
