@@ -17,7 +17,10 @@ describe('QueueHealthRegistry', () => {
 
     await expect(registry.check()).rejects.toBeInstanceOf(HealthCheckError);
     await expect(registry.check()).rejects.toMatchObject({
-      causes: { queues: { status: 'down', error: 'redis unavailable' } },
+      causes: { queues: { status: 'down', errorType: 'Error' } },
+    });
+    await expect(registry.check()).rejects.not.toMatchObject({
+      causes: { queues: { error: 'redis unavailable' } },
     });
   });
 

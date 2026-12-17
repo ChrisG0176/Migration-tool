@@ -25,10 +25,10 @@ export class QueueHealthRegistry extends HealthIndicator {
       for (const [name, reader] of this.readers) counts[name] = await reader();
       return this.getStatus(key, true, { queues: counts });
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
+      const errorType = error instanceof Error ? error.name : 'unknown';
       throw new HealthCheckError('Queue health check failed', this.getStatus(key, false, {
         queues: counts,
-        error: message.slice(0, 256),
+        errorType,
       }));
     }
   }
