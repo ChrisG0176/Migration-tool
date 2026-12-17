@@ -62,6 +62,8 @@ describe('StandaloneMigrationProcessor', () => {
     }).compile();
     processor = module.get<StandaloneMigrationProcessor>(StandaloneMigrationProcessor);
     jest.clearAllMocks();
+    mockStepRepo.findOne.mockReset();
+    mockStepRepo.findOne.mockResolvedValue(undefined);
   });
 
   // Stands in for real step implementations so the orchestration (progress,
@@ -143,6 +145,31 @@ describe('StandaloneMigrationProcessor', () => {
       await processor.handleExecute(makeJob({ planId: 'plan-1', tenantId: 'tenant-a' }) as any);
 
       expect(mockRepo.findOne).toHaveBeenCalledWith({ where: { id: 'plan-1', tenantId: 'tenant-a' } });
+    });
+
+    it('ignores a duplicate delivery after the same execution completed', async () => {
+      const plan = makePlan({ status: 'completed', executionId: 'execution-1' });
+      mockRepo.findOne.mockResolvedValue(plan);
+
+      await processor.handleExecute(makeJob({ planId: 'plan-1' }) as any);
+
+      expect(mockStepRepo.save).not.toHaveBeenCalled();
+      expect(mockRepo.save).not.toHaveBeenCalled();
+      expect(mockMetrics.observeQueueJob).not.toHaveBeenCalled();
+    });
+
+    it('ignores a duplicate delivery recorded as a succeeded step', async () => {
+      const plan = makePlan({ status: 'in-progress' });
+      mockRepo.findOne.mockResolvedValue(plan);
+      mockStepRepo.findOne.mockResolvedValueOnce({
+        planId: 'plan-1', ordinal: 1, status: 'succeeded',
+        evidence: { executionId: 'execution-1' }, checkpoint: { completed: true },
+      });
+
+      await processor.handleExecute(makeJob({ planId: 'plan-1' }) as any);
+
+      expect(mockStepRepo.save).not.toHaveBeenCalled();
+      expect(mockRepo.save).not.toHaveBeenCalled();
     });
 
     it('throws without saving when plan is not found', async () => {

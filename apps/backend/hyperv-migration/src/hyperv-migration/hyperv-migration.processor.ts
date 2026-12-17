@@ -58,6 +58,18 @@ export class HyperVMigrationProcessor implements OnModuleInit {
     if (!plan) throw new Error(`Hyper-V migration plan ${planId} not found`);
 
     try {
+      if (plan.status === 'completed' && plan.executionId === executionId) {
+        this.logger.log(`Ignoring duplicate Hyper-V migration delivery for plan ${planId}, executionId=${executionId}`);
+        return;
+      }
+      const persistedStep = await this.stepRepo?.findOne({ where: { planId, ordinal: 1 } });
+      const persistedExecutionId = persistedStep?.evidence && typeof persistedStep.evidence === 'object'
+        ? (persistedStep.evidence as { executionId?: unknown }).executionId
+        : undefined;
+      if (persistedStep?.status === 'succeeded' && persistedExecutionId === executionId) {
+        this.logger.log(`Ignoring duplicate Hyper-V migration delivery for plan ${planId}, executionId=${executionId}`);
+        return;
+      }
       const checkpoint = await this.currentCheckpoint(planId);
       await this.markStep(planId, 'running', 1, checkpoint as Record<string, unknown> | null, null);
       await this.publishProgress(plan, 'pre-validation', 'running', 0);

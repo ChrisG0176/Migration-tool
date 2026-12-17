@@ -69,6 +69,8 @@ describe('HyperVMigrationProcessor', () => {
     }).compile();
     processor = module.get<HyperVMigrationProcessor>(HyperVMigrationProcessor);
     jest.clearAllMocks();
+    mockStepRepo.findOne.mockReset();
+    mockStepRepo.findOne.mockResolvedValue(undefined);
   });
 
   it('should be defined', () => expect(processor).toBeDefined());
@@ -183,6 +185,31 @@ describe('HyperVMigrationProcessor', () => {
         .rejects.toThrow('source and target hosts are required');
       expect(plan.status).toBe('failed');
     });
+  });
+
+  it('ignores a duplicate delivery after the same execution completed', async () => {
+    const plan = makePlan({ status: 'completed', executionId: 'execution-1' });
+    mockRepo.findOne.mockResolvedValue(plan);
+
+    await processor.handleExecute(makeJob({ planId: 'plan-1' }) as any);
+
+    expect(mockStepRepo.save).not.toHaveBeenCalled();
+    expect(mockRepo.save).not.toHaveBeenCalled();
+    expect(mockMetrics.observeQueueJob).not.toHaveBeenCalled();
+  });
+
+  it('ignores a duplicate delivery recorded as a succeeded step', async () => {
+    const plan = makePlan({ status: 'in-progress' });
+    mockRepo.findOne.mockResolvedValue(plan);
+    mockStepRepo.findOne.mockResolvedValueOnce({
+      planId: 'plan-1', ordinal: 1, status: 'succeeded',
+      evidence: { executionId: 'execution-1' }, checkpoint: { completed: true },
+    });
+
+    await processor.handleExecute(makeJob({ planId: 'plan-1' }) as any);
+
+    expect(mockStepRepo.save).not.toHaveBeenCalled();
+    expect(mockRepo.save).not.toHaveBeenCalled();
   });
 
   describe('onFailed()', () => {

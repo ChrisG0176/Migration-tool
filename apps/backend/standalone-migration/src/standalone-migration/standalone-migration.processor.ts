@@ -51,6 +51,18 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
     if (!plan) throw new Error(`Plan ${planId} not found`);
 
     try {
+      if (plan.status === 'completed' && plan.executionId === executionId) {
+        this.logger.log(`Ignoring duplicate standalone migration delivery for plan ${planId}, executionId=${executionId}`);
+        return;
+      }
+      const persistedStep = await this.stepRepo?.findOne({ where: { planId, ordinal: 1 } });
+      const persistedExecutionId = persistedStep?.evidence && typeof persistedStep.evidence === 'object'
+        ? (persistedStep.evidence as { executionId?: unknown }).executionId
+        : undefined;
+      if (persistedStep?.status === 'succeeded' && persistedExecutionId === executionId) {
+        this.logger.log(`Ignoring duplicate standalone migration delivery for plan ${planId}, executionId=${executionId}`);
+        return;
+      }
       await this.markStep(planId, 'running', 1, null, null);
       await this.publishProgress(plan, 'pre-validation', 'running', 0);
       await job.progress(0);
@@ -75,7 +87,7 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
 
       plan.status = 'completed';
       await this.planRepo.save(plan);
-      await this.markStep(planId, 'succeeded', 1, { completed: true }, null);
+      await this.markStep(planId, 'succeeded', 1, { completed: true }, null, { completed: true, executionId });
       await this.publishProgress(plan, 'migration', 'succeeded', 100);
       this.logger.log(`Migration plan ${planId} completed successfully`);
       this.metrics.observeQueueJob('standalone-migration', 'completed', (Date.now() - startedAt) / 1000);
