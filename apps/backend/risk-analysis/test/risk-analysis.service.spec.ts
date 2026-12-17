@@ -11,7 +11,7 @@ import { RiskAnalysisService } from '../src/risk-analysis/risk-analysis.service'
 import { RiskAssessmentEntity } from '../src/risk-analysis/entities/risk-assessment.entity';
 import { AssessmentFindingEntity } from '../src/risk-analysis/entities/assessment-finding.entity';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
-import { windowsServer2022 } from '../../../../packages/assessment-rules/test/rules/helpers';
+import { ubuntu2204, windowsServer2022 } from '../../../../packages/assessment-rules/test/rules/helpers';
 
 const mockRepo = {
   create: jest.fn((v: unknown) => v),
@@ -99,6 +99,28 @@ describe('RiskAnalysisService', () => {
       targetFreeGb: 1000,
     }));
     expect(storage?.result).toBe('fail');
+  });
+
+  it('propagates an explicit target guest matrix from the internal inventory snapshot', async () => {
+    mockInternalClient.get
+      .mockResolvedValueOnce({ server: { inventory: ubuntu2204() } })
+      .mockResolvedValueOnce({
+        host: {
+          hostname: 'hv01', cpuLogicalProcessors: 128, totalRamGb: 512, freeRamGb: 512,
+          capabilities: {
+            liveMigrationEnabled: true, liveMigrationAuthType: 'Kerberos', maxSimultaneousLiveMigrations: 2,
+            useAnyNetworkForMigration: false, migrationNetworks: [], supportedVmConfigVersions: ['10.0'],
+            defaultVmConfigVersion: '10.0', defaultVirtualMachinePath: null, defaultVirtualHardDiskPath: null,
+            supportedGuestOs: [{ family: 'linux', distributionIds: ['ubuntu'] }],
+          },
+        },
+        switches: [],
+      });
+
+    await service.assessFromInventory('proj-1', { sourceServerId: 'source-1', targetHostId: 'host-1' });
+
+    const rows = mockFindingsRepo.save.mock.calls[0][0] as Array<Record<string, unknown>>;
+    expect(rows.some((row) => row.ruleId === 'target.guest.capability')).toBe(false);
   });
 
   it('persists source-side findings together with target preflight findings', async () => {
