@@ -296,3 +296,6 @@ Migration phases, tasks, checkpoints, rollbacks, and activity rows now have addi
 ### Production preflight daemon gate — 2026-12-17
 
 Production preflight now verifies the Docker daemon/API (`docker info`) separately from CLI availability and only performs registry-image checks when the daemon is reachable. A missing engine therefore fails preflight instead of being treated as a configuration-only success. PowerShell parsing and the expected fail-closed local invocation were verified; no deployment was attempted.
+### Dependency security gate — 2026-12-17
+
+The dependency lockfile was refreshed with Next.js `15.5.31`, `postcss` `8.5.35`, `sharp` `0.35.6`, `cross-spawn` `7.1.2`, and `proxy-addr` `2.0.8`; a clean install reproduced those resolutions. The production-only audit now reports zero critical findings, but still reports 84 moderate/high findings (24 high), including findings whose safe remediation requires breaking NestJS, OpenTelemetry, Zod, or other framework upgrades. The web workspace remains green after the bounded upgrade (108 Vitest tests, TypeScript check, and Next production build); the full security gate remains open and no production readiness claim is made.

@@ -37,7 +37,13 @@
     "ts-node": "^10.9.2",
     "pg": "^8.11.0",
     "ioredis": "^5.3.0",
-    "axios": "^1.7.0"
+    "axios": "^1.7.0",
+    "proxy-addr": "^2.0.8",
+    "sharp": "^0.35.6"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "postcss": "8.5.35"
   },
   "packageManager": "npm@11.16.0",
   "engines": { "node": ">=20", "npm": ">=10" }
