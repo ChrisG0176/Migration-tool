@@ -498,6 +498,7 @@ describe('HyperVInventoryService — scheduled re-sync, reads, legacy wrappers',
     await expect(h.service.getRun('00000000-0000-4000-8000-000000000000')).rejects.toBeInstanceOf(NotFoundException);
     await expect(h.service.listSwitches('00000000-0000-4000-8000-000000000000')).rejects.toBeInstanceOf(NotFoundException);
     expect(await h.service.getClusters(PROJECT_ID)).toEqual([]);
+    await expect(h.service.getClusters(PROJECT_ID, 'tenant-a')).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
   it('legacy POST /discover registers once, then reuses the host (case-insensitive) and applies the given settings', async () => {

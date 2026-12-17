@@ -697,7 +697,13 @@ export class HyperVInventoryService {
   }
 
   private async assertTenantProject(projectId: string, tenantId?: string): Promise<void> {
-    if (tenantId && this.projects) await this.projects.findOne(projectId, tenantId);
+    if (!tenantId) return;
+    // Tenant-scoped inventory must never fall back to an unscoped project or
+    // child-entity query when the ownership boundary was not wired correctly.
+    // The dependency is optional only for legacy unit harnesses; production
+    // composition imports MigrationProjectModule and always supplies it.
+    if (!this.projects) throw new ServiceUnavailableException('Tenant ownership validation is unavailable');
+    await this.projects.findOne(projectId, tenantId);
   }
 
   /**
