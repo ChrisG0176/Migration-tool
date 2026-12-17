@@ -45,7 +45,12 @@ describe('RedisHealthIndicator', () => {
   it('throws HealthCheckError when the connection fails', async () => {
     connect.mockRejectedValue(new Error('ECONNREFUSED'));
 
-    await expect(indicator.check('redis')).rejects.toThrow(HealthCheckError);
+    await expect(indicator.check('redis')).rejects.toMatchObject({
+      causes: { redis: { status: 'down', errorType: 'Error' } },
+    });
+    await expect(indicator.check('redis')).rejects.not.toMatchObject({
+      causes: { redis: { message: 'ECONNREFUSED' } },
+    });
     expect(disconnect).toHaveBeenCalled();
   });
 

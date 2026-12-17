@@ -31,8 +31,8 @@ export class RedisHealthIndicator extends HealthIndicator {
       if (err instanceof HealthCheckError) {
         throw err;
       }
-      const message = err instanceof Error ? err.message : 'unknown redis error';
-      const status = this.getStatus(key, false, { message });
+      const errorType = err instanceof Error ? err.name : 'unknown';
+      const status = this.getStatus(key, false, { errorType });
       throw new HealthCheckError('Redis check failed', status);
     } finally {
       client.disconnect();
