@@ -8,10 +8,12 @@ platform:
 
 steps:
   - name: build-tauri
+    image: powershell
     commands:
       - npm ci
       - npm run tauri:build --workspace apps/desktop
   - name: checksums
+    image: powershell
     commands:
       - Get-ChildItem -Recurse apps/desktop/src-tauri/target/release/bundle | Get-FileHash -Algorithm SHA256 | Export-Csv windows-artifacts.sha256.csv -NoTypeInformation
 

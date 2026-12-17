@@ -8,10 +8,12 @@ platform:
 
 steps:
   - name: build-agent
+    image: powershell
     commands:
       - npm ci
       - npm run build --workspace apps/desktop
   - name: package-checksum
+    image: powershell
     commands:
       - Get-ChildItem -Recurse apps | Where-Object { $_.Name -match 'migration|agent' } | Get-FileHash -Algorithm SHA256 | Export-Csv migration-agent-artifacts.sha256.csv -NoTypeInformation
 
