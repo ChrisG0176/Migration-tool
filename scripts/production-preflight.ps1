@@ -56,7 +56,17 @@ foreach ($urlName in @('PWT_MS_WEB_PUBLIC_URL','PWT_MS_GATEWAY_PUBLIC_URL','PWT_
 }
 
 $dockerAvailable = $null -ne (Get-Command docker -ErrorAction SilentlyContinue)
-if ($dockerAvailable) { Pass 'Docker CLI is available.' } else { Fail 'Docker CLI is unavailable.' }
+$dockerRuntimeAvailable = $false
+if ($dockerAvailable) {
+  Pass 'Docker CLI is available.'
+  & docker info *> $null
+  if ($LASTEXITCODE -eq 0) {
+    $dockerRuntimeAvailable = $true
+    Pass 'Docker daemon/API is available.'
+  } else {
+    Fail 'Docker daemon/API is unavailable.'
+  }
+} else { Fail 'Docker CLI is unavailable.' }
 if ($dockerAvailable -and (Test-Path -LiteralPath $composePath) -and (Test-Path -LiteralPath $envPath)) {
   & docker compose --project-name $ProjectName --env-file $envPath --file $composePath config --quiet 2>$null
   if ($LASTEXITCODE -eq 0) { Pass 'Production Compose configuration validates.' } else { Fail 'Production Compose configuration did not validate.' }
@@ -67,7 +77,7 @@ if (Test-Path -LiteralPath $composePath) {
 }
 
 $services = @('gateway','discovery','topology','migration','dns','ad-migration','vm-migration','cloud-migration','install-wizard','ai-runbook','troubleshoot','reports','auth','hyperv-migration','standalone-migration','validation','risk-analysis','dependency','planning','migration-center','web')
-if ($failures.Count -eq 0 -and $values.ContainsKey('IMAGE_TAG') -and -not [string]::IsNullOrWhiteSpace($values.IMAGE_TAG) -and $dockerAvailable) {
+if ($failures.Count -eq 0 -and $values.ContainsKey('IMAGE_TAG') -and -not [string]::IsNullOrWhiteSpace($values.IMAGE_TAG) -and $dockerRuntimeAvailable) {
   $registryFailures = 0
   foreach ($service in $services) {
     $image = "$($values.IMAGE_REPOSITORY_PREFIX)-$service`:$($values.IMAGE_TAG)"

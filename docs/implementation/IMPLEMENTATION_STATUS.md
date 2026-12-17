@@ -264,3 +264,6 @@ Migration phases, tasks, checkpoints, rollbacks, and activity rows now have addi
 ### Backup artifact integrity hardening — 2026-12-17
 
 `scripts/backup-production.ps1` now fails closed unless PostgreSQL, MinIO, and Keycloak are running, rejects empty dumps/archives, and records SHA-256 checksums for backup artifacts in the metadata file. This is static/script-verified only; no production backup or restore drill was run because Docker and the recovery target are unavailable.
+### Production preflight daemon gate — 2026-12-17
+
+Production preflight now verifies the Docker daemon/API (`docker info`) separately from CLI availability and only performs registry-image checks when the daemon is reachable. A missing engine therefore fails preflight instead of being treated as a configuration-only success. PowerShell parsing and the expected fail-closed local invocation were verified; no deployment was attempted.
