@@ -67,6 +67,22 @@ describe('AllExceptionsFilter', () => {
       }));
     });
 
+    it('preserves validation message arrays from the HttpException response', () => {
+      const exception = new HttpException({
+        statusCode: 400,
+        message: ['name must be a string', 'host must be defined'],
+        error: 'Bad Request',
+      }, HttpStatus.BAD_REQUEST);
+      const { host, jsonFn } = makeHost({});
+
+      filter.catch(exception, host);
+
+      expect(jsonFn).toHaveBeenCalledWith(expect.objectContaining({
+        statusCode: 400,
+        message: ['name must be a string', 'host must be defined'],
+      }));
+    });
+
     it('should call logger.warn for 4xx exceptions', () => {
       const exception = new HttpException('Unauthorized', HttpStatus.UNAUTHORIZED);
       const { host } = makeHost({});

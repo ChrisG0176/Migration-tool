@@ -18,10 +18,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    const message =
-      exception instanceof HttpException
-        ? exception.message
-        : 'Internal server error';
+    const message = exception instanceof HttpException
+      ? (() => {
+        const body = exception.getResponse();
+        if (typeof body === 'string') return body;
+        if (body && typeof body === 'object' && 'message' in body) {
+          const responseMessage = (body as { message?: unknown }).message;
+          if (typeof responseMessage === 'string' || Array.isArray(responseMessage)) return responseMessage;
+        }
+        return exception.message;
+      })()
+      : 'Internal server error';
 
     const correlationId = request.correlationId;
     const requestId = request.requestId;
