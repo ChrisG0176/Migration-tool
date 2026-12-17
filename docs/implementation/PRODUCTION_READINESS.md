@@ -1,11 +1,11 @@
 # Production Readiness
 
-Owner: Agent 9 (Security Engineer), with Agent 4 (operations) and Agent 1. Updated: 2026-12-12.
+Owner: Agent 9 (Security Engineer), with Agent 4 (operations) and Agent 1. Updated: 2026-12-17.
 Legend: ✅ done with evidence · 🟡 partial · ❌ missing
 
-## Runtime gate snapshot — 2026-12-12
+## Runtime gate snapshot — 2026-12-17
 
-The latest non-destructive `scripts/production-preflight.ps1 -ImageTag <commit-sha> -NonDestructive` checks fail closed because `.env.production`, the release digest manifest (`artifacts/release/image-manifest.txt`), production environment values, and published application images are absent. The production Compose model renders with `.env.example`, but this is structural validation only and no production deployment was attempted. Docker is available, but the current local inspection found no running application or Woodpecker containers; TLS reverse-proxy configuration, Prometheus/Grafana monitoring configuration, and backup automation are present. Release, deployment, preflight, and rollback now require a 40-64 character Git commit SHA. The missing environment values and published immutable images remain external release prerequisites.
+The latest non-destructive `scripts/production-preflight.ps1 -ImageTag <commit-sha> -NonDestructive` checks fail closed because `.env.production`, the release digest manifest (`artifacts/release/image-manifest.txt`), production environment values, and published application images are absent. The production Compose model renders with `.env.example`, but this is structural validation only and no production deployment was attempted. The Docker CLI and Compose plugin are installed, but the Docker daemon/API is unavailable (`docker info` cannot connect to the Docker Desktop Linux engine), so no application or Woodpecker containers, volumes, backup/restore drill, or runtime health check can be claimed. TLS reverse-proxy configuration, Prometheus/Grafana monitoring configuration, and backup automation are present. Release, deployment, preflight, and rollback now require a 40-64 character Git commit SHA. The missing environment values, published immutable images, and Docker runtime remain external release prerequisites.
 
 | # | Requirement | State | Evidence / gap | Backlog |
 |---|---|---|---|---|
