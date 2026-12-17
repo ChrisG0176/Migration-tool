@@ -109,6 +109,19 @@ describe('validation execution lifecycle', () => {
     expect(second.checks[0].reused).toBe(true);
   });
 
+  it('reuses evidence when a separate worker wins the unique insert race', async () => {
+    const { service, evidenceRepo } = makeService([validation()]);
+    const winner = {
+      validationId: 'check-1', executionId: 'execution-db-race', validationPhase: 'pre',
+      status: 'passed', result: 'winner', evidence: { healthy: true },
+    };
+    evidenceRepo.save.mockRejectedValueOnce({ code: '23505' });
+    evidenceRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
+
+    await expect(service.runPlanSuite('project-1', 'plan-1', 'pre', 'execution-db-race'))
+      .resolves.toMatchObject({ status: 'passed', checks: [{ reused: true, result: 'winner' }] });
+  });
+
   it('does not select checks from another project', async () => {
     const { service } = makeService([]);
     await expect(service.runPlanSuite('project-2', 'plan-1', 'pre', 'execution-5')).resolves.toMatchObject({ status: 'failed', failureKind: 'validation', checks: [] });

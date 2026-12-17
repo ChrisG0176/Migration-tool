@@ -37,6 +37,11 @@ export const JOB_RETENTION = {
   removeOnFail: { age: 7 * 24 * 3600 },
 } as const;
 
+function isUniqueConstraintViolation(error: unknown): boolean {
+  return error !== null && typeof error === 'object' && 'code' in error
+    && (error as { code?: unknown }).code === '23505';
+}
+
 @Injectable()
 export class ValidationService {
   private readonly logger = new Logger(ValidationService.name);
@@ -128,7 +133,25 @@ export class ValidationService {
       validation.executionId = executionId;
       validation.runAt = new Date();
       await this.validationRepo.save(validation);
-      await this.executionEvidenceRepo!.save(this.executionEvidenceRepo!.create({ migrationProjectId, tenantId: tenantId ?? null, migrationPlanId, executionId, validationId: validation.id, validationPhase, status, result: probeResult.result, evidence }));
+      const executionEvidence = this.executionEvidenceRepo!.create({ migrationProjectId, tenantId: tenantId ?? null, migrationPlanId, executionId, validationId: validation.id, validationPhase, status, result: probeResult.result, evidence });
+      try {
+        await this.executionEvidenceRepo!.save(executionEvidence);
+      } catch (error: unknown) {
+        // A second worker may have persisted the same evidence after both
+        // workers observed no row. Reuse the winner's immutable evidence;
+        // unrelated database errors must still fail the validation run.
+        if (!isUniqueConstraintViolation(error)) throw error;
+        const winner = await this.executionEvidenceRepo!.findOne({ where: { executionId, validationId: validation.id, validationPhase } });
+        if (!winner) throw error;
+        return {
+          validationId: validation.id,
+          status: winner.status,
+          result: winner.result,
+          evidence: winner.evidence,
+          reused: true,
+          ...(winner.evidence?.reason === 'probe-infrastructure-error' ? { failureKind: 'infrastructure' as const } : winner.status !== 'passed' ? { failureKind: 'validation' as const } : {}),
+        };
+      }
       return { validationId: validation.id, status, result: probeResult.result, evidence, reused: false, ...(status !== 'passed' ? { failureKind } : {}) };
   }
 
