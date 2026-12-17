@@ -132,7 +132,6 @@ export class ValidationService {
       validation.evidence = evidence;
       validation.executionId = executionId;
       validation.runAt = new Date();
-      await this.validationRepo.save(validation);
       const executionEvidence = this.executionEvidenceRepo!.create({ migrationProjectId, tenantId: tenantId ?? null, migrationPlanId, executionId, validationId: validation.id, validationPhase, status, result: probeResult.result, evidence });
       try {
         await this.executionEvidenceRepo!.save(executionEvidence);
@@ -152,6 +151,9 @@ export class ValidationService {
           ...(winner.evidence?.reason === 'probe-infrastructure-error' ? { failureKind: 'infrastructure' as const } : winner.status !== 'passed' ? { failureKind: 'validation' as const } : {}),
         };
       }
+      // The evidence row is the idempotency boundary. Only update the
+      // convenience validation projection after this worker owns the row.
+      await this.validationRepo.save(validation);
       return { validationId: validation.id, status, result: probeResult.result, evidence, reused: false, ...(status !== 'passed' ? { failureKind } : {}) };
   }
 
