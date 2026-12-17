@@ -70,7 +70,7 @@ describe('ValidationService', () => {
     it('enqueues a job with validationId and returns jobId', async () => {
       mockRepo.findOne.mockResolvedValueOnce(mockEntity({ status: 'pending' }));
       const result = await service.runValidation('vc-1');
-      expect(mockQueue.add).toHaveBeenCalledWith('run-check', { validationId: 'vc-1' }, { attempts: 2, backoff: 3000, removeOnComplete: { age: 86400, count: 1000 }, removeOnFail: { age: 604800 } });
+      expect(mockQueue.add).toHaveBeenCalledWith('run-check', { validationId: 'vc-1' }, { jobId: 'validation:vc-1', attempts: 2, backoff: 3000, removeOnComplete: { age: 86400, count: 1000 }, removeOnFail: { age: 604800 } });
       expect(result).toHaveProperty('jobId', 'job-1');
     });
 
@@ -159,7 +159,7 @@ describe('ValidationService', () => {
       const result = await service.runAll('proj-1');
       expect(mockQueue.add).toHaveBeenCalledTimes(2);
       for (const call of mockQueue.add.mock.calls as unknown[][]) {
-        expect(call[2]).toEqual({ attempts: 2, backoff: 3000, removeOnComplete: { age: 86400, count: 1000 }, removeOnFail: { age: 604800 } });
+        expect(call[2]).toEqual({ jobId: `validation:${call[1] && (call[1] as { validationId: string }).validationId}`, attempts: 2, backoff: 3000, removeOnComplete: { age: 86400, count: 1000 }, removeOnFail: { age: 604800 } });
       }
       expect(result.jobIds).toHaveLength(2);
     });

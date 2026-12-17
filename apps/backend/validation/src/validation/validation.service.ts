@@ -149,7 +149,7 @@ export class ValidationService {
     const validation = await this.findOne(id);
     validation.status = 'running';
     await this.validationRepo.save(validation);
-    const job = await this.queue.add('run-check', { validationId: id }, { attempts: 2, backoff: 3000, ...JOB_RETENTION });
+    const job = await this.queue.add('run-check', { validationId: id }, { jobId: `validation:${id}`, attempts: 2, backoff: 3000, ...JOB_RETENTION });
     await this.audit?.record({ actor: { id: 'system:validation' }, action: 'validation.run-requested', outcome: 'success', target: { type: 'validation', id }, details: { migrationProjectId: validation.migrationProjectId } });
     return { jobId: String(job.id) };
   }
@@ -158,7 +158,7 @@ export class ValidationService {
     const validations = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase);
     const pending = validations.filter((v) => v.status === 'pending');
     const jobs = await Promise.all(
-      pending.map((v) => this.queue.add('run-check', { validationId: v.id }, { attempts: 2, backoff: 3000, ...JOB_RETENTION })),
+      pending.map((v) => this.queue.add('run-check', { validationId: v.id }, { jobId: `validation:${v.id}`, attempts: 2, backoff: 3000, ...JOB_RETENTION })),
     );
     await this.validationRepo.update(
       pending.map((v) => v.id),
