@@ -15,6 +15,17 @@ export interface ExecuteStandaloneJobData {
   tenantId?: string;
 }
 
+export class StandaloneValidationGateError extends Error {
+  constructor(
+    message: string,
+    readonly validationPhase: 'pre' | 'post',
+    readonly failureKind: 'validation' | 'infrastructure' = 'validation',
+  ) {
+    super(message);
+    this.name = 'StandaloneValidationGateError';
+  }
+}
+
 @Processor('standalone-migration')
 export class StandaloneMigrationProcessor implements OnModuleInit {
   private readonly logger = new Logger(StandaloneMigrationProcessor.name);
@@ -93,16 +104,18 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
       plan.status = 'failed';
       if (plan.engineState) plan.engineState = 'failed';
       await this.planRepo.save(plan);
-      const isValidationFailure = message.toLowerCase().includes('validation');
+      const validationError = err instanceof StandaloneValidationGateError ? err : null;
+      const isValidationFailure = validationError !== null || message.toLowerCase().includes('validation');
       const failureEvidence = {
         executionId,
         failureCategory: isValidationFailure ? 'validation' : 'migration',
-        ...(isValidationFailure ? { validationPhase: message.toLowerCase().includes('post-migration') ? 'post' : 'pre' } : {}),
+        ...(isValidationFailure ? { validationPhase: validationError?.validationPhase ?? (message.toLowerCase().includes('post-migration') ? 'post' : 'pre') } : {}),
+        ...(validationError ? { failureKind: validationError.failureKind } : {}),
       };
       await this.markStep(planId, 'failed', 1, null, message, failureEvidence);
       if (isValidationFailure) await this.recordEvent(planId, 'in-progress', 'failed', 'validation-failed', failureEvidence);
       await this.publishProgress(plan, 'migration', 'failed', 0, message);
-      this.metrics.observeQueueJob('standalone-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
+      this.metrics.observeQueueJob('standalone-migration', 'failed', (Date.now() - startedAt) / 1000, validationError ? 'validation_failed' : err instanceof Error ? err.name : 'unknown');
       throw err;
     }
   }
@@ -251,14 +264,15 @@ export class StandaloneMigrationProcessor implements OnModuleInit {
   protected async stepPreValidate(plan: StandaloneMigrationPlanEntity): Promise<void> {
     this.logger.debug(`[${plan.id}] Pre-validating: source=${plan.sourceServerId} target=${plan.targetType}`);
     if (!plan.sourceServerId) {
-      throw new Error('Pre-validation failed: sourceServerId is required');
+      throw new StandaloneValidationGateError('Pre-validation failed: sourceServerId is required', 'pre');
     }
     if (!plan.targetSpec || !plan.targetSpec.diskGb) {
-      throw new Error('Pre-validation failed: targetSpec must include diskGb');
+      throw new StandaloneValidationGateError('Pre-validation failed: targetSpec must include diskGb', 'pre');
     }
     if (plan.storageRequiredGb && plan.targetSpec.diskGb < Number(plan.storageRequiredGb)) {
-      throw new Error(
+      throw new StandaloneValidationGateError(
         `Pre-validation failed: target disk (${plan.targetSpec.diskGb} GB) is less than required storage (${plan.storageRequiredGb} GB)`,
+        'pre',
       );
     }
   }

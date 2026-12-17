@@ -21,6 +21,17 @@ export interface ExecutePlanJobData {
   tenantId?: string;
 }
 
+export class HyperVValidationGateError extends Error {
+  constructor(
+    message: string,
+    readonly validationPhase: 'pre' | 'post',
+    readonly failureKind: 'validation' | 'infrastructure' = 'validation',
+  ) {
+    super(message);
+    this.name = 'HyperVValidationGateError';
+  }
+}
+
 @Processor('hyperv-migration')
 export class HyperVMigrationProcessor implements OnModuleInit {
   private readonly logger = new Logger(HyperVMigrationProcessor.name);
@@ -110,11 +121,13 @@ export class HyperVMigrationProcessor implements OnModuleInit {
       if (plan.engineState) plan.engineState = 'failed';
       await this.planRepo.save(plan);
       const checkpointOnFailure = err && typeof err === 'object' && 'checkpoint' in err ? (err as { checkpoint?: ExportImportCheckpoint | null }).checkpoint ?? null : null;
-      const isValidationFailure = message.toLowerCase().includes('validation');
+      const validationError = err instanceof HyperVValidationGateError ? err : null;
+      const isValidationFailure = validationError !== null || message.toLowerCase().includes('validation');
       const failureEvidence = {
         executionId,
         failureCategory: isValidationFailure ? 'validation' : 'migration',
-        ...(isValidationFailure ? { validationPhase: message.toLowerCase().includes('post-migration') ? 'post' : 'pre' } : {}),
+        ...(isValidationFailure ? { validationPhase: validationError?.validationPhase ?? (message.toLowerCase().includes('post-migration') ? 'post' : 'pre') } : {}),
+        ...(validationError ? { failureKind: validationError.failureKind } : {}),
         inventorySnapshotFingerprint: (plan.inventorySnapshot as HyperVInventorySnapshot | null)?.fingerprint ?? null,
       };
       await this.markStep(planId, 'failed', 1, checkpointOnFailure as Record<string, unknown> | null, message, {
@@ -122,7 +135,7 @@ export class HyperVMigrationProcessor implements OnModuleInit {
       });
       if (isValidationFailure) await this.recordEvent(planId, 'in-progress', 'failed', 'validation-failed', failureEvidence);
       await this.publishProgress(plan, 'migration', 'failed', 0, message);
-      this.metrics.observeQueueJob('hyperv-migration', 'failed', (Date.now() - startedAt) / 1000, err instanceof Error ? err.name : 'unknown');
+      this.metrics.observeQueueJob('hyperv-migration', 'failed', (Date.now() - startedAt) / 1000, validationError ? 'validation_failed' : err instanceof Error ? err.name : 'unknown');
       throw err;
     }
   }
@@ -292,14 +305,14 @@ export class HyperVMigrationProcessor implements OnModuleInit {
 
   private async stepPreValidate(plan: HyperVMigrationPlanEntity): Promise<void> {
     if (!plan.vmIds?.length) {
-      throw new Error('Pre-validation failed: at least one VM must be selected');
+      throw new HyperVValidationGateError('Pre-validation failed: at least one VM must be selected', 'pre');
     }
     if (!plan.sourceHostId || !plan.targetHostId) {
-      throw new Error('Pre-validation failed: source and target hosts are required');
+      throw new HyperVValidationGateError('Pre-validation failed: source and target hosts are required', 'pre');
     }
     const snapshot = plan.inventorySnapshot as HyperVInventorySnapshot | null;
     if (!isInventorySnapshotValid(snapshot) || !isInventorySnapshotFresh(snapshot)) {
-      throw new Error('Pre-validation failed: a complete and fresh inventory snapshot is required');
+      throw new HyperVValidationGateError('Pre-validation failed: a complete and fresh inventory snapshot is required', 'pre');
     }
     this.logger.debug(`[${plan.id}] Pre-validation passed for ${plan.vmIds.length} VM(s)`);
   }
@@ -350,7 +363,7 @@ export class HyperVMigrationProcessor implements OnModuleInit {
     if (plan.method !== 'export-import') throw new Error(`Hyper-V post-migration validation is not implemented for '${plan.method}'.`);
     if (!this.executionAdapter) throw new Error('Hyper-V export/import execution adapter is not configured');
     await this.executionAdapter.validate(plan);
-    if (!this.validationClient) throw new Error('post-migration validation infrastructure is unavailable');
+    if (!this.validationClient) throw new HyperVValidationGateError('post-migration validation infrastructure is unavailable', 'post', 'infrastructure');
     let result: { status: 'passed' | 'failed' | 'unknown'; failureKind?: 'validation' | 'infrastructure' };
     try {
       result = await this.validationClient.post('validation', `/internal/validation/plans/${encodeURIComponent(plan.id)}/run`, {
@@ -360,9 +373,9 @@ export class HyperVMigrationProcessor implements OnModuleInit {
         tenantId: plan.tenantId ?? undefined,
       });
     } catch {
-      throw new Error('post-migration validation infrastructure error');
+      throw new HyperVValidationGateError('post-migration validation infrastructure error', 'post', 'infrastructure');
     }
-    if (result.status !== 'passed') throw new Error(`post-migration validation ${result.failureKind ?? 'validation'} failure`);
+    if (result.status !== 'passed') throw new HyperVValidationGateError(`post-migration validation ${result.failureKind ?? 'validation'} failure`, 'post', result.failureKind ?? 'validation');
     return { status: 'passed' };
   }
 }

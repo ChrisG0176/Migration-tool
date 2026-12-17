@@ -173,7 +173,7 @@ describe('HyperVMigrationProcessor', () => {
       await expect(processor.handleExecute(makeJob({ planId: 'plan-1' }) as any))
         .rejects.toThrow('at least one VM must be selected');
       expect(plan.status).toBe('failed');
-      expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('hyperv-migration', 'failed', expect.any(Number), 'Error');
+      expect(mockMetrics.observeQueueJob).toHaveBeenCalledWith('hyperv-migration', 'failed', expect.any(Number), 'validation_failed');
     });
 
     it('sets status to failed when source/target hosts are missing', async () => {
