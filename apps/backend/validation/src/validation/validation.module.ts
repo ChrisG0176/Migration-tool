@@ -10,6 +10,7 @@ import { ValidationExecutionEvidenceEntity } from './entities/validation-executi
 import { ValidationProbeRegistry } from './probes/validation-probe.registry';
 import { InternalValidationController } from './internal-validation.controller';
 import { HttpHealthProbe } from './probes/http-health.probe';
+import { TcpHealthProbe } from './probes/tcp-health.probe';
 
 @Module({
   imports: [
@@ -18,12 +19,20 @@ import { HttpHealthProbe } from './probes/http-health.probe';
   ],
   controllers: [ValidationController, InternalValidationController],
   providers: [
-    ValidationService, ValidationProcessor, ValidationProbeRegistry, HttpHealthProbe,
+    ValidationService, ValidationProcessor, ValidationProbeRegistry, HttpHealthProbe, TcpHealthProbe,
     {
       provide: 'REGISTER_HTTP_HEALTH_PROBE',
       inject: [ValidationProbeRegistry, HttpHealthProbe],
       useFactory: (registry: ValidationProbeRegistry, probe: HttpHealthProbe) => {
         registry.register('http-health', probe.run.bind(probe));
+        return true;
+      },
+    },
+    {
+      provide: 'REGISTER_TCP_HEALTH_PROBE',
+      inject: [ValidationProbeRegistry, TcpHealthProbe],
+      useFactory: (registry: ValidationProbeRegistry, probe: TcpHealthProbe) => {
+        registry.register('tcp-health', probe.run.bind(probe));
         return true;
       },
     },

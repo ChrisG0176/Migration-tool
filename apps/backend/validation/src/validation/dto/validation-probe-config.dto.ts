@@ -1,9 +1,20 @@
-import { IsIn, IsInt, IsOptional, IsUrl, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, IsUrl, Max, Min } from 'class-validator';
 
 /** Configuration for the non-destructive, allowlisted HTTP health probe. */
 export class ValidationProbeConfigDto {
+  @IsOptional()
   @IsUrl({ protocols: ['https'], require_protocol: true })
-  url!: string;
+  url?: string;
+
+  @IsOptional()
+  @IsString()
+  host?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  port?: number;
 
   @IsOptional()
   @IsIn(['GET', 'HEAD'])
