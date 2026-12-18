@@ -268,14 +268,7 @@ export class ValidationService {
     }
     const byId = new Map(validations.map((v) => [v.id, v]));
     const waivers = dto.waivers ?? [];
-    const waiverMap = new Map<string, string>();
-    for (const waiver of waivers) {
-      const reason = waiver.reason.trim();
-      if (!reason) throw new BadRequestException(`Validation waiver ${waiver.validationId} requires a reason`);
-      if (!byId.has(waiver.validationId)) throw new BadRequestException(`Validation ${waiver.validationId} is not in this project`);
-      if (waiverMap.has(waiver.validationId)) throw new BadRequestException(`Validation ${waiver.validationId} has duplicate waivers`);
-      waiverMap.set(waiver.validationId, reason);
-    }
+    const waiverMap = this.buildWaiverMap(waivers, byId);
     const unresolved = validations.filter((validation) => validation.status !== 'passed' && !waiverMap.has(validation.id));
     if (unresolved.length > 0) {
       throw new BadRequestException(`Validation suite is not acceptable; ${unresolved.length} check(s) require a pass or an explicit waiver`);
@@ -298,5 +291,20 @@ export class ValidationService {
     }));
     await this.audit?.record({ actor: { id: user.sub, roles: [...(user.realm_access?.roles ?? [])] }, action: 'validation.suite-accepted', outcome: 'success', target: { type: 'migration-project', id: migrationProjectId }, details: { validationCount: validations.length, waiverCount: waiverMap.size } });
     return acceptance;
+  }
+
+  private buildWaiverMap(
+    waivers: Array<{ validationId: string; reason: string }>,
+    validations: Map<string, MigrationValidationEntity>,
+  ): Map<string, string> {
+    const waiverMap = new Map<string, string>();
+    for (const waiver of waivers) {
+      const reason = waiver.reason.trim();
+      if (!reason) throw new BadRequestException(`Validation waiver ${waiver.validationId} requires a reason`);
+      if (!validations.has(waiver.validationId)) throw new BadRequestException(`Validation ${waiver.validationId} is not in this project`);
+      if (waiverMap.has(waiver.validationId)) throw new BadRequestException(`Validation ${waiver.validationId} has duplicate waivers`);
+      waiverMap.set(waiver.validationId, reason);
+    }
+    return waiverMap;
   }
 }

@@ -42,21 +42,7 @@ export class ValidationProcessor {
     const started = Date.now();
     await job.progress(25);
 
-    let probeResult: Awaited<ReturnType<ValidationProbeRegistry['run']>>;
-    if (!validation.description?.trim()) {
-      probeResult = { status: 'failed', result: `Check failed: ${validation.description}`, evidence: { reason: 'empty-description' } };
-    } else {
-      try {
-        probeResult = await (this.probes?.run(validation) ?? new ValidationProbeRegistry().run(validation));
-      } catch (error: unknown) {
-        // Keep infrastructure failures distinct without persisting remote error text or secrets.
-        probeResult = {
-          status: 'skipped',
-          result: 'Validation probe infrastructure failed; result is unknown',
-          evidence: { reason: 'probe-infrastructure-error', errorType: error instanceof Error ? error.name : 'unknown' },
-        };
-      }
-    }
+    const probeResult = await this.runProbe(validation);
     const status = probeResult.status === 'passed' && Object.keys(probeResult.evidence).length === 0
       ? 'failed'
       : probeResult.status;
@@ -86,6 +72,22 @@ export class ValidationProcessor {
       status === 'failed' ? 'check_failed' : undefined,
     );
     return { validationId, status };
+  }
+
+  private async runProbe(validation: MigrationValidationEntity): Promise<Awaited<ReturnType<ValidationProbeRegistry['run']>>> {
+    if (!validation.description?.trim()) {
+      return { status: 'failed', result: `Check failed: ${validation.description}`, evidence: { reason: 'empty-description' } };
+    }
+    try {
+      return await (this.probes?.run(validation) ?? new ValidationProbeRegistry().run(validation));
+    } catch (error: unknown) {
+      // Keep infrastructure failures distinct without persisting remote error text or secrets.
+      return {
+        status: 'skipped',
+        result: 'Validation probe infrastructure failed; result is unknown',
+        evidence: { reason: 'probe-infrastructure-error', errorType: error instanceof Error ? error.name : 'unknown' },
+      };
+    }
   }
 
   @OnQueueFailed()
