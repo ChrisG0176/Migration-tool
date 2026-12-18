@@ -22,6 +22,11 @@ interface HyperVHost {
   hostname: string | null;
   address: string;
   vmCount: number;
+  storagePools?: Array<{ name: string; path: string }> | null;
+}
+
+interface HyperVSwitch {
+  name: string;
 }
 
 interface StandaloneServer {
@@ -50,6 +55,10 @@ interface WizardState {
   selectedSourceIds: string[];
   targetHostId: string;
   selectedVmIds: string[];
+  sourceStoragePool: string;
+  targetStoragePool: string;
+  sourceSwitch: string;
+  targetSwitch: string;
   planNotes: string;
 }
 
@@ -80,6 +89,10 @@ export default function MigrationWizardPage() {
     selectedSourceIds: [],
     targetHostId: '',
     selectedVmIds: [],
+    sourceStoragePool: '',
+    targetStoragePool: '',
+    sourceSwitch: '',
+    targetSwitch: '',
     planNotes: '',
   });
 
@@ -109,6 +122,18 @@ export default function MigrationWizardPage() {
     queryKey: ['migration-center', 'hyperv-source-vms', state.selectedSourceIds[0]],
     queryFn: () => api.get(`/migration-center/hyperv-inventory/vms?hostId=${encodeURIComponent(state.selectedSourceIds[0])}&presence=present`),
     enabled: state.subScenario === 'hyperv-to-hyperv' && state.selectedSourceIds.length === 1,
+  });
+
+  const sourceSwitchesQuery = useQuery<HyperVSwitch[]>({
+    queryKey: ['migration-center', 'hyperv-source-switches', state.selectedSourceIds[0]],
+    queryFn: () => api.get(`/migration-center/hyperv-inventory/hosts/${encodeURIComponent(state.selectedSourceIds[0])}/switches`),
+    enabled: state.subScenario === 'hyperv-to-hyperv' && state.selectedSourceIds.length === 1,
+  });
+
+  const targetSwitchesQuery = useQuery<HyperVSwitch[]>({
+    queryKey: ['migration-center', 'hyperv-target-switches', state.targetHostId],
+    queryFn: () => api.get(`/migration-center/hyperv-inventory/hosts/${encodeURIComponent(state.targetHostId)}/switches`),
+    enabled: state.subScenario === 'hyperv-to-hyperv' && Boolean(state.targetHostId),
   });
 
   const createProjectMutation = useMutation({
@@ -155,6 +180,8 @@ export default function MigrationWizardPage() {
   };
 
   const selectedProject = projectsQuery.data?.find((p) => p.id === state.projectId);
+  const sourceHost = hyperVHostsQuery.data?.find((host) => host.id === state.selectedSourceIds[0]);
+  const targetHost = targetHostsQuery.data?.find((host) => host.id === state.targetHostId);
 
   return (
     <div className="space-y-6">
@@ -327,6 +354,58 @@ export default function MigrationWizardPage() {
                 <p className="text-sm text-gray-400">No Hyper-V targets discovered. Register and discover a target first.</p>
               )}
             </div>
+            {state.subScenario === 'hyperv-to-hyperv' && state.targetHostId && (
+              <div className="space-y-4 border-t border-gray-200 pt-4 dark:border-gray-700">
+                <p className="text-sm font-medium text-gray-700 dark:text-gray-200">Map storage and networking</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-xs text-gray-500">
+                    Source storage pool
+                    <select
+                      value={state.sourceStoragePool}
+                      onChange={(e) => setState((s) => ({ ...s, sourceStoragePool: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    >
+                      <option value="">Select source pool</option>
+                      {(sourceHost?.storagePools ?? []).map((pool) => <option key={pool.name || pool.path} value={pool.name || pool.path}>{pool.name || pool.path}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-500">
+                    Target storage pool
+                    <select
+                      value={state.targetStoragePool}
+                      onChange={(e) => setState((s) => ({ ...s, targetStoragePool: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    >
+                      <option value="">Select target pool</option>
+                      {(targetHost?.storagePools ?? []).map((pool) => <option key={pool.name || pool.path} value={pool.name || pool.path}>{pool.name || pool.path}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-500">
+                    Source switch
+                    <select
+                      value={state.sourceSwitch}
+                      onChange={(e) => setState((s) => ({ ...s, sourceSwitch: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    >
+                      <option value="">Select source switch</option>
+                      {(sourceSwitchesQuery.data ?? []).map((sw) => <option key={sw.name} value={sw.name}>{sw.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-500">
+                    Target switch
+                    <select
+                      value={state.targetSwitch}
+                      onChange={(e) => setState((s) => ({ ...s, targetSwitch: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                    >
+                      <option value="">Select target switch</option>
+                      {(targetSwitchesQuery.data ?? []).map((sw) => <option key={sw.name} value={sw.name}>{sw.name}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <p className="text-xs text-gray-400">Mappings are review data only. The dedicated migration-plan API will validate them again before persistence or execution.</p>
+              </div>
+            )}
           </div>
         )}
 
@@ -339,6 +418,13 @@ export default function MigrationWizardPage() {
                 <p className="text-xs font-medium uppercase text-gray-400">Project</p>
                 <p className="mt-1 text-sm text-gray-900 dark:text-white">{selectedProject?.name ?? state.projectName}</p>
               </div>
+              {state.subScenario === 'hyperv-to-hyperv' && (
+                <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+                  <p className="text-xs font-medium uppercase text-gray-400">Mappings</p>
+                  <p className="mt-1 text-sm text-gray-900 dark:text-white">Storage: {state.sourceStoragePool || 'not selected'} → {state.targetStoragePool || 'not selected'}</p>
+                  <p className="mt-1 text-sm text-gray-900 dark:text-white">Network: {state.sourceSwitch || 'not selected'} → {state.targetSwitch || 'not selected'}</p>
+                </div>
+              )}
               <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
                 <p className="text-xs font-medium uppercase text-gray-400">Scenario</p>
                 <p className="mt-1 text-sm text-gray-900 dark:text-white">{SCENARIOS.find((s) => s.value === state.subScenario)?.label}</p>
