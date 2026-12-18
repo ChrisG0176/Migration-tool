@@ -91,7 +91,7 @@ export function toCredentialMetadata(e: ManagedCredentialEntity): CredentialMeta
 
 function parsePayload(plaintext: Buffer): SecretPayload {
   const doc = JSON.parse(plaintext.toString('utf8')) as Partial<SecretPayload>;
-  if (!doc || doc.v !== PAYLOAD_VERSION || typeof doc.secret !== 'string' || doc.secret.length === 0) {
+  if (doc?.v !== PAYLOAD_VERSION || typeof doc.secret !== 'string' || doc.secret.length === 0) {
     throw new Error('invalid payload');
   }
   if (doc.passphrase !== undefined && typeof doc.passphrase !== 'string') throw new Error('invalid payload');

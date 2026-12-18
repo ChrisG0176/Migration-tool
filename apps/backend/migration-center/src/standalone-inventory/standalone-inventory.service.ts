@@ -561,9 +561,9 @@ export class StandaloneInventoryService {
     // direct caller cannot overwrite identity or ownership; migrationProjectId comes from the parameter.
     const address = String(data.fqdn ?? data.hostname).trim();
     let server = await this.serverRepo.findOne({ where: { migrationProjectId, hostname: data.hostname, ...(tenantId ? { tenantId } : {}) } });
-    if (!server) server = await this.findByAddress(migrationProjectId, address, tenantId);
+    server ??= await this.findByAddress(migrationProjectId, address, tenantId);
     const isNew = !server;
-    if (!server) server = this.serverRepo.create({ migrationProjectId, tenantId: tenantId ?? null, hostname: data.hostname, address });
+    server ??= this.serverRepo.create({ migrationProjectId, tenantId: tenantId ?? null, hostname: data.hostname, address });
 
     server.hostname = data.hostname;
     server.fqdn = data.fqdn;
