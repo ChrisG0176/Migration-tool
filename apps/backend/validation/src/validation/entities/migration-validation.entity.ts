@@ -52,6 +52,10 @@ export class MigrationValidationEntity {
   @Column({ type: 'jsonb', nullable: true })
   evidence?: Record<string, unknown>;
 
+  /** Explicit probe input; never use free-form descriptions as executable configuration. */
+  @Column({ type: 'jsonb', nullable: true })
+  probeConfig?: object;
+
   @Column({ type: 'timestamptz', nullable: true })
   runAt?: Date;
 

@@ -9,6 +9,7 @@ import { ValidationAcceptanceEntity } from './entities/validation-acceptance.ent
 import { ValidationExecutionEvidenceEntity } from './entities/validation-execution-evidence.entity';
 import { ValidationProbeRegistry } from './probes/validation-probe.registry';
 import { InternalValidationController } from './internal-validation.controller';
+import { HttpHealthProbe } from './probes/http-health.probe';
 
 @Module({
   imports: [
@@ -16,6 +17,16 @@ import { InternalValidationController } from './internal-validation.controller';
     BullModule.registerQueue({ name: 'validation-jobs' }),
   ],
   controllers: [ValidationController, InternalValidationController],
-  providers: [ValidationService, ValidationProcessor, ValidationProbeRegistry],
+  providers: [
+    ValidationService, ValidationProcessor, ValidationProbeRegistry, HttpHealthProbe,
+    {
+      provide: 'REGISTER_HTTP_HEALTH_PROBE',
+      inject: [ValidationProbeRegistry, HttpHealthProbe],
+      useFactory: (registry: ValidationProbeRegistry, probe: HttpHealthProbe) => {
+        registry.register('http-health', probe.run.bind(probe));
+        return true;
+      },
+    },
+  ],
 })
 export class ValidationModule {}

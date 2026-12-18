@@ -470,6 +470,7 @@ services:
     environment:
       PWT_MS_VALIDATION_PORT: 3115
       PWT_MS_SERVICE_NAME: validation
+      PWT_MS_VALIDATION_HTTP_ALLOWLIST: ${PWT_MS_VALIDATION_HTTP_ALLOWLIST:-}
       PWT_MS_DB_HOST: postgres
       PWT_MS_DB_USER: pwt-migration
       PWT_MS_DB_PASS: pwt-migration_dev
