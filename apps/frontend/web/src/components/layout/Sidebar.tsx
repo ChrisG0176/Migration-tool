@@ -5,6 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { clsx } from 'clsx';
 
+import { getEnabledReleaseModules } from '@/lib/release-scope';
+
 interface NavItem {
   key: string;
   href: string;
@@ -64,6 +66,7 @@ export function Sidebar() {
   const t = useTranslations('nav');
   const locale = useLocale();
   const pathname = usePathname();
+  const enabledModules = getEnabledReleaseModules();
 
   return (
     <aside className="flex h-full w-56 flex-col border-r border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950">
@@ -72,7 +75,7 @@ export function Sidebar() {
         <span className="ml-1 text-lg font-light text-gray-400">Pro</span>
       </div>
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter((item) => enabledModules.has(item.key) === true).map((item) => {
           const href = `/${locale}${item.href}`;
           const isActive = pathname.includes(item.href);
           return (
