@@ -8,6 +8,10 @@ import { MigrationValidationEntity } from './entities/migration-validation.entit
 import type { ValidationStatus } from '@pwt-ms/types';
 import { ValidationProbeRegistry } from './probes/validation-probe.registry';
 
+function hasTenant(tenantId?: string): tenantId is string {
+  return typeof tenantId === 'string' && tenantId.length > 0;
+}
+
 interface RunCheckJobData {
   validationId: string;
   tenantId?: string;
@@ -27,7 +31,7 @@ export class ValidationProcessor {
   @Process('run-check')
   async handleRunCheck(job: Job<RunCheckJobData>): Promise<{ validationId: string; status: ValidationStatus }> {
     const { validationId } = job.data;
-    const validation = await this.validationRepo.findOne({ where: { id: validationId, ...(job.data.tenantId ? { tenantId: job.data.tenantId } : {}) } });
+    const validation = await this.validationRepo.findOne({ where: { id: validationId, ...(hasTenant(job.data.tenantId) ? { tenantId: job.data.tenantId } : {}) } });
     if (!validation) {
       throw new Error(`Validation ${validationId} not found`);
     }
@@ -93,7 +97,7 @@ export class ValidationProcessor {
 
     if (!validationId) return;
 
-    const validation = await this.validationRepo.findOne({ where: { id: validationId, ...(job.data.tenantId ? { tenantId: job.data.tenantId } : {}) } });
+    const validation = await this.validationRepo.findOne({ where: { id: validationId, ...(hasTenant(job.data.tenantId) ? { tenantId: job.data.tenantId } : {}) } });
     if (validation?.status !== 'running') return;
 
     validation.status = 'failed';

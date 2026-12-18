@@ -42,6 +42,10 @@ function isUniqueConstraintViolation(error: unknown): boolean {
     && (error as { code?: unknown }).code === '23505';
 }
 
+function hasTenant(tenantId?: string): tenantId is string {
+  return typeof tenantId === 'string' && tenantId.length > 0;
+}
+
 @Injectable()
 export class ValidationService {
   private readonly logger = new Logger(ValidationService.name);
@@ -178,7 +182,7 @@ export class ValidationService {
     const validation = await this.findOne(id, tenantId);
     validation.status = 'running';
     await this.validationRepo.save(validation);
-    const job = await this.queue.add('run-check', { validationId: id, ...(tenantId ? { tenantId } : {}) }, { jobId: `validation:${id}`, attempts: 2, backoff: 3000, ...JOB_RETENTION });
+    const job = await this.queue.add('run-check', { validationId: id, ...(hasTenant(tenantId) ? { tenantId } : {}) }, { jobId: `validation:${id}`, attempts: 2, backoff: 3000, ...JOB_RETENTION });
     await this.audit?.record({ actor: { id: 'system:validation' }, action: 'validation.run-requested', outcome: 'success', target: { type: 'validation', id }, details: { migrationProjectId: validation.migrationProjectId } });
     return { jobId: String(job.id) };
   }
@@ -187,7 +191,7 @@ export class ValidationService {
     const validations = await this.getAll(migrationProjectId, undefined, migrationPlanId, validationPhase, tenantId);
     const pending = validations.filter((v) => v.status === 'pending');
     const jobs = await Promise.all(
-      pending.map((v) => this.queue.add('run-check', { validationId: v.id, ...(tenantId ? { tenantId } : {}) }, { jobId: `validation:${v.id}`, attempts: 2, backoff: 3000, ...JOB_RETENTION })),
+      pending.map((v) => this.queue.add('run-check', { validationId: v.id, ...(hasTenant(tenantId) ? { tenantId } : {}) }, { jobId: `validation:${v.id}`, attempts: 2, backoff: 3000, ...JOB_RETENTION })),
     );
     await this.validationRepo.update(
       pending.map((v) => v.id),
@@ -220,7 +224,7 @@ export class ValidationService {
   }
 
   async getAll(migrationProjectId: string, status?: ValidationStatus, migrationPlanId?: string, validationPhase?: 'pre' | 'post', tenantId?: string): Promise<MigrationValidationEntity[]> {
-    const where: Record<string, string> = { migrationProjectId, ...(tenantId ? { tenantId } : {}) };
+    const where: Record<string, string> = { migrationProjectId, ...(hasTenant(tenantId) ? { tenantId } : {}) };
     if (status) where['status'] = status;
     if (migrationPlanId !== undefined && migrationPlanId.length > 0) where['migrationPlanId'] = migrationPlanId;
     if (validationPhase !== undefined) where['validationPhase'] = validationPhase;
@@ -228,7 +232,7 @@ export class ValidationService {
   }
 
   async findOne(id: string, tenantId?: string): Promise<MigrationValidationEntity> {
-    const v = await this.validationRepo.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
+    const v = await this.validationRepo.findOne({ where: { id, ...(hasTenant(tenantId) ? { tenantId } : {}) } });
     if (!v) throw new NotFoundException(`Validation ${id} not found`);
     return v;
   }
