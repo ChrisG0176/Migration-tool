@@ -47,6 +47,14 @@ interface HyperVVm {
   totalDiskVirtualGb: number | null;
 }
 
+interface HyperVPreflightReport {
+  planId: string;
+  result: 'pass' | 'fail' | 'unknown';
+  generatedAt: string;
+  checks: Array<{ id: string; result: 'pass' | 'fail' | 'unknown'; summary: string }>;
+  strategy: { method: string; eligible: boolean; blockingCheckIds: string[] };
+}
+
 interface WizardState {
   projectId: string;
   projectName: string;
@@ -176,6 +184,12 @@ export default function MigrationWizardPage() {
         networkMapping,
       });
     },
+  });
+
+  const preflightQuery = useQuery<HyperVPreflightReport>({
+    queryKey: ['migration-center', 'hyperv-plan-preflight', createHyperVPlanMutation.data?.id],
+    queryFn: () => api.get(`/hyperv-migration/plans/${encodeURIComponent(createHyperVPlanMutation.data!.id)}/preflight`),
+    enabled: Boolean(createHyperVPlanMutation.data?.id),
   });
 
   const stepsWithStatus = WIZARD_STEPS.map((s, i) => ({
@@ -503,9 +517,34 @@ export default function MigrationWizardPage() {
                   The plan will remain pending until an administrator approves it and read-only preflight passes.
                 </p>
                 {createHyperVPlanMutation.data?.id ? (
-                  <p className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200">
-                    Plan created: {createHyperVPlanMutation.data.id}. Approval and execution are separate protected actions.
-                  </p>
+                  <div className="space-y-3 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200">
+                    <p>Plan created: {createHyperVPlanMutation.data.id}. Approval and execution are separate protected actions.</p>
+                    {preflightQuery.isLoading && <p>Evaluating read-only preflight...</p>}
+                    {preflightQuery.isError && <p className="text-red-700 dark:text-red-300">Preflight could not be evaluated; execution remains blocked.</p>}
+                    {preflightQuery.data && (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <span>Read-only preflight:</span>
+                          <StatusBadge status={preflightQuery.data.result} size="sm" />
+                        </div>
+                        <ul className="space-y-1 text-xs">
+                          {preflightQuery.data.checks.map((check) => (
+                            <li key={check.id}>
+                              <span className="font-medium">{check.id}</span>: {check.summary} ({check.result})
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="text-xs">{preflightQuery.data.strategy.eligible ? 'Strategy is eligible for the next protected gate.' : `Execution blocked by: ${preflightQuery.data.strategy.blockingCheckIds.join(', ') || 'unknown evidence'}`}</p>
+                        <button
+                          type="button"
+                          onClick={() => preflightQuery.refetch()}
+                          className="rounded border border-green-700 px-3 py-1 text-xs font-medium hover:bg-green-100 dark:border-green-300 dark:hover:bg-green-900/40"
+                        >
+                          Refresh preflight
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <button
                     onClick={() => createHyperVPlanMutation.mutate()}
