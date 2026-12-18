@@ -56,6 +56,13 @@ interface HyperVPreflightReport {
   strategy: { method: string; eligible: boolean; blockingCheckIds: string[] };
 }
 
+interface HyperVPlanDetail {
+  id: string;
+  status: string;
+  engineState?: string;
+  executionId?: string | null;
+}
+
 interface WizardState {
   projectId: string;
   projectName: string;
@@ -202,6 +209,15 @@ export default function MigrationWizardPage() {
 
   const executeHyperVPlanMutation = useMutation<{ jobId: string }, Error, string>({
     mutationFn: (planId: string) => api.post(`/hyperv-migration/plans/${encodeURIComponent(planId)}/execute`, {}),
+    onSuccess: () => {
+      void planQuery.refetch();
+    },
+  });
+
+  const planQuery = useQuery<HyperVPlanDetail>({
+    queryKey: ['migration-center', 'hyperv-plan', createHyperVPlanMutation.data?.id],
+    queryFn: () => api.get(`/hyperv-migration/plans/${encodeURIComponent(createHyperVPlanMutation.data!.id)}`),
+    enabled: Boolean(createHyperVPlanMutation.data?.id),
   });
 
   const stepsWithStatus = WIZARD_STEPS.map((s, i) => ({
@@ -531,6 +547,7 @@ export default function MigrationWizardPage() {
                 {createHyperVPlanMutation.data?.id ? (
                   <div className="space-y-3 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200">
                     <p>Plan created: {createHyperVPlanMutation.data.id}. Approval and execution are separate protected actions.</p>
+                    {planQuery.data && <p className="text-xs">Persisted state: {planQuery.data.status} / {planQuery.data.engineState ?? 'unknown'}{planQuery.data.executionId ? ` · execution ${planQuery.data.executionId}` : ''}</p>}
                     {preflightQuery.isLoading && <p>Evaluating read-only preflight...</p>}
                     {preflightQuery.isError && <p className="text-red-700 dark:text-red-300">Preflight could not be evaluated; execution remains blocked.</p>}
                     {preflightQuery.data && (
@@ -597,6 +614,7 @@ export default function MigrationWizardPage() {
                                   {executeHyperVPlanMutation.isPending ? 'Requesting execution...' : 'Request migration execution'}
                                 </button>
                                 {executeHyperVPlanMutation.data?.jobId && <p className="text-xs">Execution queued with job {executeHyperVPlanMutation.data.jobId}. Monitor the plan separately.</p>}
+                                {executeHyperVPlanMutation.data?.jobId && <button type="button" onClick={() => planQuery.refetch()} className="rounded border border-green-700 px-3 py-1 text-xs font-medium hover:bg-green-100 dark:border-green-300 dark:hover:bg-green-900/40">Refresh persisted state</button>}
                                 {executeHyperVPlanMutation.isError && <p className="text-xs text-red-700 dark:text-red-300">Execution was rejected; no client-side success state was assumed.</p>}
                               </div>
                             )}
