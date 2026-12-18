@@ -59,6 +59,7 @@ interface WizardState {
   targetStoragePool: string;
   sourceSwitch: string;
   targetSwitch: string;
+  transferPath: string;
   planNotes: string;
 }
 
@@ -93,6 +94,7 @@ export default function MigrationWizardPage() {
     targetStoragePool: '',
     sourceSwitch: '',
     targetSwitch: '',
+    transferPath: '',
     planNotes: '',
   });
 
@@ -151,6 +153,28 @@ export default function MigrationWizardPage() {
       setState((s) => ({ ...s, projectId: project.id }));
       qc.invalidateQueries({ queryKey: ['migration-center', 'projects'] });
       setStep(1);
+    },
+  });
+
+  const createHyperVPlanMutation = useMutation<{ id: string }, Error>({
+    mutationFn: () => {
+      const sourceHostId = state.selectedSourceIds[0];
+      const storageMapping = state.sourceStoragePool && state.targetStoragePool
+        ? [{ sourceStoragePool: state.sourceStoragePool, targetStoragePool: state.targetStoragePool, sourceVmIds: state.selectedVmIds }]
+        : [];
+      const networkMapping = state.sourceSwitch && state.targetSwitch
+        ? [{ sourceSwitch: state.sourceSwitch, targetSwitch: state.targetSwitch }]
+        : [];
+      return api.post('/hyperv-migration/plans', {
+        migrationProjectId: state.projectId,
+        sourceHostId,
+        targetHostId: state.targetHostId,
+        vmIds: state.selectedVmIds,
+        method: 'export-import',
+        transferPath: state.transferPath.trim(),
+        storageMapping,
+        networkMapping,
+      });
     },
   });
 
@@ -404,6 +428,16 @@ export default function MigrationWizardPage() {
                   </label>
                 </div>
                 <p className="text-xs text-gray-400">Mappings are review data only. The dedicated migration-plan API will validate them again before persistence or execution.</p>
+                <label className="block text-xs text-gray-500">
+                  Operator-provisioned export/import transfer path
+                  <input
+                    type="text"
+                    value={state.transferPath}
+                    onChange={(e) => setState((s) => ({ ...s, transferPath: e.target.value }))}
+                    placeholder="\\\\staging-host\\migration-share"
+                    className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                  />
+                </label>
               </div>
             )}
           </div>
@@ -441,6 +475,12 @@ export default function MigrationWizardPage() {
                 <p className="text-xs font-medium uppercase text-gray-400">Target host</p>
                 <p className="mt-1 text-sm text-gray-900 dark:text-white">{targetHostsQuery.data?.find((h) => h.id === state.targetHostId)?.hostname ?? 'Not selected'}</p>
               </div>
+              {state.subScenario === 'hyperv-to-hyperv' && (
+                <div className="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+                  <p className="text-xs font-medium uppercase text-gray-400">Transfer path</p>
+                  <p className="mt-1 break-all text-sm text-gray-900 dark:text-white">{state.transferPath || 'Not selected'}</p>
+                </div>
+              )}
               <textarea
                 value={state.planNotes}
                 onChange={(e) => setState((s) => ({ ...s, planNotes: e.target.value }))}
@@ -456,11 +496,31 @@ export default function MigrationWizardPage() {
         {step === 4 && (
           <div className="space-y-4">
             <h2 className="text-base font-semibold text-gray-900 dark:text-white">Plan handoff</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              Project <strong>{selectedProject?.name ?? state.projectName}</strong> is created with the supported
-              V2V/P2V contract. Execution is disabled here until a concrete migration plan has been
-              created, approved, and preflighted by its dedicated service.
-            </p>
+            {state.subScenario === 'hyperv-to-hyperv' ? (
+              <>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  Project <strong>{selectedProject?.name ?? state.projectName}</strong> is ready to persist as an export/import plan.
+                  The plan will remain pending until an administrator approves it and read-only preflight passes.
+                </p>
+                {createHyperVPlanMutation.data?.id ? (
+                  <p className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200">
+                    Plan created: {createHyperVPlanMutation.data.id}. Approval and execution are separate protected actions.
+                  </p>
+                ) : (
+                  <button
+                    onClick={() => createHyperVPlanMutation.mutate()}
+                    disabled={createHyperVPlanMutation.isPending || !state.transferPath.trim() || state.targetHostId === state.selectedSourceIds[0]}
+                    className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                  >
+                    {createHyperVPlanMutation.isPending ? 'Creating plan...' : 'Create pending V2V plan'}
+                  </button>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                P2V source selection is captured, but plan creation is disabled until the ADR-008 capture workflow and standalone executor are implemented.
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -486,7 +546,7 @@ export default function MigrationWizardPage() {
                 setStep((s) => s + 1);
               }
             }}
-            disabled={createProjectMutation.isPending || (step === 0 && mode === 'select' && !state.projectId) || (step === 1 && (state.selectedSourceIds.length !== 1 || (state.subScenario === 'hyperv-to-hyperv' && state.selectedVmIds.length === 0))) || (step === 2 && !state.targetHostId)}
+            disabled={createProjectMutation.isPending || (step === 0 && mode === 'select' && !state.projectId) || (step === 1 && (state.selectedSourceIds.length !== 1 || (state.subScenario === 'hyperv-to-hyperv' && state.selectedVmIds.length === 0))) || (step === 2 && (!state.targetHostId || state.targetHostId === state.selectedSourceIds[0]))}
             className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
           >
             {createProjectMutation.isPending ? 'Creating...' : 'Next'}
