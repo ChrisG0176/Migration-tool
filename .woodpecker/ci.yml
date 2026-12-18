@@ -18,6 +18,13 @@ steps:
       - npm run lint
     depends_on: [install-and-lockfile]
 
+  - name: migration-validation
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npm run migrate:validate
+    depends_on: [install-and-lockfile]
+
   - name: typecheck
     image: node:22-bookworm
     commands:
