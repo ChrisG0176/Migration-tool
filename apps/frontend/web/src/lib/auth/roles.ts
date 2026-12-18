@@ -11,6 +11,8 @@ export type AppRole = 'admin' | 'engineer' | 'viewer';
 export const PERMISSIONS = {
   /** POST/DELETE /migration-center/credentials */
   manageCredentials: ['admin'],
+  /** POST /hyperv-migration/plans/:id/approve */
+  approvePlans: ['admin'],
   /** GET /migration-center/credentials */
   listCredentials: ['admin', 'engineer'],
   /** POST/PATCH hosts, test-connection, discover */

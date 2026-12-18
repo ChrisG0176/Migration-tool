@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api-client';
 import { WizardStepper } from '@/components/ui/WizardStepper';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { usePermissions } from '@/lib/auth/use-permissions';
 
 interface MigrationProject {
   id: string;
@@ -89,6 +90,8 @@ export default function MigrationWizardPage() {
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState<'select' | 'create'>('select');
+  const [approvalConfirmation, setApprovalConfirmation] = useState('');
+  const { can } = usePermissions();
 
   const [state, setState] = useState<WizardState>({
     projectId: '',
@@ -190,6 +193,10 @@ export default function MigrationWizardPage() {
     queryKey: ['migration-center', 'hyperv-plan-preflight', createHyperVPlanMutation.data?.id],
     queryFn: () => api.get(`/hyperv-migration/plans/${encodeURIComponent(createHyperVPlanMutation.data!.id)}/preflight`),
     enabled: Boolean(createHyperVPlanMutation.data?.id),
+  });
+
+  const approveHyperVPlanMutation = useMutation({
+    mutationFn: (planId: string) => api.post(`/hyperv-migration/plans/${encodeURIComponent(planId)}/approve`, {}),
   });
 
   const stepsWithStatus = WIZARD_STEPS.map((s, i) => ({
@@ -542,6 +549,30 @@ export default function MigrationWizardPage() {
                         >
                           Refresh preflight
                         </button>
+                        {can('approvePlans') && (
+                          <div className="space-y-2 border-t border-green-200 pt-3 dark:border-green-800">
+                            <p className="text-xs font-medium">Administrator approval</p>
+                            <p className="text-xs">Type the plan ID to confirm that the reviewed plan may enter the approval state. The backend still enforces role, plan hash, tenant scope, and later validation gates.</p>
+                            <input
+                              type="text"
+                              value={approvalConfirmation}
+                              onChange={(e) => setApprovalConfirmation(e.target.value)}
+                              placeholder={createHyperVPlanMutation.data.id}
+                              aria-label="Type plan ID to approve"
+                              className="w-full rounded border border-green-700 bg-transparent px-2 py-1 text-xs dark:border-green-300"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => approveHyperVPlanMutation.mutate(createHyperVPlanMutation.data!.id)}
+                              disabled={approvalConfirmation !== createHyperVPlanMutation.data.id || approveHyperVPlanMutation.isPending}
+                              className="rounded border border-green-700 px-3 py-1 text-xs font-medium hover:bg-green-100 disabled:opacity-50 dark:border-green-300 dark:hover:bg-green-900/40"
+                            >
+                              {approveHyperVPlanMutation.isPending ? 'Approving...' : 'Approve plan'}
+                            </button>
+                            {approveHyperVPlanMutation.isSuccess && <p className="text-xs">Administrator approval recorded. Execution remains separately gated.</p>}
+                            {approveHyperVPlanMutation.isError && <p className="text-xs text-red-700 dark:text-red-300">Approval was rejected; no client-side approval state was assumed.</p>}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
