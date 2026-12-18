@@ -236,6 +236,22 @@ export default function MigrationWizardPage() {
     refetchInterval: executeHyperVPlanMutation.data?.jobId ? 5_000 : false,
   });
 
+  const pauseHyperVPlanMutation = useMutation({
+    mutationFn: (planId: string) => api.post(`/hyperv-migration/plans/${encodeURIComponent(planId)}/pause`, {}),
+    onSuccess: () => {
+      void planQuery.refetch();
+      void planStatusQuery.refetch();
+    },
+  });
+
+  const resumeHyperVPlanMutation = useMutation<{ jobId: string }, Error, string>({
+    mutationFn: (planId: string) => api.post(`/hyperv-migration/plans/${encodeURIComponent(planId)}/resume`, {}),
+    onSuccess: () => {
+      void planQuery.refetch();
+      void planStatusQuery.refetch();
+    },
+  });
+
   const stepsWithStatus = WIZARD_STEPS.map((s, i) => ({
     ...s,
     completed: i < step,
@@ -636,6 +652,18 @@ export default function MigrationWizardPage() {
                                     <p>Persisted execution status: {planStatusQuery.data.status} / {planStatusQuery.data.engineState ?? 'unknown'}</p>
                                     {planStatusQuery.data.steps.map((step) => <p key={step.id}>Step {step.ordinal} ({step.kind}): {step.status}, attempt {step.attempt}{step.error ? ` — ${step.error}` : ''}</p>)}
                                     <p>Events recorded: {planStatusQuery.data.events.length}</p>
+                                    {can('operateMigrationPlans') && planStatusQuery.data.status === 'in-progress' && (
+                                      <button type="button" onClick={() => pauseHyperVPlanMutation.mutate(createHyperVPlanMutation.data!.id)} disabled={pauseHyperVPlanMutation.isPending} className="rounded border border-yellow-700 px-3 py-1 text-xs font-medium hover:bg-yellow-100 disabled:opacity-50 dark:border-yellow-300 dark:hover:bg-yellow-900/40">
+                                        {pauseHyperVPlanMutation.isPending ? 'Pausing...' : 'Pause migration'}
+                                      </button>
+                                    )}
+                                    {can('operateMigrationPlans') && (planStatusQuery.data.status === 'failed' || planStatusQuery.data.status === 'paused') && (
+                                      <button type="button" onClick={() => resumeHyperVPlanMutation.mutate(createHyperVPlanMutation.data!.id)} disabled={resumeHyperVPlanMutation.isPending} className="rounded border border-blue-700 px-3 py-1 text-xs font-medium hover:bg-blue-100 disabled:opacity-50 dark:border-blue-300 dark:hover:bg-blue-900/40">
+                                        {resumeHyperVPlanMutation.isPending ? 'Resuming...' : 'Resume from checkpoint'}
+                                      </button>
+                                    )}
+                                    {pauseHyperVPlanMutation.isError && <p className="text-red-700 dark:text-red-300">Pause was rejected; persisted state was not assumed.</p>}
+                                    {resumeHyperVPlanMutation.isError && <p className="text-red-700 dark:text-red-300">Resume was rejected; persisted state was not assumed.</p>}
                                   </div>
                                 )}
                                 {executeHyperVPlanMutation.isError && <p className="text-xs text-red-700 dark:text-red-300">Execution was rejected; no client-side success state was assumed.</p>}

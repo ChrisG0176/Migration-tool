@@ -13,6 +13,8 @@ export const PERMISSIONS = {
   manageCredentials: ['admin'],
   /** POST /hyperv-migration/plans/:id/approve */
   approvePlans: ['admin'],
+  /** POST /hyperv-migration/plans/:id/pause|resume */
+  operateMigrationPlans: ['admin', 'engineer'],
   /** GET /migration-center/credentials */
   listCredentials: ['admin', 'engineer'],
   /** POST/PATCH hosts, test-connection, discover */

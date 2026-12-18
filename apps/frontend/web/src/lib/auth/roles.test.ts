@@ -3,7 +3,7 @@ import { can, hasAnyRole } from './roles';
 
 describe('role gating (mirrors backend @Roles)', () => {
   it('admin can do everything', () => {
-    for (const p of ['manageCredentials', 'approvePlans', 'listCredentials', 'operateHosts', 'deleteHosts'] as const) {
+    for (const p of ['manageCredentials', 'approvePlans', 'operateMigrationPlans', 'listCredentials', 'operateHosts', 'deleteHosts'] as const) {
       expect(can(['admin'], p)).toBe(true);
     }
   });
@@ -14,10 +14,11 @@ describe('role gating (mirrors backend @Roles)', () => {
     expect(can(['engineer'], 'manageCredentials')).toBe(false);
     expect(can(['engineer'], 'deleteHosts')).toBe(false);
     expect(can(['engineer'], 'approvePlans')).toBe(false);
+    expect(can(['engineer'], 'operateMigrationPlans')).toBe(true);
   });
 
   it('viewer and unauthenticated users get nothing', () => {
-    for (const p of ['manageCredentials', 'approvePlans', 'listCredentials', 'operateHosts', 'deleteHosts'] as const) {
+    for (const p of ['manageCredentials', 'approvePlans', 'operateMigrationPlans', 'listCredentials', 'operateHosts', 'deleteHosts'] as const) {
       expect(can(['viewer'], p)).toBe(false);
       expect(can([], p)).toBe(false);
       expect(can(undefined, p)).toBe(false);
