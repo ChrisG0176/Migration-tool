@@ -591,5 +591,20 @@ describe('HyperVMigrationService', () => {
         new NotFoundException('Hyper-V migration plan plan-1 not found'),
       );
     });
+
+    it('returns persisted steps and events without exposing queue payloads', async () => {
+      const plan = makePlan({ status: 'in-progress' as any, engineState: 'executing' as any, executionId: 'exec-1' });
+      const eventRepo = { find: jest.fn().mockResolvedValue([{ id: 'event-1', fromState: 'pending', toState: 'in-progress', eventType: 'execution-requested', createdAt: new Date('2026-12-18T00:00:00Z') }]) };
+      const stepRepo = { find: jest.fn().mockResolvedValue([{ id: 'step-1', ordinal: 1, kind: 'execute-plan', status: 'running', attempt: 1, checkpoint: { vmId: 'vm-1' }, evidence: { executionId: 'exec-1' }, error: null }]) };
+      mockRepo.findOne.mockResolvedValue(plan);
+      const detailed = new HyperVMigrationService(mockRepo as never, mockQueue as never, eventRepo as never, undefined, undefined, undefined, undefined, undefined, stepRepo as never);
+
+      await expect(detailed.getStatus('plan-1', 'tenant-a')).resolves.toMatchObject({
+        id: 'plan-1', status: 'in-progress', engineState: 'executing', executionId: 'exec-1',
+        steps: [{ id: 'step-1', status: 'running', checkpointAvailable: true, evidenceAvailable: true }],
+        events: [{ id: 'event-1', eventType: 'execution-requested' }],
+      });
+      expect(mockRepo.findOne).toHaveBeenCalledWith({ where: { id: 'plan-1', tenantId: 'tenant-a' } });
+    });
   });
 });

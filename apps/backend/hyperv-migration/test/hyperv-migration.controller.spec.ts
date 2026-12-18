@@ -6,6 +6,7 @@ const mockService = {
   createPlan: jest.fn(),
   findAll: jest.fn(),
   findOne: jest.fn(),
+  getStatus: jest.fn(),
   executePlan: jest.fn(),
   pausePlan: jest.fn(),
   rollbackPlan: jest.fn(),
@@ -67,6 +68,15 @@ describe('HyperVMigrationController', () => {
       const result = await controller.execute('plan-1');
       expect(mockService.executePlan).toHaveBeenCalledWith('plan-1');
       expect(result.jobId).toBe('job-123');
+    });
+  });
+
+  describe('status()', () => {
+    it('returns persisted execution status', async () => {
+      mockService.getStatus.mockResolvedValue({ id: 'plan-1', status: 'pending', steps: [], events: [] });
+      const result = await controller.status('plan-1');
+      expect(mockService.getStatus).toHaveBeenCalledWith('plan-1');
+      expect(result.id).toBe('plan-1');
     });
   });
 

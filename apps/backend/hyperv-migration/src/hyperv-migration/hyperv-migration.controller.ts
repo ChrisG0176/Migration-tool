@@ -29,6 +29,12 @@ export class HyperVMigrationController {
     return tenantId ? this.service.findOne(id, tenantId) : this.service.findOne(id);
   }
 
+  @Get('plans/:id/status')
+  @ApiOperation({ summary: 'Get persisted Hyper-V migration execution status' })
+  status(@Param('id') id: string, @CurrentTenant() tenantId?: string) {
+    return tenantId ? this.service.getStatus(id, tenantId) : this.service.getStatus(id);
+  }
+
   @Get('plans/:id/preflight')
   @ApiOperation({ summary: 'Evaluate a read-only Hyper-V migration preflight' })
   preflight(@Param('id') id: string, @CurrentTenant() tenantId?: string) {

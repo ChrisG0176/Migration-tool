@@ -63,6 +63,15 @@ interface HyperVPlanDetail {
   executionId?: string | null;
 }
 
+interface HyperVPlanStatus {
+  id: string;
+  status: string;
+  engineState: string | null;
+  executionId: string | null;
+  steps: Array<{ id: string; ordinal: number; kind: string; status: string; attempt: number; checkpointAvailable: boolean; evidenceAvailable: boolean; error: string | null }>;
+  events: Array<{ id: string; eventType: string; toState: string; createdAt: string }>;
+}
+
 interface WizardState {
   projectId: string;
   projectName: string;
@@ -218,6 +227,13 @@ export default function MigrationWizardPage() {
     queryKey: ['migration-center', 'hyperv-plan', createHyperVPlanMutation.data?.id],
     queryFn: () => api.get(`/hyperv-migration/plans/${encodeURIComponent(createHyperVPlanMutation.data!.id)}`),
     enabled: Boolean(createHyperVPlanMutation.data?.id),
+  });
+
+  const planStatusQuery = useQuery<HyperVPlanStatus>({
+    queryKey: ['migration-center', 'hyperv-plan-status', createHyperVPlanMutation.data?.id],
+    queryFn: () => api.get(`/hyperv-migration/plans/${encodeURIComponent(createHyperVPlanMutation.data!.id)}/status`),
+    enabled: Boolean(createHyperVPlanMutation.data?.id),
+    refetchInterval: executeHyperVPlanMutation.data?.jobId ? 5_000 : false,
   });
 
   const stepsWithStatus = WIZARD_STEPS.map((s, i) => ({
@@ -615,6 +631,13 @@ export default function MigrationWizardPage() {
                                 </button>
                                 {executeHyperVPlanMutation.data?.jobId && <p className="text-xs">Execution queued with job {executeHyperVPlanMutation.data.jobId}. Monitor the plan separately.</p>}
                                 {executeHyperVPlanMutation.data?.jobId && <button type="button" onClick={() => planQuery.refetch()} className="rounded border border-green-700 px-3 py-1 text-xs font-medium hover:bg-green-100 dark:border-green-300 dark:hover:bg-green-900/40">Refresh persisted state</button>}
+                                {planStatusQuery.data && (
+                                  <div className="space-y-1 text-xs">
+                                    <p>Persisted execution status: {planStatusQuery.data.status} / {planStatusQuery.data.engineState ?? 'unknown'}</p>
+                                    {planStatusQuery.data.steps.map((step) => <p key={step.id}>Step {step.ordinal} ({step.kind}): {step.status}, attempt {step.attempt}{step.error ? ` — ${step.error}` : ''}</p>)}
+                                    <p>Events recorded: {planStatusQuery.data.events.length}</p>
+                                  </div>
+                                )}
                                 {executeHyperVPlanMutation.isError && <p className="text-xs text-red-700 dark:text-red-300">Execution was rejected; no client-side success state was assumed.</p>}
                               </div>
                             )}

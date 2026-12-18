@@ -8,6 +8,7 @@ import { HyperVMigrationPlanEntity } from './entities/hyperv-migration-plan.enti
 import { CreateHyperVPlanDto } from './dto/create-hyperv-plan.dto';
 import { PlanEventEntity } from './entities/plan-event.entity';
 import { PlanApprovalEntity } from './entities/plan-approval.entity';
+import { MigrationStepEntity } from './entities/migration-step.entity';
 import { executionIdForPlan, hashPlan, MigrationEngine, type PlanState } from '@pwt-ms/migration-engine';
 import { InternalServiceClient } from '@pwt-ms/internal-auth';
 import { AuditService } from '@pwt-ms/audit';
@@ -38,6 +39,8 @@ export class HyperVMigrationService {
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly capabilityProbe?: WinRmHyperVCapabilityProbe,
     @Optional() private readonly validationClient?: InternalServiceClient,
+    @Optional() @InjectRepository(MigrationStepEntity)
+    private readonly stepRepo?: Repository<MigrationStepEntity>,
   ) {}
 
   async createPlan(dto: CreateHyperVPlanDto, tenantId?: string): Promise<HyperVMigrationPlanEntity> {
@@ -269,6 +272,41 @@ export class HyperVMigrationService {
     const plan = await this.planRepo.findOne({ where: { id, ...(tenantId ? { tenantId } : {}) } });
     if (!plan) throw new NotFoundException(`Hyper-V migration plan ${id} not found`);
     return plan;
+  }
+
+  /**
+   * Return persisted execution evidence only. Queue payloads and infrastructure
+   * secrets are deliberately excluded; plan ownership is enforced by findOne.
+   */
+  async getStatus(id: string, tenantId?: string) {
+    const plan = await this.findOne(id, tenantId);
+    const [steps, events] = await Promise.all([
+      this.stepRepo?.find({ where: { planId: id }, order: { ordinal: 'ASC' } }) ?? [],
+      this.eventRepo?.find({ where: { planId: id }, order: { createdAt: 'ASC' } }) ?? [],
+    ]);
+    return {
+      id: plan.id,
+      status: plan.status,
+      engineState: plan.engineState ?? null,
+      executionId: plan.executionId ?? null,
+      steps: steps.map((step) => ({
+        id: step.id,
+        ordinal: step.ordinal,
+        kind: step.kind,
+        status: step.status,
+        attempt: step.attempt,
+        checkpointAvailable: Boolean(step.checkpoint),
+        evidenceAvailable: Boolean(step.evidence),
+        error: step.error,
+      })),
+      events: events.map((event) => ({
+        id: event.id,
+        fromState: event.fromState,
+        toState: event.toState,
+        eventType: event.eventType,
+        createdAt: event.createdAt,
+      })),
+    };
   }
 
   /** Read-only preflight over the latest inventory snapshots; it never executes a migration. */
